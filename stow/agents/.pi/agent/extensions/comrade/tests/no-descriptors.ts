@@ -10,7 +10,9 @@ const { run } = await load<typeof import("../run.ts")>("../run.ts", import.meta.
 const cwd = tmpdir();
 const held: number[] = [];
 try {
-  for (;;) held.push(openSync("/dev/null", "r"));
+  while (true) {
+    held.push(openSync("/dev/null", "r"));
+  }
 } catch {
   // None left.
 }
@@ -30,5 +32,7 @@ const outcome = await run(
   undefined,
   () => {},
 );
-for (const fd of held) closeSync(fd);
+for (const fd of held) {
+  closeSync(fd);
+}
 process.stdout.write(JSON.stringify({ error: outcome.errorMessage }));

@@ -40,7 +40,7 @@ const strip = (row: string) => tui.stripTerminalSequences(row).trimEnd();
 
 /** Pi's editor, recording the mouse events that reach it. */
 class Recorded extends core.CustomEditor {
-  seen: TuiMouseEvent[] = [];
+  readonly seen: TuiMouseEvent[] = [];
   override handleMouse(event: TuiMouseEvent) {
     this.seen.push(event);
     return super.handleMouse(event);
@@ -111,7 +111,9 @@ function boxed(t: TestContext, rows = 40) {
     listeners,
     /** Terminal input, as Pi's TUI hands it to its listeners first. */
     input(data: string) {
-      for (const listener of [...listeners]) listener(data);
+      for (const listener of [...listeners]) {
+        listener(data);
+      }
     },
     indicator,
     reports,
@@ -129,8 +131,9 @@ function boxed(t: TestContext, rows = 40) {
     },
     /** Pi's gesture for a click: a press, its release, then the click. */
     click(x: number, y: number) {
-      for (const type of ["press", "release", "click"] as const)
+      for (const type of ["press", "release", "click"] as const) {
         editor.handleMouse?.(mouse(type, x, y));
+      }
     },
   };
 }
@@ -141,17 +144,19 @@ test("the editor is a box in the text colour, at least three rows, with Pi's lab
   const lines = b.editor.render(80);
   const shown = lines.map(strip);
   assert.equal(shown.length, 2 + MIN_ROWS);
-  for (const row of lines) assert.equal(tui.visibleWidth(row), 80, "every row is the box's width");
+  for (const row of lines) {
+    assert.equal(tui.visibleWidth(row), 80, "every row is the box's width");
+  }
   // Top: the statistic and the model on its right.
-  assert.match(shown[0], /^╭─+ ↑1\.2k ↓300 ─ \(anthropic\) claude-opus-5-5 • xhigh ─╮$/);
+  assert.match(shown[0], /^╭─+ ↑1\.2k ↓300 ─ \(anthropic\) claude-opus-5-5 • xhigh ─╮$/u);
   assert(lines[0].startsWith(themes.theme.getFgAnsi("text")), "borders in the text colour");
   // Pi's text between side borders, then blank rows to three.
   // Pi pads it by its `editorPaddingX` setting, none here.
-  assert.match(shown[1], /^│hello +│$/);
-  assert.match(shown[2], /^│ +│$/);
-  assert.match(shown[3], /^│ +│$/);
+  assert.match(shown[1], /^│hello +│$/u);
+  assert.match(shown[2], /^│ +│$/u);
+  assert.match(shown[3], /^│ +│$/u);
   // Bottom: nothing on the left while Pi is idle, the directory on the right.
-  assert.match(shown[4], /^╰─+ ~\/project \(main\) ─╯$/);
+  assert.match(shown[4], /^╰─+ ~\/project \(main\) ─╯$/u);
   // The text is marked for prose's selection, which then leaves the borders out.
   assert(lines[1].includes(CONTENT_START), "the text's start is marked");
   assert(lines[1].indexOf(CONTENT_END) > lines[1].indexOf(CONTENT_START), "and its end");
@@ -161,7 +166,7 @@ test("the editor is a box in the text colour, at least three rows, with Pi's lab
   assert(lines[2].includes(`${CONTENT_START}${CONTENT_END}`), "a blank row selects nothing");
   // Working: Pi's status, on the bottom border's left.
   b.editor.setWorkingStatusIndicator(b.indicator);
-  assert.match(b.plain()[4], /^╰─ ⠋ Working ─+ ~\/project \(main\) ─╯$/);
+  assert.match(b.plain()[4], /^╰─ ⠋ Working ─+ ~\/project \(main\) ─╯$/u);
   // More text than three rows: the box grows with it.
   b.editor.setText("1\n2\n3\n4\n5");
   assert.equal(b.plain().length, 2 + 5);
@@ -172,20 +177,21 @@ test("the status says what Pi is doing, in the text colour, beside Pi's spinner 
   b.editor.setWorkingStatusIndicator(b.indicator);
   b.status = { kind: "thinking", label: "Thinking", tokens: "104 tok" };
   const bottom = b.editor.render(80)[1 + MIN_ROWS];
-  assert.match(strip(bottom), /^╰─ ⠋ Thinking 104 tok ─+ ~\/project \(main\) ─╯$/);
-  for (const part of [themes.theme.fg("text", "Thinking"), themes.theme.fg("dim", "104 tok")])
+  assert.match(strip(bottom), /^╰─ ⠋ Thinking 104 tok ─+ ~\/project \(main\) ─╯$/u);
+  for (const part of [themes.theme.fg("text", "Thinking"), themes.theme.fg("dim", "104 tok")]) {
     assert(bottom.includes(part), JSON.stringify(bottom));
+  }
   assert(bottom.includes(paint(themes.theme, "sky", "⠋")), "Pi's spinner in the terminal's cyan");
   // Idle, Pi hands the editor no status: the border's left is empty.
   b.editor.setWorkingStatusIndicator(undefined);
-  assert.match(b.plain()[1 + MIN_ROWS], /^╰─+ ~\/project \(main\) ─╯$/);
+  assert.match(b.plain()[1 + MIN_ROWS], /^╰─+ ~\/project \(main\) ─╯$/u);
 });
 
 test("a status holds a second before another kind replaces it, and the hint shows at once", (t) => {
   t.mock.timers.enable({ apis: ["Date"] });
   const b = boxed(t);
   b.editor.setWorkingStatusIndicator(b.indicator);
-  const status = () => b.plain()[1 + MIN_ROWS].match(/^╰─ ⠋ (.*?) ─/)?.[1];
+  const status = () => b.plain()[1 + MIN_ROWS].match(/^╰─ ⠋ (?<label>.*?) ─/u)?.groups?.label;
   b.status = { kind: "thinking", label: "Thinking" };
   assert.equal(status(), "Thinking");
   // A quick call comes and goes within the second: the status shown stays.
@@ -215,7 +221,7 @@ test("Pi's own statuses, as a retry's countdown, keep Pi's words", (t) => {
       renderSpinnerInBorder: () => "⠋",
     }),
   );
-  assert.match(b.plain()[1 + MIN_ROWS], /^╰─ ⠋ Retrying in 3s \(2\/3\) · Esc to cancel ─/);
+  assert.match(b.plain()[1 + MIN_ROWS], /^╰─ ⠋ Retrying in 3s \(2\/3\) · Esc to cancel ─/u);
 });
 
 test("the activity follows Pi's events: waiting, thinking, writing, calling, running", () => {
@@ -276,7 +282,7 @@ test("a tool's name, which a model chooses, shows as one short line", () => {
 
 test("a click on the statistic cycles tokens, cache, cost and context", (t) => {
   const b = boxed(t);
-  const stat = () => b.plain()[0].match(/ (\S.*?) ─ \(anthropic\)/)?.[1];
+  const stat = () => b.plain()[0].match(/ (?<stat>\S.*?) ─ \(anthropic\)/u)?.groups?.stat;
   assert.equal(stat(), STATS.tokens);
   for (const next of [STATS.cache, STATS.cost, STATS.context, STATS.tokens]) {
     const x = b.plain()[0].indexOf(stat() ?? "");
@@ -421,7 +427,7 @@ test("an editor drawn in another shape is left as Pi draws it, with one warning 
   assert.deepEqual(editor.render(80), ["not an editor"]);
   assert.deepEqual(editor.render(80), ["not an editor"]);
   assert.equal(w.reports.length, 1);
-  assert.match(w.reports[0], /Pi's editor changed: the editor is drawn as Pi draws it/);
+  assert.match(w.reports[0], /Pi's editor changed: the editor is drawn as Pi draws it/u);
   assert.equal(w.unboxed(), 1, "Pi's footer comes back, once");
 });
 
@@ -432,7 +438,7 @@ test("labels that throw, as after a Pi upgrade, leave the editor to Pi rather th
   });
   const lines = editor.render(80).map(strip);
   assert(!lines.some((row) => row.startsWith("╭")), "drawn as Pi draws it");
-  assert.match(w.reports[0] ?? "", /the box failed \(getThinkingLevel is not a function\)/);
+  assert.match(w.reports[0] ?? "", /the box failed \(getThinkingLevel is not a function\)/u);
   assert.equal(w.unboxed(), 1);
   editor.render(80);
   assert.equal(w.reports.length, 1, "one warning");
@@ -449,17 +455,17 @@ test("a status of another shape leaves the editor to Pi, with Pi's own status", 
     }),
   );
   const lines = editor.render(80).map(strip);
-  assert.match(w.reports[0] ?? "", /Pi's working status changed/);
+  assert.match(w.reports[0] ?? "", /Pi's working status changed/u);
   assert.equal(w.unboxed(), 1);
   // Unboxed, the status is Pi's editor's again, drawn on its top border.
-  assert.match(lines[0], /⠋ Working anew/);
+  assert.match(lines[0], /⠋ Working anew/u);
 });
 
 test("an editor that is not Pi's is left unboxed, with the footer", () => {
   const editor = { render: () => ["custom"], invalidate() {}, handleInput() {} };
   const w = watched(editor as unknown as import("@earendil-works/pi-tui").EditorComponent);
   assert.deepEqual(editor.render(), ["custom"]);
-  assert.match(w.reports[0] ?? "", /not Pi's/);
+  assert.match(w.reports[0] ?? "", /not Pi's/u);
   assert.equal(w.unboxed(), 1);
 });
 
@@ -468,7 +474,7 @@ test("boxed, Pi's editor draws no status of its own: the box's bottom border car
   b.editor.setWorkingStatusIndicator(b.indicator);
   const lines = b.plain();
   assert(!lines[0].includes("Working"), "nothing on the top border");
-  assert.match(lines[1 + MIN_ROWS], /⠋ Working/);
+  assert.match(lines[1 + MIN_ROWS], /⠋ Working/u);
   assert.equal(b.unboxed, 0);
 });
 
@@ -476,12 +482,12 @@ test("a shell command's draft is marked on the top border, which Pi marks by col
   const b = boxed(t);
   b.editor.setText("!ls");
   const top = b.editor.render(80)[0];
-  assert.match(strip(top), /^╭─ bash ─+ ↑1\.2k/);
+  assert.match(strip(top), /^╭─ bash ─+ ↑1\.2k/u);
   assert(top.includes(themes.theme.fg("bashMode", "bash")), "in Pi's colour for it");
   b.editor.setText("  !!ls");
-  assert.match(b.plain()[0], /^╭─ bash \(no context\) ─+ /);
+  assert.match(b.plain()[0], /^╭─ bash \(no context\) ─+ /u);
   b.editor.setText("ls");
-  assert.match(b.plain()[0], /^╭─+ ↑1\.2k/);
+  assert.match(b.plain()[0], /^╭─+ ↑1\.2k/u);
 });
 
 test("a status too long for the border is cut to fit, its spinner kept", (t) => {
@@ -489,7 +495,7 @@ test("a status too long for the border is cut to fit, its spinner kept", (t) => 
   b.editor.setWorkingStatusIndicator(b.indicator);
   b.status = { kind: "running", label: "Running a_tool_with_a_rather_long_name_that_goes_on" };
   const bottom = b.plain(40)[1 + MIN_ROWS];
-  assert.match(bottom, /^╰─ ⠋ Running a_tool.*…/);
+  assert.match(bottom, /^╰─ ⠋ Running a_tool.*…/u);
   assert.equal(tui.visibleWidth(b.editor.render(40)[1 + MIN_ROWS]), 40);
 });
 
@@ -499,14 +505,14 @@ test("the statistic's click lands on its first and last columns, not beside it",
   const start = top.indexOf("↑1.2k");
   const end = start + STATS.tokens.length;
   b.click(start - 1, 0);
-  assert.match(b.plain()[0], /↑1\.2k ↓300/, "the space before it");
+  assert.match(b.plain()[0], /↑1\.2k ↓300/u, "the space before it");
   b.click(end, 0);
-  assert.match(b.plain()[0], /↑1\.2k ↓300/, "the space after it");
+  assert.match(b.plain()[0], /↑1\.2k ↓300/u, "the space after it");
   b.click(start, 0);
-  assert.match(b.plain()[0], /R5\.0k W1\.0k CH80\.0%/, "its first column");
+  assert.match(b.plain()[0], /R5\.0k W1\.0k CH80\.0%/u, "its first column");
   const cache = b.plain()[0].indexOf("R5.0k") + STATS.cache.length - 1;
   b.click(cache, 0);
-  assert.match(b.plain()[0], /\$0\.120 \(sub\)/, "its last column");
+  assert.match(b.plain()[0], /\$0\.120 \(sub\)/u, "its last column");
 });
 
 test("the terminal losing focus mid-drag ends it, as Pi forgets the press", (t) => {
@@ -551,12 +557,12 @@ test("without the box, the labels fit one line: the statistic goes before the mo
   assert.equal(tui.visibleWidth(wide), 100);
   assert.match(
     wide,
-    /^~\/project \(main\) lint ok +12\.5%\/200k \(auto\) {2}\(anthropic\) claude-opus-5-5 • xhigh$/,
+    /^~\/project \(main\) lint ok +12\.5%\/200k \(auto\) {2}\(anthropic\) claude-opus-5-5 • xhigh$/u,
   );
   const narrow = labelLine(labels, "context", 62);
-  assert.match(narrow, /^~\/project \(main\) lint ok +\(anthropic\) claude-opus-5-5 • xhigh$/);
+  assert.match(narrow, /^~\/project \(main\) lint ok +\(anthropic\) claude-opus-5-5 • xhigh$/u);
   const cut = strip(labelLine(labels, "context", 56));
-  assert.match(cut, /^~\/project \(main\) l… {2}\(anthropic\) claude-opus-5-5 • xhigh$/);
+  assert.match(cut, /^~\/project \(main\) l… {2}\(anthropic\) claude-opus-5-5 • xhigh$/u);
   const tiny = labelLine(labels, "context", 20);
   assert(tui.visibleWidth(tiny) <= 20);
 });
@@ -605,9 +611,9 @@ test("the labels follow Pi's footer: directory, model, statistics, and extension
       provider: "anthropic",
       id: "claude-opus-5-5",
       reasoning: true,
-      contextWindow: 200000,
+      contextWindow: 200_000,
     }),
-    getContextUsage: () => ({ tokens: percent * 2000, contextWindow: 200000, percent }),
+    getContextUsage: () => ({ tokens: percent * 2000, contextWindow: 200_000, percent }),
     modelRegistry: fake<ExtensionContext["modelRegistry"]>({ isUsingOAuth: () => true }),
     ui: fake<ExtensionContext["ui"]>({ theme: themes.theme }),
   });
@@ -650,9 +656,9 @@ test("the labels follow Pi's footer: directory, model, statistics, and extension
     provider: "anthropic",
     id: "claude-sonnet-5-5",
     reasoning: true,
-    contextWindow: 200000,
+    contextWindow: 200_000,
   });
-  assert.match(strip(labels(ctx, footer).model), /claude-sonnet-5-5/);
+  assert.match(strip(labels(ctx, footer).model), /claude-sonnet-5-5/u);
   assert.equal(scans, 3);
   // Context fills: Pi's warning colour past 70%, its error colour past 90%.
   for (const [value, colour] of [
@@ -674,9 +680,9 @@ test("the labels say what Pi's own footer says, drawn from the same session", ()
     provider: "anthropic",
     id: "claude-opus-5-5",
     reasoning: true,
-    contextWindow: 200000,
+    contextWindow: 200_000,
   });
-  const getContextUsage = () => ({ tokens: 84000, contextWindow: 200000, percent: 42 });
+  const getContextUsage = () => ({ tokens: 84_000, contextWindow: 200_000, percent: 42 });
   const footer = {
     getGitBranch: () => "main",
     getAvailableProviderCount: () => 2,
@@ -704,7 +710,7 @@ test("the labels say what Pi's own footer says, drawn from the same session", ()
     .render(200)
     .map((row) => strip(row));
   assert.equal(strip(shown.pwd), pwd);
-  const [left, right] = stats.split(/ {2,}/);
+  const [left, right] = stats.split(/ {2,}/u);
   assert.equal(left, STAT_NAMES.map((which) => strip(shown.stat(which))).join(" "));
   assert.equal(strip(shown.model), right);
   assert.equal(shown.statuses.join(" "), statuses);
@@ -713,7 +719,7 @@ test("the labels say what Pi's own footer says, drawn from the same session", ()
 const STAT_NAMES = ["tokens", "cache", "cost", "context"] as const;
 
 test("token counts are in Pi's footer format, shared with comrade", () => {
-  assert.deepEqual([805, 7200, 41000, 1200000, 12000000].map(formatTokens), [
+  assert.deepEqual([805, 7200, 41_000, 1_200_000, 12_000_000].map(formatTokens), [
     "805",
     "7.2k",
     "41k",

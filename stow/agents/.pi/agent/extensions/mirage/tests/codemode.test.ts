@@ -45,7 +45,7 @@ function events(f: Fixture, parent: string) {
   };
 }
 
-const lineOf = (view: { render(width: number): string[] }, needle: string) =>
+const lineOf = (view: { render: (width: number) => string[] }, needle: string) =>
   view.render(160).findIndex((line) => tui.stripTerminalSequences(line).includes(needle));
 
 test("a script joins its run; its calls count in the summary and expand with live output", async () => {
@@ -91,11 +91,11 @@ test("a script joins its run; its calls count in the summary and expand with liv
   );
   before.view.handleMouse(mouse(0, 2));
   const open = plain(before.view);
-  assert.match(open, /^ {4}JavaScript, 2 lines ▸$/m);
-  assert.match(open, /^ {4}✓ Read a\.txt ▸$/m);
-  assert.match(open, /^ {4}\$ npm test ▸$/m);
-  assert.match(open, /^ {4}✓ Edited e\.txt \+2 −1 ▸$/m);
-  assert.match(open, /^ {4}SCRIPT_OUTPUT$/m, "the script's output follows its calls");
+  assert.match(open, /^ {4}JavaScript, 2 lines ▸$/mu);
+  assert.match(open, /^ {4}✓ Read a\.txt ▸$/mu);
+  assert.match(open, /^ {4}\$ npm test ▸$/mu);
+  assert.match(open, /^ {4}✓ Edited e\.txt \+2 −1 ▸$/mu);
+  assert.match(open, /^ {4}SCRIPT_OUTPUT$/mu, "the script's output follows its calls");
   assert(!open.includes("Script completed"), "Pi's header is dropped");
   assert(!open.includes("NESTED_READ_BODY") && !open.includes("tools.read"));
   const failed = before.view.render(160).map(unmark)[lineOf(before.view, "npm test")];
@@ -106,15 +106,17 @@ test("a script joins its run; its calls count in the summary and expand with liv
   );
 
   before.view.handleMouse(mouse(0, lineOf(before.view, "JavaScript")));
-  assert.match(plain(before.view), /^ {6}const files = await tools\.read/m);
+  assert.match(plain(before.view), /^ {6}const files = await tools\.read/mu);
   before.view.handleMouse(mouse(0, lineOf(before.view, "Read a.txt")));
-  assert.match(plain(before.view), /^ {6}NESTED_READ_BODY$/m);
+  assert.match(plain(before.view), /^ {6}NESTED_READ_BODY$/mu);
   before.view.handleMouse(mouse(0, lineOf(before.view, "npm test")));
-  assert.match(plain(before.view), /^ {6}NESTED_COMMAND_FAILED$/m);
+  assert.match(plain(before.view), /^ {6}NESTED_COMMAND_FAILED$/mu);
   before.view.handleMouse(mouse(0, lineOf(before.view, "Edited e.txt")));
-  assert.match(plain(before.view), /^ {6}-1 old\n {6}\+1 new/m);
+  assert.match(plain(before.view), /^ {6}-1 old\n {6}\+1 new/mu);
   for (const width of [0, 1, 2, 10, 24, 40]) {
-    for (const line of before.view.render(width)) assert(tui.visibleWidth(line) <= width);
+    for (const line of before.view.render(width)) {
+      assert(tui.visibleWidth(line) <= width);
+    }
   }
 
   const y = lineOf(before.view, "Read a.txt");
@@ -123,13 +125,13 @@ test("a script joins its run; its calls count in the summary and expand with liv
   );
   assert.deepEqual(opened, { path: "a.txt", cwd: f.dir, tool: "read", accepted: true });
   f.expand(true);
-  assert.match(plain(before.view), /NESTED_COMMAND_FAILED/);
+  assert.match(plain(before.view), /NESTED_COMMAND_FAILED/u);
   f.expand(false);
   assert.equal(plain(before.view), summary);
 
   const after = f.call("write", "after", { path: "w.txt", content: "x" });
   after.result(result("written"));
-  assert.match(plain(before.view), /edited 1 file \(\+2 −1\), wrote 1 file \(\+1\) ▸$/);
+  assert.match(plain(before.view), /edited 1 file \(\+2 −1\), wrote 1 file \(\+1\) ▸$/u);
 });
 
 test("single scripts: model calls, cancelled calls, failures, and scripts without tool calls", async () => {
@@ -186,17 +188,17 @@ test("single scripts: model calls, cancelled calls, failures, and scripts withou
   const open = plain(run.view);
   assert.match(
     open,
-    /^ {2}✗ Read slow\.txt ▸$/m,
+    /^ {2}✗ Read slow\.txt ▸$/mu,
     "calls the script's end interrupted are cancelled",
   );
-  assert.match(open, /^ {2}✓ models\.classify typesafe\/jev-latest \$0\.0012 ▸$/m);
-  assert.match(open, /^ {2}PARTIAL_OUTPUT\n {2}Script error:\n {2}TimeoutError$/m);
+  assert.match(open, /^ {2}✓ models\.classify typesafe\/jev-latest \$0\.0012 ▸$/mu);
+  assert.match(open, /^ {2}PARTIAL_OUTPUT\n {2}Script error:\n {2}TimeoutError$/mu);
   const cancelled = run.view.render(160).map(unmark)[lineOf(run.view, "slow.txt")];
   assert(cancelled.startsWith(`  ${themes.theme.fg("muted", "✗")}`), "cancelled is muted");
   const error = run.view.render(160).map(unmark)[lineOf(run.view, "TimeoutError")];
   assert(error.includes(paint(themes.theme, "red", "").split("\x1b[39m")[0]), "errors are red");
   run.view.handleMouse(mouse(0, lineOf(run.view, "slow.txt")));
-  assert.match(plain(run.view), /Cancelled when the script ended\./);
+  assert.match(plain(run.view), /Cancelled when the script ended\./u);
 
   await f.pi.event("user_bash");
   const quiet = f.call("codemode", "quiet", { code: "return 2;" });
@@ -284,21 +286,22 @@ test("saved scripts rebuild calls from Pi's record, without a store() boundary",
   view.handleMouse(mouse(0, 2));
   const open = plain(view);
   for (const row of [
-    /^ {4}✓ Read a\.txt ▸$/m,
-    /^ {4}✓ Edited e\.txt \+2 −1 ▸$/m,
-    /^ {4}✓ models\.classify m ▸$/m,
-    /^ {4}\$ sleep ▸$/m,
-    /^ {4}✗ Write 9000 bytes of arguments ▸$/m,
-    /^ {4}✓ docs · search \{"q":"x"\} ▸$/m,
-    /^ {4}SAVED_OUTPUT$/m,
-  ])
+    /^ {4}✓ Read a\.txt ▸$/mu,
+    /^ {4}✓ Edited e\.txt \+2 −1 ▸$/mu,
+    /^ {4}✓ models\.classify m ▸$/mu,
+    /^ {4}\$ sleep ▸$/mu,
+    /^ {4}✗ Write 9000 bytes of arguments ▸$/mu,
+    /^ {4}✓ docs · search \{"q":"x"\} ▸$/mu,
+    /^ {4}SAVED_OUTPUT$/mu,
+  ]) {
     assert.match(open, row);
+  }
   f.expand(true);
   const expanded = plain(view);
-  assert.match(expanded, /Read a\.txt ▾\n {6}Output not kept in session\./);
-  assert.match(expanded, /-1 old\n {6}\+1 new\n {6}\+2 more\n {6}Rebuilt from saved arguments/);
-  assert.match(expanded, /EACCES/);
-  assert.match(expanded, /Cancelled when the script ended\./);
+  assert.match(expanded, /Read a\.txt ▾\n {6}Output not kept in session\./u);
+  assert.match(expanded, /-1 old\n {6}\+1 new\n {6}\+2 more\n {6}Rebuilt from saved arguments/u);
+  assert.match(expanded, /EACCES/u);
+  assert.match(expanded, /Cancelled when the script ended\./u);
   f.expand(false);
   assert.equal(JSON.stringify(entries), before, "grouping is presentation-only");
 });
@@ -312,7 +315,7 @@ test("commands and scripts end with the execution time Pi recorded, live and aft
   assert(!plain(direct.view).includes("Took"), "no time while running");
   direct.context.durationMs = 1234;
   direct.result(result("BUILT"));
-  assert.match(plain(direct.view), /\n {2}BUILT\n {2}Took 1\.2s$/);
+  assert.match(plain(direct.view), /\n {2}BUILT\n {2}Took 1\.2s$/u);
   const took = direct.view.render(160).map(unmark).at(-1) ?? "";
   assert(took.includes(themes.theme.fg("muted", "Took 1.2s")), "muted, like Pi's bash rows");
 
@@ -335,10 +338,10 @@ test("commands and scripts end with the execution time Pi recorded, live and aft
   );
   f.expand(true);
   const open = plain(run.view);
-  assert.match(open, /FAILED_TESTS\n *Took 1m 1s/, "failed commands keep their time");
-  assert.match(open, /LINTED\n *Took 0\.5s/, "details.calls fill in a time events lacked");
-  assert.match(open, /OUT\n *Took 4\.2s$/, "the script's own time follows its output");
-  assert.equal(open.match(/Took/g)?.length, 3, "only commands and scripts show a time");
+  assert.match(open, /FAILED_TESTS\n *Took 1m 1s/u, "failed commands keep their time");
+  assert.match(open, /LINTED\n *Took 0\.5s/u, "details.calls fill in a time events lacked");
+  assert.match(open, /OUT\n *Took 4\.2s$/u, "the script's own time follows its output");
+  assert.equal(open.match(/Took/gu)?.length, 3, "only commands and scripts show a time");
   f.expand(false);
 
   await f.pi.event("user_bash");
@@ -346,7 +349,7 @@ test("commands and scripts end with the execution time Pi recorded, live and aft
   silent.context.durationMs = 300;
   silent.result(script(""));
   f.expand(true);
-  assert.match(plain(silent.view), /\n {4}return;\n {2}Took 0\.3s$/, "no blank output row");
+  assert.match(plain(silent.view), /\n {4}return;\n {2}Took 0\.3s$/u, "no blank output row");
   f.expand(false);
 
   const message = (value: object) => ({ type: "message", message: value });
@@ -387,9 +390,9 @@ test("commands and scripts end with the execution time Pi recorded, live and aft
   const view = f.call("bash", "saved-bash", { command: "make" }).view;
   f.expand(true);
   const saved = plain(view);
-  assert.match(saved, /MADE\n *Took 2\.5s/);
-  assert.match(saved, /Output not kept in session\.\n *Took 1h 2m 5s/);
-  assert.match(saved, /OUT\n *Took 9\.0s/, "a resumed script keeps its time");
+  assert.match(saved, /MADE\n *Took 2\.5s/u);
+  assert.match(saved, /Output not kept in session\.\n *Took 1h 2m 5s/u);
+  assert.match(saved, /OUT\n *Took 9\.0s/u, "a resumed script keeps its time");
 });
 
 test("rebuilds keep outputs and expansion of calls seen running", async () => {
@@ -404,7 +407,7 @@ test("rebuilds keep outputs and expansion of calls seen running", async () => {
   plain(run.view);
   run.view.handleMouse(mouse(0));
   run.view.handleMouse(mouse(0, lineOf(run.view, "a.txt")));
-  assert.match(plain(run.view), /LIVE_BODY/);
+  assert.match(plain(run.view), /LIVE_BODY/u);
   const entries = [
     {
       type: "message",
@@ -433,8 +436,8 @@ test("rebuilds keep outputs and expansion of calls seen running", async () => {
   for (const event of ["session_tree", "session_compact", "session_start"]) {
     await f.rebuild(event, entries);
     const view = f.call("codemode", "live", { code: CODE }).view;
-    assert.match(plain(view), /LIVE_BODY/, `${event} keeps the live output and expansion`);
-    assert.match(plain(view), /Edited e\.txt \+1 −1/);
+    assert.match(plain(view), /LIVE_BODY/u, `${event} keeps the live output and expansion`);
+    assert.match(plain(view), /Edited e\.txt \+1 −1/u);
     assert(!plain(view).includes("Output not kept"));
   }
 });
@@ -464,7 +467,9 @@ test("calls inside scripts follow their script through regrouping, prepends and 
   model.finishMessage(thinking, root);
   model.addCall("after", "bash", {}, root);
   model.setThinkingHidden(false);
-  for (const call of scriptRow.calls ?? []) assert.equal(call.group, scriptRow.group);
+  for (const call of scriptRow.calls ?? []) {
+    assert.equal(call.group, scriptRow.group);
+  }
   const before = model.rows.get("after")?.group.revision ?? 0;
   model.updateNested("s/1/1", result("BODY"), false, false);
   assert.equal(model.rows.get("after")?.group.revision, before, "only the script's group redraws");
@@ -490,7 +495,7 @@ test("a script on its own holds its words steady while it spins, as a group's su
   const f = await fixture({ busy: true });
   const run = f.call("codemode", "steady-script", { code: CODE });
   const nested = events(f, "steady-script");
-  const spinning = (label: string) => new RegExp(`^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Script: ${label} ▸$`);
+  const spinning = (label: string) => new RegExp(`^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Script: ${label} ▸$`, "u");
   plain(run.view);
   await nested.start("1", "read", { path: "a.txt" });
   t.mock.timers.tick(1000);

@@ -57,7 +57,9 @@ const held =
   (reached: () => void) => async (_context: unknown, options?: { signal?: AbortSignal }) => {
     reached();
     await new Promise<void>((resolve) => {
-      if (options?.signal?.aborted) resolve();
+      if (options?.signal?.aborted) {
+        resolve();
+      }
       options?.signal?.addEventListener("abort", () => resolve(), { once: true });
     });
     return ai.fauxAssistantMessage("Too late.");
@@ -104,7 +106,9 @@ test("while Pi waits to retry a failed request Esc stays native; the retried res
   let retried = false;
   const waits: boolean[] = [];
   session.subscribe((event) => {
-    if (event.type !== "auto_retry_start") return;
+    if (event.type !== "auto_retry_start") {
+      return;
+    }
     // Pi is not idle, and its own countdown says that Esc cancels.
     esc();
     waits.push(state.message === undefined);

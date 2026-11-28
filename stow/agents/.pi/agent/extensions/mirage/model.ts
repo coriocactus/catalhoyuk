@@ -145,8 +145,12 @@ export function toolCalls(row: ToolCallState): ToolCallState[] {
 }
 
 function kindOf(name: string): ToolKind {
-  if (isModelCall(name)) return "model";
-  if (NATIVE_KINDS.has(name)) return name as ToolName;
+  if (isModelCall(name)) {
+    return "model";
+  }
+  if (NATIVE_KINDS.has(name)) {
+    return name as ToolName;
+  }
   return "tool";
 }
 
@@ -222,7 +226,9 @@ export class ToolGroups {
   }
 
   setThinkingHidden(hidden: boolean): void {
-    if (this.thinkingHidden === hidden) return;
+    if (this.thinkingHidden === hidden) {
+      return;
+    }
     this.thinkingHidden = hidden;
     this.regroup();
   }
@@ -247,28 +253,44 @@ export class ToolGroups {
 
   finishMessage(message: AgentMessage, cwd: string): void {
     this.observe(message, cwd);
-    if (message.role !== "assistant") return;
+    if (message.role !== "assistant") {
+      return;
+    }
     this.messageBoundary = undefined;
-    if (["error", "aborted", "length"].includes(message.stopReason)) this.boundary();
-    if (message.stopReason !== "aborted" && message.stopReason !== "error") return;
+    if (["error", "aborted", "length"].includes(message.stopReason)) {
+      this.boundary();
+    }
+    if (message.stopReason !== "aborted" && message.stopReason !== "error") {
+      return;
+    }
     // Pi runs no call of a failed turn, and shows each as failed with the turn's error. While it
     // retries, Pi says how often it tried instead, which only its own result for the call knows.
     const text =
       message.stopReason === "aborted" ? "Operation aborted" : message.errorMessage || "Error";
     for (const block of message.content) {
       const row = block.type === "toolCall" ? this.rows.get(block.id) : undefined;
-      if (row && !isComplete(row)) this.end(row, "error", text);
+      if (row && !isComplete(row)) {
+        this.end(row, "error", text);
+      }
     }
   }
 
   /** The agent these calls are from stopped: each call it left in progress is cancelled. */
   cancelUnfinished(text: string): void {
-    for (const row of this.rows.values()) if (!isComplete(row)) this.end(row, "cancelled", text);
+    for (const row of this.rows.values()) {
+      if (!isComplete(row)) {
+        this.end(row, "cancelled", text);
+      }
+    }
   }
 
   /** The calls replayed from a session that it left unfinished: nothing will end them now. */
   abandonUnfinished(): void {
-    for (const row of this.rows.values()) if (!isComplete(row)) row.abandoned = true;
+    for (const row of this.rows.values()) {
+      if (!isComplete(row)) {
+        row.abandoned = true;
+      }
+    }
   }
 
   /** Ends a call that will never report back, with the text shown for it. */
@@ -282,7 +304,9 @@ export class ToolGroups {
   /** Classify the in-flight message before adding its calls, so boundaries precede calls. */
   private classify(message: Extract<AgentMessage, { role: "assistant" }>): void {
     const boundary = this.messageBoundary;
-    if (!boundary) return;
+    if (!boundary) {
+      return;
+    }
     const kind = ["error", "aborted", "length"].includes(message.stopReason)
       ? "hard"
       : message.content.some((block) => block.type === "text" && block.text.trim())
@@ -290,21 +314,31 @@ export class ToolGroups {
         : message.content.some((block) => block.type === "thinking" && block.thinking.trim())
           ? "thinking"
           : "none";
-    if (kind === boundary.kind) return;
+    if (kind === boundary.kind) {
+      return;
+    }
     const before = this.separates(boundary);
     boundary.kind = kind;
-    if (before === this.separates(boundary)) return;
+    if (before === this.separates(boundary)) {
+      return;
+    }
     // Usually nothing follows the boundary yet, so this only changes the tail.
-    if (this.sequence.at(-1) === boundary)
+    if (this.sequence.at(-1) === boundary) {
       this.tail = this.separates(boundary) ? undefined : this.trailingGroup();
-    else this.regroup();
+    } else {
+      this.regroup();
+    }
   }
 
   private trailingGroup(): ToolGroup | undefined {
     for (let i = this.sequence.length - 1; i >= 0; i--) {
       const item = this.sequence[i];
-      if ("id" in item) return this.drawn(item) ? item.group : undefined;
-      if (this.separates(item)) return undefined;
+      if ("id" in item) {
+        return this.drawn(item) ? item.group : undefined;
+      }
+      if (this.separates(item)) {
+        return undefined;
+      }
     }
     return undefined;
   }
@@ -330,7 +364,9 @@ export class ToolGroups {
     const keepExpanded = kind !== undefined && this.groupVisible(group);
     const row = this.createRow(id, name, kind ?? "tool", cwd, group);
     group.rows.push(row);
-    if (keepExpanded) group.expansion = { epoch: this.epoch, value: true };
+    if (keepExpanded) {
+      group.expansion = { epoch: this.epoch, value: true };
+    }
     this.rows.set(id, row);
     this.sequence.push(row);
     this.tail = kind ? group : undefined;
@@ -379,7 +415,9 @@ export class ToolGroups {
   }
 
   markStarted(row: ToolCallState): void {
-    if (row.status !== "pending") return;
+    if (row.status !== "pending") {
+      return;
+    }
     row.status = "running";
     row.abandoned = false;
     this.changed(row);
@@ -393,8 +431,9 @@ export class ToolGroups {
     recorded: ResultRecord = {},
   ): void {
     this.applyResult(row, result, partial, failed, recorded.durationMs);
-    if (row.kind === "codemode")
+    if (row.kind === "codemode") {
       this.updateScript(row, row.result?.details, recorded.nestedCalls, !partial);
+    }
     this.changed(row);
   }
 
@@ -407,9 +446,13 @@ export class ToolGroups {
   ): void {
     row.result = retained(result);
     row.abandoned = false;
-    if (failed) row.status = "error";
-    else if (partial) row.status = "running";
-    else row.status = "success";
+    if (failed) {
+      row.status = "error";
+    } else if (partial) {
+      row.status = "running";
+    } else {
+      row.status = "success";
+    }
     row.durationMs = partial ? undefined : duration(durationMs);
     row.hasImages = row.result.content.some((part) => part.type === "image");
   }
@@ -423,7 +466,9 @@ export class ToolGroups {
     cwd: string,
   ): ToolCallState | undefined {
     const script = this.scriptOf(parentId);
-    if (!script) return undefined;
+    if (!script) {
+      return undefined;
+    }
     const row = this.nestedCall(script, id, name, cwd);
     row.saved = false;
     row.preview = undefined;
@@ -442,7 +487,9 @@ export class ToolGroups {
     durationMs?: number,
   ): ToolCallState | undefined {
     const row = this.nested.get(id);
-    if (!row?.parent) return undefined;
+    if (!row?.parent) {
+      return undefined;
+    }
     row.saved = false;
     this.applyResult(row, result, partial, failed, durationMs);
     this.changed(row);
@@ -452,13 +499,17 @@ export class ToolGroups {
   /** Finds the script a call belongs to. Calls made by a script's calls belong to the script. */
   private scriptOf(id: string): ToolCallState | undefined {
     let row = this.rows.get(id) ?? this.nested.get(id);
-    while (row?.parent) row = row.parent;
+    while (row?.parent) {
+      row = row.parent;
+    }
     return row?.kind === "codemode" ? row : undefined;
   }
 
   private nestedCall(script: ToolCallState, id: string, name: string, cwd: string): ToolCallState {
     const existing = this.nested.get(id);
-    if (existing?.parent === script) return existing;
+    if (existing?.parent === script) {
+      return existing;
+    }
     const row = this.createRow(id, name, kindOf(name), cwd, script.group, script);
     row.status = "running";
     script.calls?.push(row);
@@ -481,7 +532,11 @@ export class ToolGroups {
     const saved = new Map(savedCalls(record).map((call) => [call.id, call]));
     const remaining = new Map(saved);
     const listed = scriptCalls(details);
-    for (const call of listed) if (!isPlaceholder(call.id)) remaining.delete(call.id);
+    for (const call of listed) {
+      if (!isPlaceholder(call.id)) {
+        remaining.delete(call.id);
+      }
+    }
     for (const call of listed) {
       if (isModelCall(call.name)) {
         const row = this.nestedCall(script, call.id, call.name, script.cwd);
@@ -496,18 +551,26 @@ export class ToolGroups {
       let match = saved.get(call.id);
       if (!match && isPlaceholder(call.id)) {
         match = [...remaining.values()].find((entry) => entry.name === call.name);
-        if (match) remaining.delete(match.id);
+        if (match) {
+          remaining.delete(match.id);
+        }
       }
       const id = match?.id ?? (isPlaceholder(call.id) ? undefined : call.id);
-      if (!id) continue; // Still running: its live events supply the call.
+      if (!id) {
+        continue; // Still running: its live events supply the call.
+      }
       const row = this.nestedCall(script, id, call.name, script.cwd);
-      if (match) this.loadSaved(row, match);
-      else if (row.saved !== false && !Object.keys(row.args).length) {
+      if (match) {
+        this.loadSaved(row, match);
+      } else if (row.saved !== false && !Object.keys(row.args).length) {
         // Without `nestedCalls`, the `details.calls` preview is the only copy of the arguments.
         const args = previewArgs(call.preview);
         row.saved = true;
-        if (args) this.updateCall(row, args, row.cwd);
-        else row.preview = call.preview;
+        if (args) {
+          this.updateCall(row, args, row.cwd);
+        } else {
+          row.preview = call.preview;
+        }
       }
       this.settle(row, call.status, call.error, call.durationMs ?? match?.durationMs);
     }
@@ -516,20 +579,31 @@ export class ToolGroups {
       this.loadSaved(row, call);
       this.settle(row, call.status, call.error, call.durationMs);
     }
-    if (final)
-      for (const row of script.calls ?? [])
-        if (!isComplete(row)) this.settle(row, "cancelled", undefined, undefined);
+    if (final) {
+      for (const row of script.calls ?? []) {
+        if (!isComplete(row)) {
+          this.settle(row, "cancelled", undefined, undefined);
+        }
+      }
+    }
   }
 
   /** Loads the saved arguments of a call this runtime did not see run. */
   private loadSaved(row: ToolCallState, call: SavedCall): void {
-    if (row.saved === false) return;
+    if (row.saved === false) {
+      return;
+    }
     row.saved = true;
-    if (call.args) this.updateCall(row, call.args, row.cwd);
-    else row.omittedBytes = call.omittedBytes;
+    if (call.args) {
+      this.updateCall(row, call.args, row.cwd);
+    } else {
+      row.omittedBytes = call.omittedBytes;
+    }
     if (row.kind === "edit" && call.status === "success" && call.args) {
       const diff = rebuiltDiff(call.args);
-      if (diff) row.result = { content: [], details: { diff, rebuilt: true } };
+      if (diff) {
+        row.result = { content: [], details: { diff, rebuilt: true } };
+      }
     }
   }
 
@@ -543,18 +617,25 @@ export class ToolGroups {
     error: string | undefined,
     durationMs: number | undefined,
   ): void {
-    if (status === "running") return; // Live events report progress.
+    if (status === "running") {
+      return; // Live events report progress.
+    }
     const recorded = duration(durationMs);
     if (recorded !== undefined && row.durationMs === undefined) {
       row.durationMs = recorded;
       this.changed(row);
     }
-    if (row.saved === false && isComplete(row)) return; // A live final status stays.
+    if (row.saved === false && isComplete(row)) {
+      return; // A live final status stays.
+    }
     const unchanged = row.status === status && (!error || row.result !== undefined);
-    if (unchanged) return;
+    if (unchanged) {
+      return;
+    }
     row.status = status;
-    if (error && (row.saved !== false || !row.result))
+    if (error && (row.saved !== false || !row.result)) {
       row.result = { content: [{ type: "text", text: error }], details: row.result?.details };
+    }
     this.changed(row);
   }
 
@@ -562,7 +643,9 @@ export class ToolGroups {
     if (message.role === "assistant") {
       this.classify(message);
       for (const block of message.content) {
-        if (block.type !== "toolCall") continue;
+        if (block.type !== "toolCall") {
+          continue;
+        }
         const row = this.addCall(block.id, block.name, block.arguments, cwd);
         // Only the finished message says so. Renderers receive just the emptied arguments.
         const invalid = block.argumentsError !== undefined;
@@ -573,7 +656,7 @@ export class ToolGroups {
       }
     } else if (message.role === "toolResult") {
       const row = this.rows.get(message.toolCallId);
-      if (row)
+      if (row) {
         this.updateResult(
           row,
           { content: message.content, details: message.details },
@@ -581,11 +664,14 @@ export class ToolGroups {
           message.isError,
           { durationMs: message.durationMs, nestedCalls: message.nestedCalls },
         );
+      }
     }
   }
 
   setAllExpanded(value: boolean): void {
-    if (value === this.allExpanded) return;
+    if (value === this.allExpanded) {
+      return;
+    }
     this.allExpanded = value;
     this.epoch++;
   }
@@ -596,9 +682,13 @@ export class ToolGroups {
 
   toggle(item: Expandable): void {
     item.expansion = { epoch: this.epoch, value: !this.expanded(item) };
-    if ("script" in item) this.changed(item.script);
-    else if ("rows" in item) item.revision++;
-    else this.changed(item);
+    if ("script" in item) {
+      this.changed(item.script);
+    } else if ("rows" in item) {
+      item.revision++;
+    } else {
+      this.changed(item);
+    }
   }
 
   private groupVisible(group: ToolGroup): boolean {
@@ -612,7 +702,9 @@ export class ToolGroups {
     const retainedRows = new Map<string, ToolCallState>();
     for (const snapshot of source.rows.values()) {
       const row = this.rows.get(snapshot.id) ?? snapshot;
-      if (row !== snapshot) {
+      if (row === snapshot) {
+        row.group.expansion = undefined;
+      } else {
         // A call this runtime sees run stays in progress, whatever the snapshot left of it.
         row.abandoned = snapshot.abandoned === true && row.status !== "running";
         row.args = snapshot.args;
@@ -623,10 +715,10 @@ export class ToolGroups {
         row.status = snapshot.status;
         row.durationMs = snapshot.durationMs;
         row.hasImages = snapshot.hasImages;
-        if (snapshot.calls) row.calls = this.mergeCalls(row, snapshot.calls);
+        if (snapshot.calls) {
+          row.calls = this.mergeCalls(row, snapshot.calls);
+        }
         row.revision++;
-      } else {
-        row.group.expansion = undefined;
       }
       retainedRows.set(row.id, row);
     }
@@ -654,7 +746,9 @@ export class ToolGroups {
         return snapshot;
       }
       if (row.saved === false) {
-        if (!isComplete(row)) row.status = snapshot.status;
+        if (!isComplete(row)) {
+          row.status = snapshot.status;
+        }
         row.durationMs ??= snapshot.durationMs;
       } else {
         row.args = snapshot.args;
@@ -674,7 +768,9 @@ export class ToolGroups {
 
   /** No recursion: calls made by a script's calls belong to the script itself. */
   private indexCalls(row: ToolCallState): void {
-    for (const call of row.calls ?? []) this.nested.set(call.id, call);
+    for (const call of row.calls ?? []) {
+      this.nested.set(call.id, call);
+    }
   }
 
   /**
@@ -682,10 +778,12 @@ export class ToolGroups {
    * live sequence until construction succeeds. A failed page can be discarded.
    * No persisted snapshot is allowed to overwrite a live/streaming row.
    */
-  stagePrepend(source: ToolGroups): { commit(): void; rollback(): void } {
+  stagePrepend(source: ToolGroups): { commit: () => void; rollback: () => void } {
     const added = new Set<string>();
     for (const row of source.rows.values()) {
-      if (this.rows.has(row.id)) continue;
+      if (this.rows.has(row.id)) {
+        continue;
+      }
       row.group.expansion = undefined;
       this.rows.set(row.id, row);
       this.indexCalls(row);
@@ -694,17 +792,23 @@ export class ToolGroups {
     let settled = false;
     return {
       commit: () => {
-        if (settled) return;
+        if (settled) {
+          return;
+        }
         settled = true;
         const records = source.sequence.filter((item) => !("id" in item) || added.has(item.id));
         this.sequence = [...records, ...this.sequence];
         this.regroup();
       },
       rollback: () => {
-        if (settled) return;
+        if (settled) {
+          return;
+        }
         settled = true;
         for (const id of added) {
-          for (const call of this.rows.get(id)?.calls ?? []) this.nested.delete(call.id);
+          for (const call of this.rows.get(id)?.calls ?? []) {
+            this.nested.delete(call.id);
+          }
           this.rows.delete(id);
         }
       },
@@ -717,14 +821,17 @@ export class ToolGroups {
     let span: ToolCallState[] | undefined;
     for (const item of this.sequence) {
       if (!("id" in item)) {
-        if (this.separates(item)) span = undefined;
+        if (this.separates(item)) {
+          span = undefined;
+        }
         continue;
       }
       // A call mirage does not draw keeps a group of its own, which nothing shows.
       if (!this.drawn(item)) {
         span = undefined;
-        if (item.group.rows[0] !== item || item.group.rows.length > 1)
+        if (item.group.rows[0] !== item || item.group.rows.length > 1) {
           item.group = { rows: [item], revision: 0 };
+        }
         continue;
       }
       if (!span) {
@@ -746,7 +853,9 @@ export class ToolGroups {
       group.revision++;
       for (const row of rows) {
         row.group = group;
-        for (const call of row.calls ?? []) call.group = group;
+        for (const call of row.calls ?? []) {
+          call.group = group;
+        }
       }
     }
     this.tail = tailRow?.group;
@@ -754,7 +863,9 @@ export class ToolGroups {
 
   private changed(row: ToolCallState): void {
     row.revision++;
-    if (row.parent) row.parent.revision++;
+    if (row.parent) {
+      row.parent.revision++;
+    }
     row.group.revision++;
   }
 }

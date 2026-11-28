@@ -6,7 +6,11 @@ export default function (pi: ExtensionAPI) {
   let unsubscribe: (() => void) | undefined;
   const warnings: string[] = [];
   const flush = () => {
-    if (context) for (const message of warnings.splice(0)) context.ui.notify(message, "warning");
+    if (context) {
+      for (const message of warnings.splice(0)) {
+        context.ui.notify(message, "warning");
+      }
+    }
   };
   const report = (message: string) => {
     warnings.push(message);
@@ -24,7 +28,6 @@ export default function (pi: ExtensionAPI) {
         unsubscribe = undefined;
         context = ctx;
         queueMicrotask(flush);
-        return undefined;
       });
       return;
     }

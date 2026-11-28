@@ -9,7 +9,7 @@ type ImageState = AnchorState & { [SLOT]?: Component };
 type Render = ToolExecutionComponent["render"];
 type Context = (this: ToolExecutionComponent, previous?: Component) => { state: ImageState };
 interface Owner {
-  report(error: Error): void;
+  report: (error: Error) => void;
 }
 
 // The only private boundary for images and tool-shell anchor forwarding.
@@ -56,7 +56,9 @@ export function installNativeImageSlot(
       const originalContext: Context = originals[1];
       let warned = false;
       const warn = () => {
-        if (warned) return;
+        if (warned) {
+          return;
+        }
         warned = true;
         [...owners]
           .at(-1)
@@ -79,8 +81,9 @@ export function installNativeImageSlot(
           !component.imageComponents.every((image) => typeof image?.render === "function") ||
           !component.imageSpacers.every((spacer) => typeof spacer?.render === "function")
         ) {
-          if (component.rendererState && typeof component.rendererState === "object")
+          if (component.rendererState && typeof component.rendererState === "object") {
             delete component.rendererState[SLOT];
+          }
           warn();
           return false;
         }
@@ -117,7 +120,9 @@ export function installNativeImageSlot(
           warn();
           return original.call(this, width);
         }
-        if (!owned(component) || !bind(component)) return original.call(this, width);
+        if (!owned(component) || !bind(component)) {
+          return original.call(this, width);
+        }
         const lines = component.selfRenderContainer.render(width);
         component.selfRenderHeight = lines.length;
         return lines.length ? ["", ...lines] : [];

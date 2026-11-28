@@ -4,13 +4,17 @@ import type { Component, ScrollView } from "@earendil-works/pi-tui";
 export function attachTopPaging(
   scroll: ScrollView,
   options: {
-    active(): boolean;
-    width(): number;
-    load(): void;
-    settled(): void;
-    end(): void;
+    active: () => boolean;
+    width: () => number;
+    load: () => void;
+    settled: () => void;
+    end: () => void;
   },
-): { anchor(page: Component | ((width: number) => number)): void; reset(): void; dispose(): void } {
+): {
+  anchor: (page: Component | ((width: number) => number)) => void;
+  reset: () => void;
+  dispose: () => void;
+} {
   let closed = false;
   let pending:
     | { measure: (width: number) => number; top: number; moves: ((added: number) => void)[] }
@@ -30,13 +34,16 @@ export function attachTopPaging(
     !Number.isFinite(scroll.scrollTop) ||
     !Number.isFinite(scroll.viewportHeight) ||
     typeof scroll.isFollowingEnd !== "boolean"
-  )
+  ) {
     throw new Error("Pi's scroll API changed.");
+  }
   const descriptors = new Map(
     keys.map((key) => [key, Object.getOwnPropertyDescriptor(scroll, key)]),
   );
   const atTop = () => {
-    if (!closed && options.active() && scroll.scrollTop === 0) options.load();
+    if (!closed && options.active() && scroll.scrollTop === 0) {
+      options.load();
+    }
   };
   const defer = (move: (added: number) => void) => {
     if (pending && awaitingLayout) {
@@ -48,17 +55,25 @@ export function attachTopPaging(
   };
   const replacements: typeof originals = {
     scrollBy(this: ScrollView, lines) {
-      if (!Number.isFinite(lines) || Math.trunc(lines) === 0) return 0;
+      if (!Number.isFinite(lines) || Math.trunc(lines) === 0) {
+        return 0;
+      }
       const move = () => {
         const result = originals.scrollBy.call(this, lines);
-        if (lines > 0 && this.isFollowingEnd) options.end();
+        if (lines > 0 && this.isFollowingEnd) {
+          options.end();
+        }
         return result;
       };
       // Consume input until layout knows the new bounds. Replay in order, so an
       // upward overshoot followed by downward input clamps each move separately.
-      if (defer(move)) return 0;
+      if (defer(move)) {
+        return 0;
+      }
       const result = move();
-      if (lines < 0) atTop();
+      if (lines < 0) {
+        atTop();
+      }
       return result;
     },
     scrollTo(this: ScrollView, top, opts) {
@@ -66,16 +81,24 @@ export function attachTopPaging(
       const move = (added: number) => {
         // Absolute coordinates still refer to the pre-prepend layout.
         originals.scrollTo.call(this, top + added, opts);
-        if (top > previous && this.isFollowingEnd) options.end();
+        if (top > previous && this.isFollowingEnd) {
+          options.end();
+        }
       };
-      if (defer(move)) return;
+      if (defer(move)) {
+        return;
+      }
       move(0);
-      if (top <= previous) atTop();
+      if (top <= previous) {
+        atTop();
+      }
     },
     scrollToStart(this: ScrollView) {
       // Coalesce Home repeats against the currently displayed start. After the
       // first layout, a new Home goes to the beginning of the loaded page.
-      if (defer((added) => originals.scrollTo.call(this, added, { disableFollow: true }))) return;
+      if (defer((added) => originals.scrollTo.call(this, added, { disableFollow: true }))) {
+        return;
+      }
       originals.scrollToStart.call(this);
       atTop();
     },
@@ -86,7 +109,9 @@ export function attachTopPaging(
     },
     updateLayout(this: ScrollView, height, viewport, requestRender) {
       originals.updateLayout.call(this, height, viewport, requestRender);
-      if (closed) return;
+      if (closed) {
+        return;
+      }
       const anchor = pending;
       // Locate the captured row at the current width. Group merges can remove
       // old headers, so the prepended page's height alone is not the delta.
@@ -95,7 +120,9 @@ export function attachTopPaging(
         originals.scrollTo.call(this, anchor.top + added, { disableFollow: true });
         if (anchor.moves.length) {
           pending = undefined;
-          for (const move of anchor.moves) move(added);
+          for (const move of anchor.moves) {
+            move(added);
+          }
         }
       }
       if (awaitingLayout) {
@@ -106,10 +133,15 @@ export function attachTopPaging(
   };
   const restore = () => {
     for (const key of keys) {
-      if (scroll[key] !== replacements[key]) continue;
+      if (scroll[key] !== replacements[key]) {
+        continue;
+      }
       const descriptor = descriptors.get(key);
-      if (descriptor) Object.defineProperty(scroll, key, descriptor);
-      else Reflect.deleteProperty(scroll, key);
+      if (descriptor) {
+        Object.defineProperty(scroll, key, descriptor);
+      } else {
+        Reflect.deleteProperty(scroll, key);
+      }
     }
   };
   try {
@@ -133,7 +165,9 @@ export function attachTopPaging(
       awaitingLayout = false;
     },
     dispose() {
-      if (closed) return;
+      if (closed) {
+        return;
+      }
       closed = true;
       pending = undefined;
       awaitingLayout = false;

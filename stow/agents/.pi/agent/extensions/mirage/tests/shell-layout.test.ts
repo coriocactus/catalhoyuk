@@ -43,6 +43,7 @@ test("tests, quotes inside substitutions, and functions' bodies stay on their li
 });
 
 test("deeply nested quotes and substitutions take one pass and no call stack", () => {
-  for (const command of ['"$('.repeat(20000), "$(".repeat(20000), '"$(echo "'.repeat(10000)])
+  for (const command of ['"$('.repeat(20_000), "$(".repeat(20_000), '"$(echo "'.repeat(10_000)]) {
     assert.equal(lines(command).length, 1);
+  }
 });

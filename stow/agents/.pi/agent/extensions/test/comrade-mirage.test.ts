@@ -65,7 +65,7 @@ test("with mirage loaded, a comrade's calls are mirage's rows, which open with a
   });
   assert.match(
     render(row),
-    /\n {2}✓ Read 1 file, ran 2 commands ▾\n {4}✓ Read \/tmp\/notes\.md ▸\n {4}\$ cd \/tmp &&\n {8}ls -la ▸\n {4}\$ false \(exit code: 1\) ▸\n/,
+    /\n {2}✓ Read 1 file, ran 2 commands ▾\n {4}✓ Read \/tmp\/notes\.md ▸\n {4}\$ cd \/tmp &&\n {8}ls -la ▸\n {4}\$ false \(exit code: 1\) ▸\n/u,
   );
 });
 
@@ -168,5 +168,5 @@ test("mirage draws a comrade's calls under way once the reply asking for them en
   );
   const row = transcript.row("a", themes.theme);
   assert.equal(transcript.row("b", themes.theme), undefined, "b is in a's group");
-  assert.match(tui.stripTerminalSequences(row?.render(80)[0] ?? ""), /^⠋ Exploring 2 files/);
+  assert.match(tui.stripTerminalSequences(row?.render(80)[0] ?? ""), /^⠋ Exploring 2 files/u);
 });

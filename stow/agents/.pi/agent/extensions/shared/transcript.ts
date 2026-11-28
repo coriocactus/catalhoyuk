@@ -13,10 +13,12 @@ export interface TranscriptView {
   history?: readonly SessionEntry[];
   /** Stage a prepend before constructing native rows; caller settles it. */
   prepend?: boolean;
-  transaction?: { commit(): void; rollback(): void };
+  transaction?: { commit: () => void; rollback: () => void };
 }
 export function isTranscriptView(value: unknown): value is TranscriptView {
-  if (!value || typeof value !== "object") return false;
+  if (!value || typeof value !== "object") {
+    return false;
+  }
   const view = value as Partial<TranscriptView>;
   return (
     typeof view.sessionId === "string" &&

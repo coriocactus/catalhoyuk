@@ -67,26 +67,37 @@ export function pendingRuns(branch: SessionEntry[]): Map<number, Pending> {
       entry.message.toolName === "comrades"
     ) {
       const stopped = (entry.message.details as { stopped?: number[] } | undefined)?.stopped;
-      for (const id of stopped ?? []) pending.delete(id);
+      for (const id of stopped ?? []) {
+        pending.delete(id);
+      }
       continue;
     }
     const details = record(entry);
-    if (details?.id === undefined) continue;
+    if (details?.id === undefined) {
+      continue;
+    }
     const id = details.id;
     if (entry.type === "message" && entry.message.role === "toolResult") {
-      if (details.steered) continue;
-      if (backgroundStart(details))
+      if (details.steered) {
+        continue;
+      }
+      if (backgroundStart(details)) {
         pending.set(id, {
           run: entry.message.toolCallId,
           row: entry.message.toolCallId,
           task: details.task ?? "",
           details,
         });
+      }
       // A later run in the foreground continued its conversation.
-      else pending.delete(id);
-    } else if (details.status === "resumed")
+      else {
+        pending.delete(id);
+      }
+    } else if (details.status === "resumed") {
       pending.set(id, { run: details.run, row: details.row, task: details.task ?? "", details });
-    else if (!details.run || details.run === pending.get(id)?.run) pending.delete(id);
+    } else if (!details.run || details.run === pending.get(id)?.run) {
+      pending.delete(id);
+    }
   }
   return pending;
 }
@@ -95,7 +106,9 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
   /** The runs checked again later, by comrade. Their session's end ends the wait. */
   const waits = new Map<number, ReturnType<typeof setTimeout>>();
   pi.on("session_shutdown", () => {
-    for (const wait of waits.values()) clearTimeout(wait);
+    for (const wait of waits.values()) {
+      clearTimeout(wait);
+    }
     waits.clear();
   });
 
@@ -134,7 +147,9 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
       false,
     );
     const run = pending.run;
-    if (session && run) quietly(() => dropRuns(session, new Set([run])));
+    if (session && run) {
+      quietly(() => dropRuns(session, new Set([run])));
+    }
   };
 
   /** What a background run's row or message says it ran with, and what its run record adds. */
@@ -147,7 +162,9 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
     running = true,
   ): Request | string => {
     const { session, requested } = details;
-    if (!session || !requested) return "it ran before comrades kept their conversations";
+    if (!session || !requested) {
+      return "it ran before comrades kept their conversations";
+    }
     // Pi runs a saved conversation in the directory its file names, whatever directory it starts
     // in, so trust is decided for that one. Its row keeps a directory only when not the caller's.
     const named = (saved(session) ? conversationCwd(session) : undefined) ?? details.cwd ?? ctx.cwd;
@@ -155,10 +172,13 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
     const cwd = within(named, ctx.cwd) && within(ctx.cwd, named) ? ctx.cwd : named;
     // Only a run that runs again needs them: an answer is delivered without either.
     if (running) {
-      if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory())
+      if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) {
         return `its directory ${cwd} is gone`;
+      }
       const gone = files.find((file) => !statSync(file, { throwIfNoEntry: false })?.isFile());
-      if (gone) return `its attached file ${gone} is gone`;
+      if (gone) {
+        return `its attached file ${gone} is gone`;
+      }
     }
     return {
       task,
@@ -169,7 +189,7 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
       tools: details.tools ?? [],
       files,
       ...(record?.output ? { output: record.output } : {}),
-      ...(record?.timeoutMs !== undefined ? { timeoutMs: record.timeoutMs } : {}),
+      ...(record?.timeoutMs === undefined ? {} : { timeoutMs: record.timeoutMs }),
       session,
       ...(saved(session) ? { followUp: true } : {}),
       resumed: true,
@@ -189,7 +209,9 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
     ctx: ExtensionContext,
   ): string | undefined => {
     const request = requestOf(pending.details, record, ctx, record.task, record.files, false);
-    if (typeof request === "string") return request;
+    if (typeof request === "string") {
+      return request;
+    }
     const outcome: Outcome = {
       ...emptyProgress(),
       turns: done.turns,
@@ -248,17 +270,25 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
     } else {
       const cut = session ? interruption(session) : undefined;
       // With no run record, only its conversation could say where it stopped.
-      if (!saved && !cut) return "Comrade could not tell where it stopped";
+      if (!saved && !cut) {
+        return "Comrade could not tell where it stopped";
+      }
       task = `${interruptionNote(cut, "the Pi that started you exited")}\n\n${RESUME_TASK}`;
     }
     const request = requestOf(pending.details, saved, ctx, task, files);
-    if (typeof request === "string") return request;
+    if (typeof request === "string") {
+      return request;
+    }
     const run = randomUUID();
     // The run it resumes started first: its answer shows what both did.
     const from = pending.details.from ?? saved?.started ?? pending.details.started;
     const job = background.start(request, id, run, pending.row, pending.task);
-    if (from !== undefined) job.from = from;
-    if (saved) quietly(() => dropRuns(request.session, new Set([saved.run])));
+    if (from !== undefined) {
+      job.from = from;
+    }
+    if (saved) {
+      quietly(() => dropRuns(request.session, new Set([saved.run])));
+    }
     outbox.deliver(
       {
         ...summary(request, emptyProgress()),
@@ -267,7 +297,7 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
         status: "resumed",
         run,
         ...(pending.row ? { row: pending.row } : {}),
-        ...(from !== undefined ? { from } : {}),
+        ...(from === undefined ? {} : { from }),
       },
       `Pi exited while this comrade ran, so it resumes from where it stopped. Its answer will arrive as another [comrade #${id} …] message.`,
       false,
@@ -287,11 +317,12 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
     outliving: RunRecord,
     checks: number,
   ) => {
-    if (checks >= OUTLIVED_CHECKS)
+    if (checks >= OUTLIVED_CHECKS) {
       return ctx.ui.notify(
         `Comrade #${id} was not resumed: the Pi of its interrupted run (process ${outliving.child}) is still running. Continue it with to: ${id}.`,
         "warning",
       );
+    }
     const session = pending.details.session;
     clearTimeout(waits.get(id));
     const wait = setTimeout(() => {
@@ -300,7 +331,9 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
       const now = session
         ? readRuns(session).find((item) => item.run === outliving.run)
         : undefined;
-      if (now?.at !== outliving.at) return;
+      if (now?.at !== outliving.at) {
+        return;
+      }
       try {
         reconcile(id, pending, ctx, delivered, true, checks + 1);
       } catch (error) {
@@ -331,29 +364,39 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
     detached: boolean,
     checks = 0,
   ) => {
-    if (background.jobs.has(id)) return;
+    if (background.jobs.has(id)) {
+      return;
+    }
     const session = pending.details.session;
     const run = pending.run;
     const records = session ? readRuns<Delivery>(session) : [];
     const saved = run ? records.find((item) => item.run === run) : undefined;
     // Answered, but the session never held the answer: it is saved.
-    if (session && saved?.answer) return outbox.resend(session, saved, false);
+    if (session && saved?.answer) {
+      return outbox.resend(session, saved, false);
+    }
     // Answered on another branch: the same answer, here too.
     const there = run ? delivered.get(run) : undefined;
-    if (there) return outbox.redeliver(there);
+    if (there) {
+      return outbox.redeliver(there);
+    }
     // Another Pi runs it now, or a run that resumed it, as a fork's Pi does under a run of its
     // own, and its answer goes to that Pi's session.
     const busy = records.find(elsewhere);
-    if (busy)
+    if (busy) {
       return ctx.ui.notify(
         `Comrade #${id} is still running in another Pi (process ${busy.owner}).`,
         "info",
       );
+    }
     // Print and JSON modes end with the turn: it is left for a session that can wait for it.
-    if (!detached) return;
+    if (!detached) {
+      return;
+    }
     // One that ran before comrades kept conversations, or whose Pi never started, cannot.
-    if (!session || !pending.details.requested || (!saved && !modified(session)))
+    if (!session || !pending.details.requested || (!saved && !modified(session))) {
       return lost(id, pending);
+    }
     // Its conversation shows it answered: the answer is there.
     const done = saved?.phase === "asked" ? finished(session, saved.started) : undefined;
     if (saved && done) {
@@ -362,20 +405,26 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
     }
     // Interrupted long ago, resuming it could act on files changed since.
     const cutAt = Math.max(saved?.at ?? 0, modified(session));
-    if (Date.now() - cutAt > RESUME_WITHIN_MS)
+    if (Date.now() - cutAt > RESUME_WITHIN_MS) {
       return lost(id, pending, `it stopped ${formatDuration(Date.now() - cutAt)} ago`);
+    }
     // The comrade's Pi of an interrupted run may still be shutting down, and resumed now, two Pis
     // would work in one conversation.
     const outliving = records.find(outlived);
-    if (outliving) return later(id, pending, ctx, delivered, outliving, checks);
+    if (outliving) {
+      return later(id, pending, ctx, delivered, outliving, checks);
+    }
     // At the limit, it waits for the session's next start.
-    if (background.jobs.size >= MAX_BACKGROUND)
+    if (background.jobs.size >= MAX_BACKGROUND) {
       return ctx.ui.notify(
         `Comrade #${id} was not resumed: ${MAX_BACKGROUND} background comrades are running.`,
         "warning",
       );
+    }
     const why = resume(id, pending, saved, ctx);
-    if (why) lost(id, pending, why);
+    if (why) {
+      lost(id, pending, why);
+    }
   };
 
   return { reconcile };

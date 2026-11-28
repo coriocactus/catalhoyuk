@@ -22,7 +22,7 @@ export default function (pi: ExtensionAPI) {
   const report = (message: string) =>
     queueMicrotask(() => sessionContext?.ui.notify(`Inspector: ${message}`, "warning"));
   // A link can be clicked as soon as the transcript shows, which Pi draws before session_start.
-  let links: { release(): void } | undefined = installLinkOpener(takeLink, report);
+  let links: { release: () => void } | undefined = installLinkOpener(takeLink, report);
 
   pi.on("session_start", (_event, ctx) => {
     sessionContext = ctx.mode === "tui" ? ctx : undefined;
@@ -45,15 +45,23 @@ export default function (pi: ExtensionAPI) {
       // Pi keeps the outgoing context valid until this handler completes. Wait
       // for BOTH process exit and dialog cleanup before a new editor can exist.
       await opening;
-      if (event && event.reason !== "quit") restore?.();
+      if (event && event.reason !== "quit") {
+        restore?.();
+      }
     } finally {
-      if (timeout) clearTimeout(timeout);
+      if (timeout) {
+        clearTimeout(timeout);
+      }
     }
   });
   pi.events.on(OPEN_FILE_EVENT, (data) => {
-    if (!sessionContext || !isOpenFileRequest(data) || data.accepted) return;
+    if (!sessionContext || !isOpenFileRequest(data) || data.accepted) {
+      return;
+    }
     data.accepted = true;
-    if (opening !== undefined) return;
+    if (opening !== undefined) {
+      return;
+    }
     opening = openFile({ path: data.path, cwd: data.cwd, tool: data.tool }).finally(() => {
       opening = undefined;
     });
@@ -65,9 +73,13 @@ export default function (pi: ExtensionAPI) {
    */
   function takeLink(url: string, fallback: Opener): boolean {
     const link = fileLink(url);
-    if (!link || !sessionContext) return false;
+    if (!link || !sessionContext) {
+      return false;
+    }
     // An editor has the terminal already: the click is spent, as one on a filename is.
-    if (opening !== undefined) return true;
+    if (opening !== undefined) {
+      return true;
+    }
     opening = openLink(link, () => fallback(url)).finally(() => {
       opening = undefined;
     });
@@ -76,7 +88,9 @@ export default function (pi: ExtensionAPI) {
 
   async function openLink(link: FileLink, fallback: () => void): Promise<void> {
     const ctx = sessionContext;
-    if (!ctx) return;
+    if (!ctx) {
+      return;
+    }
     // Let mouse dispatch finish before changing terminal ownership.
     await yieldToEventLoop();
     let text = false;
@@ -85,13 +99,18 @@ export default function (pi: ExtensionAPI) {
     } catch {
       // Gone or unreadable: Pi's opener says so in its own way.
     }
-    if (sessionContext !== ctx) return;
-    if (!text) return fallback();
+    if (sessionContext !== ctx) {
+      return;
+    }
+    if (!text) {
+      return fallback();
+    }
     try {
       await edit(ctx, link.path, ctx.cwd, link.line);
     } catch (error) {
-      if (sessionContext === ctx)
+      if (sessionContext === ctx) {
         ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
+      }
     }
   }
 
@@ -103,25 +122,39 @@ export default function (pi: ExtensionAPI) {
     editorProcess = child;
     try {
       const [code, signal] = await once(child, "close");
-      if (code !== 0) throw new Error(`${basename(editor)} exited with ${signal ?? code}.`);
+      if (code !== 0) {
+        throw new Error(`${basename(editor)} exited with ${signal ?? code}.`);
+      }
     } finally {
-      if (editorProcess === child) editorProcess = undefined;
+      if (editorProcess === child) {
+        editorProcess = undefined;
+      }
     }
   }
 
   async function openFile(file: FileReference): Promise<void> {
     const ctx = sessionContext;
-    if (!ctx) return;
+    if (!ctx) {
+      return;
+    }
 
     try {
       // Let mouse dispatch finish before changing terminal ownership.
       await yieldToEventLoop();
-      if (sessionContext !== ctx) return;
+      if (sessionContext !== ctx) {
+        return;
+      }
       const path = await resolveToolFile(file);
-      if (sessionContext !== ctx) return;
+      if (sessionContext !== ctx) {
+        return;
+      }
       const info = await stat(path);
-      if (sessionContext !== ctx) return;
-      if (!info.isFile()) throw new Error("Only regular files can be opened in the editor.");
+      if (sessionContext !== ctx) {
+        return;
+      }
+      if (!info.isFile()) {
+        throw new Error("Only regular files can be opened in the editor.");
+      }
       await edit(ctx, path, file.cwd);
     } catch (error) {
       if (sessionContext === ctx) {
@@ -145,7 +178,9 @@ export default function (pi: ExtensionAPI) {
         let failure: { error: unknown } | undefined;
         let restored = false;
         const restore = () => {
-          if (restored) return;
+          if (restored) {
+            return;
+          }
           restored = true;
           tui.start();
           tui.requestRender(true);
@@ -156,7 +191,9 @@ export default function (pi: ExtensionAPI) {
           process.stdout.write("\x1b[2J\x1b[H");
           // Let stdin pause before starting the child; never block Pi's event loop.
           await yieldToEventLoop();
-          if (sessionContext === ctx) await runEditor(path, cwd, line);
+          if (sessionContext === ctx) {
+            await runEditor(path, cwd, line);
+          }
         } catch (error) {
           failure = { error };
         } finally {
@@ -166,12 +203,18 @@ export default function (pi: ExtensionAPI) {
           const draft = ctx.ui.getEditorText();
           done(failure);
           ctx.ui.setEditorText(draft);
-          if (sessionContext === ctx) restore();
-          if (restoreTerminal === restore) restoreTerminal = undefined;
+          if (sessionContext === ctx) {
+            restore();
+          }
+          if (restoreTerminal === restore) {
+            restoreTerminal = undefined;
+          }
         }
         return { render: () => [], invalidate() {} };
       },
     );
-    if (failure) throw failure.error;
+    if (failure) {
+      throw failure.error;
+    }
   }
 }

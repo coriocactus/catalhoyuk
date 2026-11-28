@@ -11,7 +11,7 @@ type Result = Awaited<ReturnType<Tool["execute"]>>;
 const toolsOf = (result: Result) => {
   const [first] = result.content;
   assert(first?.type === "text");
-  const { args } = JSON.parse(first.text.replace(/\n\n\[comrade #\d+: [^\n]*\]$/, "")) as {
+  const { args } = JSON.parse(first.text.replace(/\n\n\[comrade #\d+: [^\n]*\]$/u, "")) as {
     args: string[];
   };
   return args[args.indexOf("--tools") + 1];
@@ -25,7 +25,7 @@ test("a pattern gives a comrade the active tools it matches, each by name", asyn
   assert.equal(await tools(["*a*"]), "read");
   // Each tool once, in the order asked, a pattern's in the order they are active.
   assert.equal(await tools(["write", "*e*", "grep"]), "write,read,edit,grep,codemode");
-  await assert.rejects(call({ task: "x", tools: ["*sh"] }), /Tool "\*sh" is not active here/);
+  await assert.rejects(call({ task: "x", tools: ["*sh"] }), /Tool "\*sh" is not active here/u);
 });
 
 test("a timeout longer than a timer can hold is refused", async (t) => {
@@ -35,6 +35,6 @@ test("a timeout longer than a timer can hold is refused", async (t) => {
   assert.equal(schema.properties.timeout.maximum, 2_147_483);
   await assert.rejects(
     call({ task: "x", timeout: 2_147_484 }),
-    /^Error: comrade's timeout is at most 2147483 seconds, about 24 days\. Leave it unset for no limit\.$/,
+    /^Error: comrade's timeout is at most 2147483 seconds, about 24 days\. Leave it unset for no limit\.$/u,
   );
 });

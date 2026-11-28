@@ -72,7 +72,7 @@ test("a call spins while its task streams in and while it runs, as long as Pi wo
   row.updateArgs({ ...args, task: "Review it" });
   row.setArgsComplete();
   row.markExecutionStarted();
-  assert.match(render(row), new RegExp(`^\n${SPIN} Comrade  Review the diff$`));
+  assert.match(render(row), new RegExp(`^\n${SPIN} Comrade  Review the diff$`, "u"));
   // Pi stops working: the row comes to rest, and asks for nothing more.
   working = false;
   t.mock.timers.tick(80);
@@ -98,7 +98,7 @@ test("the newest listing follows a resumed run by its start row", async (t) => {
     render(
       list.renderResult(before, { expanded: false, isPartial: false }, themes.theme, context("l")),
     ),
-    new RegExp(`^${SPIN} Comrade #1  Long job  background · \\d+s ▸$`),
+    new RegExp(`^${SPIN} Comrade #1  Long job  background · \\d+s ▸$`, "u"),
   );
   await comrades({ stop: [1] });
 });
@@ -135,7 +135,7 @@ test("an older listing's line says how long a wait had lasted when it was made",
   draw(entry("newer", { listed: [run(8)], at: Date.now() }));
   assert.match(
     draw(entry("older", { listed: [run(8), run(9)], at })),
-    /^ · Comrades #8, #9 {2}#8 waiting 48s · #9 waiting 48s · \$0\.02 {2}▸$/,
+    /^ · Comrades #8, #9 {2}#8 waiting 48s · #9 waiting 48s · \$0\.02 {2}▸$/u,
   );
 });
 
@@ -154,7 +154,7 @@ test("a row drawn from damaged saved details draws plainly instead of throwing",
     { ...whole, work: {} },
     { ...whole, reason: 5 },
     { ...whole, cwd: 5 },
-  ])
+  ]) {
     for (const expanded of [false, true]) {
       const result = fake<Result>({ content: [{ type: "text", text: "What it said." }], details });
       const row = tool.renderResult?.(
@@ -167,11 +167,12 @@ test("a row drawn from damaged saved details draws plainly instead of throwing",
       assert.match(
         render(row),
         expanded
-          ? /^✗ Comrade {2}Check the notes {2}failed ▾\n {2}What it said\./
-          : /^✗ Comrade {2}Check the notes {2}failed ▸$/,
+          ? /^✗ Comrade {2}Check the notes {2}failed ▾\n {2}What it said\./u
+          : /^✗ Comrade {2}Check the notes {2}failed ▸$/u,
         JSON.stringify(details),
       );
     }
+  }
   const renderer = renderers.get("comrade");
   assert(renderer);
   const message = (details: object, expanded: boolean) =>
@@ -196,6 +197,6 @@ test("a row drawn from damaged saved details draws plainly instead of throwing",
     { ...delivery, task: 5 },
   ]) {
     assert.equal(message(details, false), "✓ Comrade  …  ▸", JSON.stringify(details));
-    assert.match(message(details, true), /\n {2}The answer\.$/, JSON.stringify(details));
+    assert.match(message(details, true), /\n {2}The answer\.$/u, JSON.stringify(details));
   }
 });

@@ -24,10 +24,10 @@ export interface TranscriptHost {
   documentContainer: Container;
   transcriptScrollView: ScrollView;
   pendingTools: Map<string, unknown>;
-  ui: { mode: string; terminal: { columns: number }; requestRender(): void };
+  ui: { mode: string; terminal: { columns: number }; requestRender: () => void };
   outputPad: number;
   renderSessionEntries: RenderEntries;
-  setToolsExpanded(expanded: boolean): void;
+  setToolsExpanded: (expanded: boolean) => void;
   loadedResourcesContainer?: Container;
   pendingMessagesContainer?: Container;
   builtInHeader?: Container;
@@ -70,15 +70,17 @@ export const tick = (): Promise<void> => new Promise((resolve) => setImmediate(r
 /** `count` old messages, then a compaction that keeps only CURRENT_ANCHOR. */
 export function transcript(count = 130) {
   const sm = core.SessionManager.inMemory(process.cwd());
-  for (let i = 0; i < count; i++) sm.appendMessage(assistant(`OLD_${String(i).padStart(3, "0")}`));
+  for (let i = 0; i < count; i++) {
+    sm.appendMessage(assistant(`OLD_${String(i).padStart(3, "0")}`));
+  }
   const kept = sm.appendMessage(assistant("CURRENT_ANCHOR"));
-  sm.appendCompaction("CHECKPOINT", kept, 10000);
-  const chat = new tui.Container(),
-    document = new tui.Container();
+  sm.appendCompaction("CHECKPOINT", kept, 10_000);
+  const chat = new tui.Container();
+  const document = new tui.Container();
   document.addChild(chat);
   const scroll = new tui.ScrollView(document, { follow: "end" });
-  let renders = 0,
-    historyAdds = 0;
+  let renders = 0;
+  let historyAdds = 0;
   const host: TranscriptHost = Object.create(core.InteractiveMode.prototype);
   const fields = {
     sessionManager: sm,
@@ -117,8 +119,9 @@ export function transcript(count = 130) {
       },
     },
   };
-  for (const [key, value] of Object.entries(fields))
+  for (const [key, value] of Object.entries(fields)) {
     Object.defineProperty(host, key, { value, writable: true, configurable: true });
+  }
   return {
     host,
     sm,
@@ -137,9 +140,11 @@ export function transcript(count = 130) {
     /** What Pi's settings do when Output padding changes: no rebuild, each chat child updates. */
     setOutputPad(padding: number) {
       host.outputPad = padding;
-      for (const child of chat.children)
-        if ("setOutputPad" in child && typeof child.setOutputPad === "function")
+      for (const child of chat.children) {
+        if ("setOutputPad" in child && typeof child.setOutputPad === "function") {
           child.setOutputPad(padding);
+        }
+      }
     },
   };
 }

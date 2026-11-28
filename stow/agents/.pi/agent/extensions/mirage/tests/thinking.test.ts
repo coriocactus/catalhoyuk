@@ -51,7 +51,7 @@ test("hidden thinking takes no rows, restores on toggles, and never alters messa
       component.setHideThinkingBlock(true);
       component.updateContent({ ...message, stopReason, errorMessage: "VISIBLE_FAILURE" });
       const output = plain(component).join("\n");
-      assert.match(output, stopReason === "length" ? /truncated/ : /VISIBLE_FAILURE/);
+      assert.match(output, stopReason === "length" ? /truncated/u : /VISIBLE_FAILURE/u);
       assert(!output.includes("PRIVATE_REASONING") && !output.includes("CUSTOM_PLACEHOLDER"));
     }
   } finally {
@@ -61,7 +61,7 @@ test("hidden thinking takes no rows, restores on toggles, and never alters messa
   assert.equal(core.AssistantMessageComponent.prototype.updateContent, original);
   assert.match(
     plain(new core.AssistantMessageComponent(assistant("", [thinking]), true)).join("\n"),
-    /Thinking/,
+    /Thinking/u,
   );
 });
 
@@ -91,7 +91,7 @@ test("thinking adapter checks capabilities, reports once and respects patch owne
     Reflect.apply(wrapped, {}, [message]);
     assert.deepEqual(calls, [message, message]);
     assert.equal(warnings.length, 1);
-    assert.match(warnings[0], /Pi 999\.0\.0: thinking adapter API changed/);
+    assert.match(warnings[0], /Pi 999\.0\.0: thinking adapter API changed/u);
     release();
     assert.equal(prototype.updateContent, wrapped, "other owner remains active");
     prototype.updateContent = () => {};
@@ -101,7 +101,7 @@ test("thinking adapter checks capabilities, reports once and respects patch owne
           () => {},
           () => {},
         ),
-      /Another extension/,
+      /Another extension/u,
     );
     second();
     assert.notEqual(prototype.updateContent, wrapped, "never overwrite another patch");

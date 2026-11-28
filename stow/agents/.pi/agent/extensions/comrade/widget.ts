@@ -42,7 +42,9 @@ export function createWidget(session: Session, rows: () => Running[]) {
             render: (width: number) => lines(width, theme),
             invalidate() {},
             dispose() {
-              if (tui === host) tui = undefined;
+              if (tui === host) {
+                tui = undefined;
+              }
             },
           };
         },
@@ -57,12 +59,16 @@ export function createWidget(session: Session, rows: () => Running[]) {
       timer = undefined;
       session.ui?.setWidget(WIDGET, undefined);
       tui = undefined;
-    } else tui?.requestRender();
+    } else {
+      tui?.requestRender();
+    }
   };
 
   /** Takes the widget away as the session ends. */
   const close = () => {
-    if (!shown) return;
+    if (!shown) {
+      return;
+    }
     shown = false;
     clearInterval(timer);
     timer = undefined;

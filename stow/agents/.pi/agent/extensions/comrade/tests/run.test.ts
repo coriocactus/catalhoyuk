@@ -38,13 +38,13 @@ function request(t: TestContext, task = "Survey the parser"): Request {
 /** What the comrade was told in the run, in order. */
 const told = (outcome: Outcome) =>
   outcome.messages.flatMap((message) =>
-    message.role !== "user"
-      ? []
-      : [
+    message.role === "user"
+      ? [
           typeof message.content === "string"
             ? message.content
             : message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join(""),
-        ],
+        ]
+      : [],
   );
 
 test("a steer sent before the comrade's Pi has started reaches it once Pi has the task", async (t) => {
@@ -58,7 +58,7 @@ test("a steer sent before the comrade's Pi has started reaches it once Pi has th
 
 test("a steer waiting to be sent is refused when Pi refuses the task", async (t) => {
   const channel = new Channel();
-  const refused = assert.rejects(channel.steer("Then the lexer"), /^Error: Pi exited$/);
+  const refused = assert.rejects(channel.steer("Then the lexer"), /^Error: Pi exited$/u);
   const outcome = await run(invocation("rejected"), request(t), undefined, () => {}, channel);
   assert.equal(outcome.errorMessage, "No API key found for anthropic");
   await refused;
@@ -79,7 +79,7 @@ test("an answer stands however its Pi exits once the run has settled", async (t)
   assert.equal(result.isError, undefined);
   const [first] = result.content;
   assert(first?.type === "text");
-  assert.match(first.text, /^All done\.\n\n\[comrade #1: /);
+  assert.match(first.text, /^All done\.\n\n\[comrade #1: /u);
 });
 
 test("a timeout longer than a timer holds does not stop the comrade at once", async (t) => {
@@ -99,7 +99,9 @@ test("a timeout longer than a timer holds does not stop the comrade at once", as
 test("what a comrade waits on reaches its row on one line, without escape codes", async (t) => {
   const details = new Set<string>();
   await run(invocation("escapes"), request(t), undefined, (progress) => {
-    if (progress.activity.detail) details.add(progress.activity.detail);
+    if (progress.activity.detail) {
+      details.add(progress.activity.detail);
+    }
   });
   assert.deepEqual([...details], ["1/3 · bad [2Jgateway", "re ]0;x ad"]);
 });
@@ -115,5 +117,5 @@ test("a Pi out of file descriptors fails the run rather than crashing", () => {
     },
   );
   assert.equal(result.status, 0, result.stderr);
-  assert.match(JSON.parse(result.stdout).error, /^Could not start pi: spawn .*EMFILE$/);
+  assert.match(JSON.parse(result.stdout).error, /^Could not start pi: spawn .*EMFILE$/u);
 });

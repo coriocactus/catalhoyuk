@@ -4,8 +4,8 @@ import { getPackageDir } from "@earendil-works/pi-coding-agent";
 import type { FileReference } from "../shared/protocol.ts";
 
 interface PiPathResolvers {
-  resolveToCwd(path: string, cwd: string): string;
-  resolveReadPathAsync(path: string, cwd: string): Promise<string>;
+  resolveToCwd: (path: string, cwd: string) => string;
+  resolveReadPathAsync: (path: string, cwd: string) => Promise<string>;
 }
 
 let resolvers: Promise<PiPathResolvers> | undefined;

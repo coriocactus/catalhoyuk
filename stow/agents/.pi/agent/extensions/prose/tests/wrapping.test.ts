@@ -21,7 +21,7 @@ const copy = (lines: string[]) =>
       selectionAnchor: { row: 0, col: 0 },
       selectionFocus: { row: lines.length - 1, col: 200 },
       previousScreen: lines,
-    }) as { getActiveSelectionText(): string | undefined }
+    }) as { getActiveSelectionText: () => string | undefined }
   ).getActiveSelectionText();
 
 const BOLD = "\x1b[1m";
@@ -35,8 +35,9 @@ test("a line styled before its indent keeps its style to its end, and no further
   const line = `${BOLD}    bold indented long line that will need to wrap around the width${UNBOLD}`;
   const lines = wrapLine(line, 30);
   assert(lines.length > 2);
-  for (const continued of lines.slice(1))
+  for (const continued of lines.slice(1)) {
     assert(continued.startsWith(`    ${CONTINUES_SPACED}${BOLD}`), JSON.stringify(continued));
+  }
   assert(lines.at(-1)?.endsWith(UNBOLD), "the last line still ends the bold");
   assert.equal(copy(lines), tui.stripTerminalSequences(line));
   // In plain text the next line is not bold.

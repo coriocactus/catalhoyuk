@@ -81,7 +81,9 @@ const textOf = (content: unknown) =>
  * shows nothing then, so it separates no calls. The same message when it has none.
  */
 function withoutThinking(message: AgentMessage): AgentMessage {
-  if (message.role !== "assistant") return message;
+  if (message.role !== "assistant") {
+    return message;
+  }
   const content = message.content.filter((part) => part.type !== "thinking");
   return content.length === message.content.length ? message : { ...message, content };
 }
@@ -113,7 +115,9 @@ export function createTranscripts(pi: ExtensionAPI) {
   let read = false;
   let stale = false;
   const thinkingHidden = () => {
-    if (read || stale) return hidden;
+    if (read || stale) {
+      return hidden;
+    }
     read = true;
     queueMicrotask(() => {
       read = false;
@@ -133,15 +137,20 @@ export function createTranscripts(pi: ExtensionAPI) {
   const keep = (key: string, entry: Shown) => {
     shown.delete(key);
     shown.set(key, entry);
-    if (shown.size > SHOWN_MAX) shown.delete(shown.keys().next().value as string);
+    if (shown.size > SHOWN_MAX) {
+      shown.delete(shown.keys().next().value as string);
+    }
     return entry;
   };
 
   /** Follows a run's conversation as its messages arrive. */
   const track = (key: string, messages: AgentMessage[], running: boolean) => {
     const entry = shown.get(key);
-    if (entry && entry.messages === messages) entry.running = running;
-    else keep(key, { messages, running, added: 0 });
+    if (entry && entry.messages === messages) {
+      entry.running = running;
+    } else {
+      keep(key, { messages, running, added: 0 });
+    }
   };
 
   /** Reads the messages a run's blocks have not taken in yet. */
@@ -175,8 +184,9 @@ export function createTranscripts(pi: ExtensionAPI) {
         });
         // Its call's row now says how it went, and its group counts one fewer running.
         const drawn = built.calls.get(message.toolCallId);
-        if (drawn?.block.kind === "call") drawn.block.row = rowOf(drawn.call);
-        else if (drawn?.going) {
+        if (drawn?.block.kind === "call") {
+          drawn.block.row = rowOf(drawn.call);
+        } else if (drawn?.going) {
           drawn.going = false;
           drawn.block.running--;
         }
@@ -184,31 +194,42 @@ export function createTranscripts(pi: ExtensionAPI) {
       }
       if (message.role === "user") {
         const text = fromSteering(textOf(message.content));
-        if (built.prompted && text.trim()) blocks.push({ kind: "message", text });
+        if (built.prompted && text.trim()) {
+          blocks.push({ kind: "message", text });
+        }
         built.prompted = true;
         continue;
       }
-      if (message.role !== "assistant") continue;
+      if (message.role !== "assistant") {
+        continue;
+      }
       for (const part of message.content) {
         if (part.type === "thinking") {
-          if (!built.hidden && part.thinking.trim())
+          if (!built.hidden && part.thinking.trim()) {
             blocks.push({ kind: "thinking", text: part.thinking, source: part });
+          }
         } else if (part.type === "text") {
-          if (part.text.trim()) blocks.push({ kind: "text", text: part.text, source: part });
+          if (part.text.trim()) {
+            blocks.push({ kind: "text", text: part.text, source: part });
+          }
         } else if (part.type === "toolCall") {
           const going = running && !built.results.has(part.id);
           if (known.transcript?.draws(part.name)) {
             const component = known.transcript.row(part.id, theme);
             if (component) {
               // Only the latest group names its last call.
-              if (built.group) delete built.group.last;
+              if (built.group) {
+                delete built.group.last;
+              }
               built.group = { kind: "rows", component, calls: 1, running: going ? 1 : 0 };
               blocks.push(built.group);
               built.calls.set(part.id, { call: part, block: built.group, going });
             } else if (built.group) {
               // A later call in the group an earlier call's row holds.
               built.group.calls++;
-              if (going) built.group.running++;
+              if (going) {
+                built.group.running++;
+              }
               built.calls.set(part.id, { call: part, block: built.group, going });
             }
             built.last = part;
@@ -221,7 +242,9 @@ export function createTranscripts(pi: ExtensionAPI) {
       }
     }
     // The latest group's last call, which a running row names when the group has only it.
-    if (built.group && built.last) built.group.last = rowOf(built.last);
+    if (built.group && built.last) {
+      built.group.last = rowOf(built.last);
+    }
     built.view = [...blocks];
   };
 
@@ -269,8 +292,8 @@ export function createTranscripts(pi: ExtensionAPI) {
       built.colours !== theme.colors ||
       built.cwd !== cwd ||
       built.read > known.messages.length
-    )
-      built = known.built = {
+    ) {
+      built = {
         running,
         hidden,
         theme,
@@ -283,7 +306,11 @@ export function createTranscripts(pi: ExtensionAPI) {
         calls: new Map(),
         results: new Map(),
       };
-    if (built.read < known.messages.length) extend(known, built);
+      known.built = built;
+    }
+    if (built.read < known.messages.length) {
+      extend(known, built);
+    }
     return built.view;
   };
 
@@ -296,11 +323,16 @@ export function createTranscripts(pi: ExtensionAPI) {
     let asked: boolean | undefined;
     return () => {
       const hidden = thinkingHidden();
-      if (!atWork && asked === hidden) return;
+      if (!atWork && asked === hidden) {
+        return;
+      }
       asked = hidden;
       const blocks = work();
-      if (blocks) look.blocks = blocks;
-      else delete look.blocks;
+      if (blocks) {
+        look.blocks = blocks;
+      } else {
+        delete look.blocks;
+      }
     };
   };
 

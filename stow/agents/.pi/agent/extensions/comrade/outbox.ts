@@ -18,17 +18,21 @@ export function deliveries(
 ): Map<string, SessionEntry & { type: "custom_message" }> {
   const runs = new Map<string, SessionEntry & { type: "custom_message" }>();
   for (const entry of entries) {
-    if (entry.type !== "custom_message" || entry.customType !== MESSAGE) continue;
+    if (entry.type !== "custom_message" || entry.customType !== MESSAGE) {
+      continue;
+    }
     const delivery = entry.details as Partial<Delivery> | undefined;
-    if (delivery?.run && delivery.status !== "resumed") runs.set(delivery.run, entry);
+    if (delivery?.run && delivery.status !== "resumed") {
+      runs.set(delivery.run, entry);
+    }
   }
   return runs;
 }
 
 export interface OutboxHooks {
   /** Redraws comrade #id's background start rows, which say how its runs went. */
-  redrawStartRows(id: number): void;
-  refreshWidget(): void;
+  redrawStartRows: (id: number) => void;
+  refreshWidget: () => void;
 }
 
 export type Outbox = ReturnType<typeof createOutbox>;
@@ -61,24 +65,35 @@ export function createOutbox(pi: ExtensionAPI, session: Session, hooks: OutboxHo
 
   /** Drops the run records of runs whose answer the session now holds. */
   const confirm = () => {
-    if (!unconfirmed.size || !session.entries) return;
+    if (!unconfirmed.size || !session.entries) {
+      return;
+    }
     const delivered = deliveries(session.entries());
     const done = new Map<string, Set<string>>();
     for (const [run, conversation] of unconfirmed) {
-      if (!delivered.has(run)) continue;
+      if (!delivered.has(run)) {
+        continue;
+      }
       unconfirmed.delete(run);
       done.set(conversation, (done.get(conversation) ?? new Set<string>()).add(run));
     }
-    for (const [conversation, runs] of done) quietly(() => dropRuns(conversation, runs));
+    for (const [conversation, runs] of done) {
+      quietly(() => dropRuns(conversation, runs));
+    }
     // Their lines in the widget go with them, and their start rows now say how they went.
     let changed = false;
-    for (const runs of done.values())
+    for (const runs of done.values()) {
       for (const run of runs) {
         changed = answered.delete(run) || changed;
         const id = (delivered.get(run)?.details as Partial<Delivery> | undefined)?.id;
-        if (id !== undefined) hooks.redrawStartRows(id);
+        if (id !== undefined) {
+          hooks.redrawStartRows(id);
+        }
       }
-    if (changed) hooks.refreshWidget();
+    }
+    if (changed) {
+      hooks.refreshWidget();
+    }
   };
 
   /** Notes that a run's answer was sent now, to be confirmed once the session holds it. */
@@ -89,7 +104,9 @@ export function createOutbox(pi: ExtensionAPI, session: Session, hooks: OutboxHo
 
   /** Sends a saved answer, which stays saved until the session holds it. */
   const resend = (conversation: string, answer: RunRecord<Delivery>, wake: boolean) => {
-    if (!answer.answer) return;
+    if (!answer.answer) {
+      return;
+    }
     sent(answer.run, conversation);
     deliver(answer.answer.delivery, answer.answer.body, wake);
     confirm();
@@ -118,17 +135,21 @@ export function createOutbox(pi: ExtensionAPI, session: Session, hooks: OutboxHo
     confirm();
     clearTimeout(settleCheck);
     settleCheck = setTimeout(() => {
-      let idle = true;
+      let idle: boolean;
       try {
         idle = ctx.isIdle?.() !== false;
       } catch {
         return;
       }
-      if (!session.ui || !idle || !session.terminal) return;
+      if (!session.ui || !idle || !session.terminal) {
+        return;
+      }
       confirm();
       let gone = false;
       for (const [run, conversation] of unconfirmed) {
-        if (Date.now() - (sentAt.get(run) ?? 0) < RESEND_MS) continue;
+        if (Date.now() - (sentAt.get(run) ?? 0) < RESEND_MS) {
+          continue;
+        }
         const saved = readRuns<Delivery>(conversation).find((item) => item.run === run);
         if (saved?.answer) {
           sentAt.set(run, Date.now());
@@ -139,7 +160,9 @@ export function createOutbox(pi: ExtensionAPI, session: Session, hooks: OutboxHo
         }
       }
       confirm();
-      if (gone) hooks.refreshWidget();
+      if (gone) {
+        hooks.refreshWidget();
+      }
     }, RESEND_MS);
     settleCheck.unref();
   };

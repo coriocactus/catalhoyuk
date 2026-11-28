@@ -27,9 +27,9 @@ type Command = Parameters<ExtensionAPI["registerCommand"]>[1];
 type Result = Awaited<ReturnType<Tool["execute"]>>;
 /** The widget comrade sets above the editor, as Pi calls it. */
 export type WidgetFactory = (
-  tui: { requestRender(): void },
+  tui: { requestRender: () => void },
   theme: typeof themes.theme,
-) => Component & { dispose?(): void };
+) => Component & { dispose?: () => void };
 
 export const standIn = fileURLToPath(new URL("./stand-in.ts", import.meta.url));
 export const models = [
@@ -89,7 +89,9 @@ export function fixture(
     ...pi.api,
     sendMessage: ((...message: Sent) => {
       sent.push(message);
-      for (const wake of waiting.splice(0)) wake();
+      for (const wake of waiting.splice(0)) {
+        wake();
+      }
     }) as ExtensionAPI["sendMessage"],
     registerCommand: (name, options) => commands.set(name, options),
     registerMessageRenderer: ((type: string, renderer: MessageRenderer<Delivery>) =>
@@ -126,7 +128,9 @@ export function fixture(
   const list = pi.tools.get("comrades");
   assert(tool && list, "comrade and comrades registered");
   const cwd = home ?? realpathSync(mkdtempSync(join(tmpdir(), "comrade-test-")));
-  if (!home) t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  if (!home) {
+    t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  }
   const working: (string | undefined)[] = [];
   const widgets: (WidgetFactory | undefined)[] = [];
   const ui = {
@@ -135,7 +139,9 @@ export function fixture(
     setWorkingMessage: (message?: string) => void working.push(message),
     setWidget: (key: string, content: unknown, options?: { placement?: string }) => {
       assert.equal(key, "comrade");
-      if (content !== undefined) assert.equal(options?.placement, "aboveEditor");
+      if (content !== undefined) {
+        assert.equal(options?.placement, "aboveEditor");
+      }
       widgets.push(content as WidgetFactory | undefined);
     },
     getToolsExpanded: () => false,
@@ -188,7 +194,9 @@ export function fixture(
     list.execute("list", params, undefined, undefined, ctx) as Promise<Result>;
   /** Resolves once `count` messages have been sent. */
   const delivered = async (count: number) => {
-    while (sent.length < count) await new Promise<void>((wake) => waiting.push(wake));
+    while (sent.length < count) {
+      await new Promise<void>((wake) => waiting.push(wake));
+    }
     return sent;
   };
   const slash = (args: string) => {

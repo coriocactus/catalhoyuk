@@ -38,10 +38,10 @@ const MIN_ROOM = 12;
 /** How far a triple-click follows a wrapped line. */
 const MAX_CONTINUATION_LINES = 500;
 /** A scroll view scrollbar's track and thumb, after padding at the end of a line. */
-const SCROLLBAR = /\s[│┃█]$/;
+const SCROLLBAR = /\s[│┃█]$/u;
 /** An escape sequence as pi-tui reads one: CSI to its final letter, OSC and APC to their end. */
 // biome-ignore lint/suspicious/noControlCharactersInRegex: escape sequences start with ESC.
-const ESCAPE = /\x1b(?:\[[^mGKHJ]*[mGKHJ]|[\]_](?:[^\x07\x1b]|\x1b(?!\\))*(?:\x07|\x1b\\))/y;
+const ESCAPE = /\x1b(?:\[[^mGKHJ]*[mGKHJ]|[\]_](?:[^\x07\x1b]|\x1b(?!\\))*(?:\x07|\x1b\\))/uy;
 
 interface Token {
   type: string;
@@ -71,8 +71,8 @@ interface UserMessageInternals {
   text: string;
   children: Component[];
   outputPad: number;
-  clear(): void;
-  addChild(component: Component): void;
+  clear: () => void;
+  addChild: (component: Component) => void;
 }
 interface TextInternals {
   text: string;
@@ -83,7 +83,7 @@ interface TextInternals {
 }
 interface ScreenInternals {
   [READING]?: Continuation[];
-  getSelectionSourceLine(point: Point): string;
+  getSelectionSourceLine: (point: Point) => string;
 }
 
 const continuation = (line: string): Continuation => {
@@ -113,7 +113,9 @@ function splitIndent(line: string, length: number): { head: string; body: string
       seen++;
       continue;
     }
-    if (!code.startsWith("\x1b_")) codes += code;
+    if (!code.startsWith("\x1b_")) {
+      codes += code;
+    }
     at += code.length;
   }
   return { head: line.slice(0, at), body: `${codes}${line.slice(at)}` };
@@ -128,14 +130,16 @@ export function wrapLine(line: string, width: number, prefix = "", mark = true):
   // A line break inside a line, such as Markdown's soft and hard breaks or CRLF output, starts
   // a new line, never a continuation. Most lines have none, and most fit: neither is split.
   // pi-tui splits as Pi's own wrap would, starting each part with the styles still open.
-  if (line.includes("\n") || line.includes("\r"))
+  if (line.includes("\n") || line.includes("\r")) {
     return wrapTextWithAnsi(line, Number.MAX_SAFE_INTEGER).flatMap((part) =>
       wrapLine(part, width, prefix, mark),
     );
+  }
   const start = mark ? CONTENT_START : "";
   const prefixWidth = prefix ? visibleWidth(prefix) : 0;
-  if (!line || isImageLine(line) || prefixWidth + visibleWidth(line) <= width)
+  if (!line || isImageLine(line) || prefixWidth + visibleWidth(line) <= width) {
     return [`${prefix}${start}${line}`];
+  }
   const plain = stripTerminalSequences(line);
   const indent = plain.slice(0, plain.length - plain.trimStart().length);
   // The line's own indent, in columns, so wide spaces measure right.
@@ -169,23 +173,30 @@ export function wrapLine(line: string, width: number, prefix = "", mark = true):
     while (
       index &&
       at < source.length &&
-      /\s/.test(source[at] ?? "") &&
+      /\s/u.test(source[at] ?? "") &&
       !source.startsWith(text, at)
     ) {
       at++;
       spaced = true;
     }
-    if (source.startsWith(text, at)) at += text.length;
-    else {
+    if (source.startsWith(text, at)) {
+      at += text.length;
+    } else {
       // Pi changed the piece, for example dropping spaces inside it: find it further on.
       const found = text ? source.indexOf(text, at) : -1;
-      spaced ||= found < 0 || /\s/.test(source.slice(at, found));
-      if (found >= 0) at = found + text.length;
+      spaced ||= found < 0 || /\s/u.test(source.slice(at, found));
+      if (found >= 0) {
+        at = found + text.length;
+      }
     }
     const continues = spaced ? CONTINUES_SPACED : CONTINUES_JOINED;
     // A piece of codes alone, which pi-tui can leave before a long word, passes the space on.
-    if (text) spaced = false;
-    if (!index) return `${prefix}${start}${head}${piece}`;
+    if (text) {
+      spaced = false;
+    }
+    if (!index) {
+      return `${prefix}${start}${head}${piece}`;
+    }
     return `${prefix}${" ".repeat(hang)}${continues}${piece}`;
   });
 }
@@ -220,7 +231,7 @@ function restyled(base: MarkdownTheme): MarkdownTheme {
 
 /** A line of a user message: green italic, as typed. */
 function typed(line: string): string {
-  const text = line.replace(/ +$/, "");
+  const text = line.replace(/ +$/u, "");
   return stripTerminalSequences(text) ? `\x1b[3m${paint(undefined, "moss", text)}\x1b[23m` : text;
 }
 
@@ -242,7 +253,9 @@ class Quoted implements Component {
   render(width: number): string[] {
     const pad = Math.max(0, Math.min(this.pad(), width - 3));
     const source = this.text.render(Math.max(1, width - pad - 2));
-    if (this.drawn?.source === source && this.drawn.pad === pad) return this.drawn.lines;
+    if (this.drawn?.source === source && this.drawn.pad === pad) {
+      return this.drawn.lines;
+    }
     const bar = `${" ".repeat(pad)}${paint(undefined, "moss", "┃")} `;
     const lines = source.map(
       (line) => `${bar}${findMarker(line) ? "" : CONTENT_START}${typed(line)}`,
@@ -368,7 +381,7 @@ function checkText(): boolean {
 /** Through the patched selection: a copy reads line by line, so it can join continuation lines. */
 function checkSelection(): boolean {
   // A bare screen with only what a copy reads: the method is looked up as Pi's own code would.
-  const probe: { getActiveSelectionText?(): unknown } = Object.assign(
+  const probe: { getActiveSelectionText?: () => unknown } = Object.assign(
     Object.create(TuiAltScreen.prototype),
     {
       selectionAnchor: { row: 0, col: 0 },
@@ -449,11 +462,15 @@ function replacement(key: string, original: Method): Method {
             this.blockHighlightedCode?.get(cacheKey) ??
             this.theme.highlightCode(source, token.lang);
           this.blockHighlightedCode?.set(cacheKey, lines);
-        } else lines = source.split("\n").map((line) => this.theme.codeBlock(line));
+        } else {
+          lines = source.split("\n").map((line) => this.theme.codeBlock(line));
+        }
         const indent = this.theme.codeBlockIndent ?? "  ";
         const shown = lines.flatMap((line) => wrapLine(line, width, indent));
         // Pi's own spacing after a code block.
-        if (next && next !== "space") shown.push("");
+        if (next && next !== "space") {
+          shown.push("");
+        }
         return shown;
       };
       return function (
@@ -467,14 +484,18 @@ function replacement(key: string, original: Method): Method {
         this[DEPTH] = depth + 1;
         try {
           let lines: string[];
-          if (token.type === "code") lines = code.call(this, token, width, next);
-          else {
+          if (token.type === "code") {
+            lines = code.call(this, token, width, next);
+          } else {
             lines = original.call(this, token, width, next, style);
             // Wrap leaf text here, marking continuations, before Pi's own wrapping would drop that.
-            if (WRAPPED.has(token.type))
+            if (WRAPPED.has(token.type)) {
               lines = lines.flatMap((line) => wrapLine(line, width, "", false));
+            }
           }
-          if (depth) return lines;
+          if (depth) {
+            return lines;
+          }
           // A whole line, list bullets and quote borders included: mark where it starts.
           return lines.map((line) =>
             !line || findMarker(line) ? line : `${CONTENT_START}${line}`,
@@ -492,10 +513,12 @@ function replacement(key: string, original: Method): Method {
         this.theme = restyled(this.theme);
         const lines: readonly string[] = original.call(this, width);
         // A background must still reach the edge, as user messages need.
-        if (this.defaultTextStyle?.bgColor) return lines;
+        if (this.defaultTextStyle?.bgColor) {
+          return lines;
+        }
         let result = trimmed.get(lines);
         if (!result) {
-          result = lines.map((line) => (isImageLine(line) ? line : line.replace(/ +$/, "")));
+          result = lines.map((line) => (isImageLine(line) ? line : line.replace(/ +$/u, "")));
           trimmed.set(lines, result);
         }
         return result;
@@ -503,16 +526,19 @@ function replacement(key: string, original: Method): Method {
     }
     case "text.render":
       return function (this: TextInternals, width: number) {
-        if (this.cachedLines && this.cachedText === this.text && this.cachedWidth === width)
+        if (this.cachedLines && this.cachedText === this.text && this.cachedWidth === width) {
           return this.cachedLines;
+        }
         const source = this.text;
-        if (!source || source.trim() === "") return original.call(this, width);
+        if (!source || source.trim() === "") {
+          return original.call(this, width);
+        }
         // Wrap each line as Pi would, but marked, so Pi's own wrapping finds nothing left to do.
         const paddingX = Math.min(this.paddingX, Math.max(0, Math.floor((width - 1) / 2)));
         const contentWidth = Math.max(1, width - paddingX * 2);
         this.text = source
-          .replace(/\t/g, "   ")
-          .split(/\r\n|\r|\n/)
+          .replace(/\t/gu, "   ")
+          .split(/\r\n|\r|\n/u)
           .flatMap((line) => wrapLine(line, contentWidth))
           .join("\n");
         try {
@@ -536,8 +562,9 @@ function replacement(key: string, original: Method): Method {
         // Every line ends at its last character, wherever its padding or background reaches.
         let content = stripTerminalSequences(sliceByColumn(line, 0, limit, true)).trimEnd();
         // While highlighting, the line may end in the scroll view's scrollbar, after padding.
-        if (maxColumn !== undefined && SCROLLBAR.test(content) && visibleWidth(content) === limit)
+        if (maxColumn !== undefined && SCROLLBAR.test(content) && visibleWidth(content) === limit) {
           content = content.slice(0, -1).trimEnd();
+        }
         // A line that marks where its content ends, before its caret, ends there.
         const ending = findEnd(line);
         const end = Math.min(
@@ -562,25 +589,37 @@ function replacement(key: string, original: Method): Method {
         } finally {
           delete this[READING];
         }
-        if (!copied) return copied;
+        if (!copied) {
+          return copied;
+        }
         const lines = copied.split("\n");
         // Pi copies each line it reads as one line of text. If that ever changes, copy what Pi copied.
-        if (lines.length !== reading.length) return copied;
+        if (lines.length !== reading.length) {
+          return copied;
+        }
         const joined: string[] = [];
-        lines.forEach((line, index) => {
+        for (const [index, line] of lines.entries()) {
           const continues = reading[index];
-          if (!continues || !joined.length) joined.push(line);
+          if (!continues || !joined.length) {
+            joined.push(line);
+          }
           // A continuation line selected only in its indent adds nothing.
-          else if (line) joined[joined.length - 1] += `${continues === "spaced" ? " " : ""}${line}`;
-        });
+          else if (line) {
+            joined[joined.length - 1] += `${continues === "spaced" ? " " : ""}${line}`;
+          }
+        }
         return joined.join("\n");
       };
     case "user.rebuild":
       return function (this: UserMessageInternals) {
         original.call(this);
         const [markdown] = this.children;
-        if (this.children.length !== 1 || !(markdown instanceof Markdown)) return;
-        if (typeof this.text !== "string") return;
+        if (this.children.length !== 1 || !(markdown instanceof Markdown)) {
+          return;
+        }
+        if (typeof this.text !== "string") {
+          return;
+        }
         // The text as typed, in place of Pi's Markdown, its background and padding: the bar and
         // the blank lines around it take their place.
         this.clear();
@@ -589,15 +628,26 @@ function replacement(key: string, original: Method): Method {
     case "screen.getLineSelection":
       return function (this: ScreenInternals, point: Point) {
         const range = original.call(this, point);
-        if (typeof this.getSelectionSourceLine !== "function") return range;
+        if (typeof this.getSelectionSourceLine !== "function") {
+          return range;
+        }
         // A triple-click selects the wrapped line with its continuation lines, not just the line clicked.
         const row = (at: number) => this.getSelectionSourceLine({ ...point, row: at });
         let first = point.row;
         let last = point.row;
-        while (first > 0 && point.row - first < MAX_CONTINUATION_LINES && continuation(row(first)))
+        while (
+          first > 0 &&
+          point.row - first < MAX_CONTINUATION_LINES &&
+          continuation(row(first))
+        ) {
           first--;
-        while (last - point.row < MAX_CONTINUATION_LINES && continuation(row(last + 1))) last++;
-        if (first === point.row && last === point.row) return range;
+        }
+        while (last - point.row < MAX_CONTINUATION_LINES && continuation(row(last + 1))) {
+          last++;
+        }
+        if (first === point.row && last === point.row) {
+          return range;
+        }
         return {
           start: { ...point, row: first, col: 0 },
           end: { ...point, row: last, col: visibleWidth(row(last)), boundary: true },
@@ -625,7 +675,9 @@ function holds(probe: () => boolean): boolean {
 export function installProse(report: (message: string) => void): () => void {
   const releases: (() => void)[] = [];
   const release = () => {
-    for (const undo of releases.splice(0).reverse()) undo();
+    for (const undo of releases.splice(0).reverse()) {
+      undo();
+    }
   };
   try {
     for (const group of GROUPS) {

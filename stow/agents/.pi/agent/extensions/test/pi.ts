@@ -29,8 +29,11 @@ export const tui = (await import(
   pathToFileURL(piRequire.resolve("@earendil-works/pi-tui")).href
 )) as Tui;
 export const themes = await piModule<Themes>("dist/modes/interactive/theme/theme.js");
-if (forceColor === undefined) delete process.env.FORCE_COLOR;
-else process.env.FORCE_COLOR = forceColor;
+if (forceColor === undefined) {
+  delete process.env.FORCE_COLOR;
+} else {
+  process.env.FORCE_COLOR = forceColor;
+}
 core.initTheme("dark");
 // The copy of pi-ai that Pi's own packages import, where test/session.ts finds its offline model.
 // Its package exports only an `import` entry, which require.resolve cannot follow.

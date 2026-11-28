@@ -27,26 +27,33 @@ export default function (pi: ExtensionAPI) {
     }
   };
   const tokenAt = (lines: string[], line: number, col: number) =>
-    lines[line].slice(0, col).match(/(?:^|[ \t])(@@[^@]*)$/)?.[1];
+    lines[line].slice(0, col).match(/(?:^|[ \t])(?<token>@@[^@]*)$/u)?.groups?.token;
 
   pi.on("session_start", (_event, ctx) => {
-    if (ctx.mode !== "tui") return;
+    if (ctx.mode !== "tui") {
+      return;
+    }
     ctx.ui.addAutocompleteProvider((current) => ({
       triggerCharacters: [...(current.triggerCharacters ?? []), "@"],
       async getSuggestions(lines, cursorLine, cursorCol, options) {
         const prefix = tokenAt(lines, cursorLine, cursorCol);
-        if (prefix === undefined)
+        if (prefix === undefined) {
           return current.getSuggestions(lines, cursorLine, cursorCol, options);
-        if (options.signal.aborted) return null;
+        }
+        if (options.signal.aborted) {
+          return null;
+        }
         const items = completions(prefix.slice(2));
         return items ? { items, prefix } : null;
       },
       applyCompletion(lines, cursorLine, cursorCol, item, prefix) {
-        if (!prefix.startsWith("@@"))
+        if (!prefix.startsWith("@@")) {
           return current.applyCompletion(lines, cursorLine, cursorCol, item, prefix);
+        }
         try {
-          if (!names().includes(item.value))
+          if (!names().includes(item.value)) {
             throw new Error(`Echo snippet not found: ${item.value}`);
+          }
           const content = readFileSync(join(directory, `${item.value}.md`), "utf8");
           const line = lines[cursorLine];
           const inserted = (line.slice(0, cursorCol - prefix.length) + content).split("\n");

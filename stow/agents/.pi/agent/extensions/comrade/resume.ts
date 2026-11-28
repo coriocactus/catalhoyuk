@@ -66,7 +66,9 @@ function text(file: string): { text: string; saved: number } | undefined {
       const count = readSync(fd as number, buffer, 0, length, position);
       return buffer.subarray(0, count).toString("utf8");
     };
-    if (size <= TAIL_BYTES) return { text: chunk(size, 0), saved: mtimeMs };
+    if (size <= TAIL_BYTES) {
+      return { text: chunk(size, 0), saved: mtimeMs };
+    }
     const head = chunk(HEAD_BYTES, 0);
     const tail = chunk(TAIL_BYTES, size - TAIL_BYTES);
     return {
@@ -76,20 +78,28 @@ function text(file: string): { text: string; saved: number } | undefined {
   } catch {
     return undefined;
   } finally {
-    if (fd !== undefined) closeSync(fd);
+    if (fd !== undefined) {
+      closeSync(fd);
+    }
   }
 }
 
 /** The conversation's messages on its current branch, and the directory it ran in. */
 function read(file: string): { messages: Message[]; cwd?: string; saved: number } | undefined {
   const content = text(file);
-  if (!content) return undefined;
+  if (!content) {
+    return undefined;
+  }
   const entries: Entry[] = [];
   for (const line of content.text.split("\n")) {
-    if (!line.trim()) continue;
+    if (!line.trim()) {
+      continue;
+    }
     try {
       const entry = JSON.parse(line);
-      if (typeof entry === "object" && entry !== null) entries.push(entry);
+      if (typeof entry === "object" && entry !== null) {
+        entries.push(entry);
+      }
     } catch {
       // A line cut short by a killed process.
     }
@@ -135,12 +145,18 @@ const replies = (messages: Message[], before = messages.length) =>
  */
 export function interruption(file: string): Interruption | undefined {
   const conversation = read(file);
-  if (!conversation?.messages.length) return undefined;
+  if (!conversation?.messages.length) {
+    return undefined;
+  }
   const { messages, saved } = conversation;
-  if (messages.at(-1)?.role === "user") return { calls: [], saved };
+  if (messages.at(-1)?.role === "user") {
+    return { calls: [], saved };
+  }
   let last = replies(messages);
   let reply = messages[last];
-  if (!reply) return undefined;
+  if (!reply) {
+    return undefined;
+  }
   // An aborted or failed reply's own calls never ran. Pi stops a run mid-call by aborting the
   // calls, then the reply it was about to request, so the calls interrupted are the reply's before.
   if (reply.stopReason === "aborted" || reply.stopReason === "error") {
@@ -149,11 +165,14 @@ export function interruption(file: string): Interruption | undefined {
       before < 0 ||
       messages[before].stopReason !== "toolUse" ||
       !messages.slice(before + 1, last).every((message) => message.role === "toolResult")
-    )
+    ) {
       return { calls: [], saved };
+    }
     last = before;
     reply = messages[before];
-  } else if (reply.stopReason !== "toolUse") return undefined;
+  } else if (reply.stopReason !== "toolUse") {
+    return undefined;
+  }
   const results = new Map(
     messages
       .slice(last + 1)
@@ -165,9 +184,13 @@ export function interruption(file: string): Interruption | undefined {
   );
   const ledger = new Ledger(conversation.cwd ?? process.cwd());
   for (const block of blocks(reply)) {
-    if (block.type !== "toolCall" || typeof block.id !== "string") continue;
+    if (block.type !== "toolCall" || typeof block.id !== "string") {
+      continue;
+    }
     const result = results.get(block.id);
-    if (result && result.isError !== true) continue;
+    if (result && result.isError !== true) {
+      continue;
+    }
     ledger.start(block.id, typeof block.name === "string" ? block.name : "tool", block.arguments);
   }
   ledger.close();
@@ -192,24 +215,31 @@ export interface Finished {
  */
 export function finished(file: string, since: number): Finished | undefined {
   const messages = read(file)?.messages;
-  if (!messages) return undefined;
+  if (!messages) {
+    return undefined;
+  }
   const first = messages.findIndex(
     (message) =>
       message.role === "user" &&
       typeof message.timestamp === "number" &&
       message.timestamp >= since,
   );
-  if (first < 0) return undefined;
+  if (first < 0) {
+    return undefined;
+  }
   const run = messages.slice(first);
   const last = run.at(-1);
-  if (last?.role !== "assistant" || (last.stopReason !== "stop" && last.stopReason !== "length"))
+  if (last?.role !== "assistant" || (last.stopReason !== "stop" && last.stopReason !== "length")) {
     return undefined;
+  }
   const usage = emptyUsage();
   let turns = 0;
   let calls = 0;
   let answer = "";
   for (const message of run) {
-    if (message.role !== "assistant") continue;
+    if (message.role !== "assistant") {
+      continue;
+    }
     turns++;
     calls += blocks(message).filter((block) => block.type === "toolCall").length;
     addUsage(usage, message.usage);
@@ -219,9 +249,13 @@ export function finished(file: string, since: number): Finished | undefined {
       )
       .join("\n")
       .trim();
-    if (said) answer = said;
+    if (said) {
+      answer = said;
+    }
   }
-  if (!answer) return undefined;
+  if (!answer) {
+    return undefined;
+  }
   return {
     text: answer,
     stopReason: last.stopReason,
@@ -247,15 +281,17 @@ export function interruptionNote(
   const parts = [
     `Your previous run was interrupted before it finished${reason ? `: ${reason}` : ""}.`,
   ];
-  if (cut?.calls.length)
+  if (cut?.calls.length) {
     parts.push(
       `These calls had not finished cleanly when it stopped, so each may or may not have taken effect: ${cut.calls
         .map((call) => `\`${call}\``)
         .join(", ")}. Check what they did before repeating any that change files or run commands.`,
     );
+  }
   const age = cut ? now - cut.saved : 0;
-  if (age >= STALE_MS)
+  if (age >= STALE_MS) {
     parts.push(`That was ${formatDuration(age)} ago, so files may have changed since.`);
+  }
   return `[${parts.join(" ")}]`;
 }
 
@@ -271,7 +307,9 @@ export function runMessages(
   until = Number.POSITIVE_INFINITY,
 ): AgentMessage[] | undefined {
   const messages = read(file)?.messages;
-  if (!messages) return undefined;
+  if (!messages) {
+    return undefined;
+  }
   // Its comrade's Pi runs on this machine's clock, and saves the task after the run started,
   // and its last message before the run ended: no slack, which would reach into a neighbour.
   const first = messages.findIndex(
@@ -281,7 +319,9 @@ export function runMessages(
       message.timestamp >= since,
   );
   // None, or only a later run's: this run lies before what was read.
-  if (first < 0 || (messages[first].timestamp as number) > until) return undefined;
+  if (first < 0 || (messages[first].timestamp as number) > until) {
+    return undefined;
+  }
   // Up to its end: a later run of the same comrade follows in the same file.
   const after = messages.findIndex(
     (message, index) =>

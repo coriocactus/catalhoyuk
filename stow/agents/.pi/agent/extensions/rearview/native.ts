@@ -50,18 +50,20 @@ export interface NativeHost {
   hideThinkingBlock: boolean;
   hiddenThinkingLabel: string;
   outputPad: number;
-  getRegisteredToolDefinition(name: string): Renderers | undefined;
-  getUserMessageText(message: unknown): string;
-  editor: { addToHistory?(text: string): void };
+  getRegisteredToolDefinition: (name: string) => Renderers | undefined;
+  getUserMessageText: (message: unknown) => string;
+  editor: { addToHistory?: (text: string) => void };
 }
 
 function renderersForPage(
   definition: Renderers | undefined,
   page: HistoryPage,
 ): Renderers | undefined {
-  if (!definition) return undefined;
-  const call = definition.renderCall,
-    result = definition.renderResult;
+  if (!definition) {
+    return undefined;
+  }
+  const call = definition.renderCall;
+  const result = definition.renderResult;
   return {
     ...definition, // Preserve native-image ownership symbols and renderShell.
     ...(call
@@ -124,13 +126,15 @@ export function renderHistoryPage(
 }
 
 function expand(component: Component, value: boolean): void {
-  if ("setExpanded" in component && typeof component.setExpanded === "function")
+  if ("setExpanded" in component && typeof component.setExpanded === "function") {
     component.setExpanded(value);
+  }
 }
 
 function pad(component: Component, value: number): void {
-  if ("setOutputPad" in component && typeof component.setOutputPad === "function")
+  if ("setOutputPad" in component && typeof component.setOutputPad === "function") {
     component.setOutputPad(value);
+  }
 }
 
 class HistoryPages extends Container {
@@ -144,13 +148,19 @@ class HistoryPages extends Container {
     return this.host.ui.mode === "fullscreen" ? super.render(width) : [];
   }
   setExpanded(value: boolean): void {
-    for (const page of this.children as Container[])
-      for (const child of page.children) expand(child, value);
+    for (const page of this.children as Container[]) {
+      for (const child of page.children) {
+        expand(child, value);
+      }
+    }
   }
   /** Pi passes Output padding changes to each child of the transcript, including this one. */
   setOutputPad(value: number): void {
-    for (const page of this.children as Container[])
-      for (const child of page.children) pad(child, value);
+    for (const page of this.children as Container[]) {
+      for (const child of page.children) {
+        pad(child, value);
+      }
+    }
   }
 }
 
@@ -194,7 +204,7 @@ export class HistoryController {
     this.size = size;
     this.pages = new HistoryPages(host);
     this.filler = {
-      render: () => (host.ui.mode === "fullscreen" ? Array(this.padding).fill("") : []),
+      render: () => (host.ui.mode === "fullscreen" ? new Array(this.padding).fill("") : []),
       invalidate() {},
     };
     this.topPaging = attachTopPaging(host.transcriptScrollView, {
@@ -220,16 +230,18 @@ export class HistoryController {
       (this.sessionId === this.host.sessionManager.getSessionId() &&
         this.boundaryKey &&
         !this.firstDisplayed)
-    )
+    ) {
       return entries;
+    }
     const keepFrom =
       this.sessionId === this.host.sessionManager.getSessionId() ? this.firstDisplayed : undefined;
     const selected = recentEntries(entries, this.size, keepFrom);
     const checkpoint = leftOutCheckpoint(entries, selected);
     // Only a new view leaves the summary to its pages. A compaction since the view started stays
     // above the latest entries, as before, since the entry it kept first may be drawn already.
-    if (checkpoint && keepFrom && checkpoint.entry.id !== this.cursor?.checkpoint?.entry.id)
+    if (checkpoint && keepFrom && checkpoint.entry.id !== this.cursor?.checkpoint?.entry.id) {
       return [checkpoint.entry, ...selected];
+    }
     this.leftOut = checkpoint;
     return selected;
   }
@@ -269,9 +281,11 @@ export class HistoryController {
   }
 
   refresh(entries: SessionEntry[]): void {
-    if (this.closed) return;
-    const boundary = historyBoundary(entries),
-      sessionId = this.host.sessionManager.getSessionId();
+    if (this.closed) {
+      return;
+    }
+    const boundary = historyBoundary(entries);
+    const sessionId = this.host.sessionManager.getSessionId();
     const key = JSON.stringify([sessionId, entries[0]?.id, boundary]);
     this.contextEntries = entries;
     if (this.boundaryKey !== key) {
@@ -287,7 +301,9 @@ export class HistoryController {
           ? historyGap(boundary, this.boundary, lookup, visible, this.cursor?.checkpoint?.entry.id)
           : undefined;
       if (gap) {
-        if (gap.length) this.pages.addChild(this.renderPage(gap));
+        if (gap.length) {
+          this.pages.addChild(this.renderPage(gap));
+        }
       } else {
         this.pages.clear();
         this.pageEntries.clear();
@@ -302,18 +318,22 @@ export class HistoryController {
     if (
       (this.cursor?.next || this.pages.children.length) &&
       !this.host.chatContainer.children.includes(this.pages)
-    )
+    ) {
       this.host.chatContainer.children.unshift(this.pages);
-    if (!this.host.documentContainer.children.includes(this.filler))
+    }
+    if (!this.host.documentContainer.children.includes(this.filler)) {
       this.host.documentContainer.addChild(this.filler);
+    }
     this.synchronize();
   }
 
   synchronize(): void {
-    if (this.closed) return;
-    const host = this.host,
-      show = host.settingsManager.getShowImages(),
-      width = host.settingsManager.getImageWidthCells();
+    if (this.closed) {
+      return;
+    }
+    const host = this.host;
+    const show = host.settingsManager.getShowImages();
+    const width = host.settingsManager.getImageWidthCells();
     const signature = JSON.stringify([
       host.hideThinkingBlock,
       host.hiddenThinkingLabel,
@@ -321,7 +341,9 @@ export class HistoryController {
       show,
       width,
     ]);
-    if (signature === this.presentation) return;
+    if (signature === this.presentation) {
+      return;
+    }
     this.presentation = signature;
     for (const page of this.pages.children as Container[]) {
       for (const child of page.children) {
@@ -340,12 +362,16 @@ export class HistoryController {
   }
 
   private requestOlder(): void {
-    if (this.closed || this.failed || this.busy || !this.cursor?.next) return;
+    if (this.closed || this.failed || this.busy || !this.cursor?.next) {
+      return;
+    }
     this.busy = true;
     const generation = this.generation;
     // Coalesce wheel reports/Home repeats. Never construct history during layout.
     queueMicrotask(() => {
-      if (this.closed || generation !== this.generation) return;
+      if (this.closed || generation !== this.generation) {
+        return;
+      }
       if (this.host.ui.mode !== "fullscreen" || this.host.transcriptScrollView.scrollTop !== 0) {
         this.busy = false;
         return;
@@ -388,7 +414,9 @@ export class HistoryController {
           this.pages.children.unshift(page);
         } catch (error) {
           change.transaction?.rollback();
-          if (page) this.pageEntries.delete(page);
+          if (page) {
+            this.pageEntries.delete(page);
+          }
           throw error;
         }
         // Preserve blank space below short transcripts, even when merging a
@@ -422,16 +450,23 @@ export class HistoryController {
   }
 
   private renderPage(source: readonly SessionEntry[]): Container {
-    const entries = [...source],
-      calls = new Set<string>(),
-      results = new Set<string>();
+    const entries = [...source];
+    const calls = new Set<string>();
+    const results = new Set<string>();
     for (const entry of entries) {
-      if (entry.type !== "message") continue;
-      if (entry.message.role === "assistant")
+      if (entry.type !== "message") {
+        continue;
+      }
+      if (entry.message.role === "assistant") {
         for (const block of entry.message.content ?? []) {
-          if (block.type === "toolCall") calls.add(block.id);
+          if (block.type === "toolCall") {
+            calls.add(block.id);
+          }
         }
-      if (entry.message.role === "toolResult") results.add(entry.message.toolCallId);
+      }
+      if (entry.message.role === "toolResult") {
+        results.add(entry.message.toolCallId);
+      }
     }
     // Old compactions can retain a result but omit its call. Complete the saved
     // call without moving/duplicating drawn rows or executing anything.
@@ -441,8 +476,9 @@ export class HistoryController {
         entry.message.role === "toolResult" &&
         calls.has(entry.message.toolCallId) &&
         !results.has(entry.message.toolCallId)
-      )
+      ) {
         entries.push(entry);
+      }
     }
     const page = renderHistoryPage(this.host, entries, this.render, this.scope);
     this.pageEntries.set(page, source);
@@ -450,7 +486,9 @@ export class HistoryController {
   }
 
   dispose(): void {
-    if (this.closed) return;
+    if (this.closed) {
+      return;
+    }
     this.closed = true;
     this.generation++;
     this.topPaging.dispose();
@@ -462,9 +500,9 @@ export class HistoryController {
 }
 
 interface Owner {
-  report(error: unknown): void;
+  report: (error: unknown) => void;
   size: number;
-  display?(view: TranscriptView): void;
+  display?: (view: TranscriptView) => void;
 }
 type Controllers = Map<NativeHost, { owner: Owner; controller: HistoryController }>;
 
@@ -472,9 +510,10 @@ export function installHistoryAdapter(
   report: Owner["report"],
   size = PAGE_SIZE,
   display?: Owner["display"],
-): { synchronize(): void; reset(): void; dispose(): void } {
-  if (!Number.isSafeInteger(size) || size < 1)
+): { synchronize: () => void; reset: () => void; dispose: () => void } {
+  if (!Number.isSafeInteger(size) || size < 1) {
     throw new Error("History page size must be a positive integer.");
+  }
   const owner: Owner = { report, size, display };
   const patch = installPatch<Owner, Controllers>({
     key: "rearview.patch.v2",
@@ -487,10 +526,12 @@ export function installHistoryAdapter(
       const disabled = new WeakSet<NativeHost>();
       const wrapped: RenderEntries = function (entries, options) {
         const owner = [...owners].at(-1);
-        if (!owner || disabled.has(this)) return original.call(this, entries, options);
-        let selected = entries,
-          visible = entries,
-          fallback: Error | undefined;
+        if (!owner || disabled.has(this)) {
+          return original.call(this, entries, options);
+        }
+        let selected = entries;
+        let visible: typeof entries;
+        let fallback: Error | undefined;
         const prompts: string[] = [];
         let current = controllers.get(this);
         try {
@@ -511,8 +552,9 @@ export function installHistoryAdapter(
               typeof this.getRegisteredToolDefinition !== "function" ||
               typeof this.getUserMessageText !== "function" ||
               typeof this.editor?.addToHistory !== "function"
-            )
+            ) {
               throw new Error("Pi's transcript layout changed.");
+            }
             current = {
               owner,
               controller: new HistoryController(
@@ -532,14 +574,19 @@ export function installHistoryAdapter(
           // Keep native Up-arrow prompt history complete even when its old rows are
           // not constructed, reading messages as Pi does. Paging itself never adds prompts
           // to editor history.
-          if (options?.populateHistory)
+          if (options?.populateHistory) {
             for (const entry of entries) {
-              if (ids.has(entry.id)) continue;
+              if (ids.has(entry.id)) {
+                continue;
+              }
               for (const message of sessionEntryToContextMessages(entry)) {
                 const text = message.role === "user" ? this.getUserMessageText(message) : "";
-                if (text) prompts.push(text);
+                if (text) {
+                  prompts.push(text);
+                }
               }
             }
+          }
         } catch (error) {
           // The native render adds every prompt.
           prompts.length = 0;
@@ -553,7 +600,9 @@ export function installHistoryAdapter(
             `Pi ${VERSION}: history paging disabled; using the native transcript. ${error instanceof Error ? error.message : String(error)} Run npm run verify in ~/.pi/agent/extensions.`,
           );
         }
-        for (const text of prompts) this.editor.addToHistory?.(text);
+        for (const text of prompts) {
+          this.editor.addToHistory?.(text);
+        }
         // Native errors must still propagate. Pages load only in fullscreen, so only there does
         // Pi build as if the history above were drawn.
         const lookup = (id: string) => this.sessionManager.getEntry(id);
@@ -564,7 +613,9 @@ export function installHistoryAdapter(
         } finally {
           // After the native rows, so that the warning follows the transcript even when Pi
           // draws it after session_start, as at startup.
-          if (fallback) owner.report(fallback);
+          if (fallback) {
+            owner.report(fallback);
+          }
         }
         try {
           current?.controller.refresh(visible);
@@ -578,21 +629,29 @@ export function installHistoryAdapter(
   const controllers = patch.record.state;
   let closed = false;
   const reset = () => {
-    for (const [host, value] of controllers)
+    for (const [host, value] of controllers) {
       if (value.owner === owner) {
         value.controller.dispose();
         controllers.delete(host);
       }
+    }
   };
   return {
     reset,
     synchronize() {
-      if (closed) return;
-      for (const value of controllers.values())
-        if (value.owner === owner) value.controller.synchronize();
+      if (closed) {
+        return;
+      }
+      for (const value of controllers.values()) {
+        if (value.owner === owner) {
+          value.controller.synchronize();
+        }
+      }
     },
     dispose() {
-      if (closed) return;
+      if (closed) {
+        return;
+      }
       closed = true;
       reset();
       patch.release();

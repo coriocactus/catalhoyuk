@@ -13,8 +13,11 @@ const { createMcpToolRenderers } = await piModule<McpTools>("dist/extensions/mcp
 async function withMcp() {
   const f = await fixture();
   f.pi.api.registerToolRenderer((name, next) => {
-    const match = /^mcp__(.+?)__(.+)$/.exec(name);
-    return next() ?? (match ? createMcpToolRenderers(`${match[1]}/${match[2]}`) : undefined);
+    const match = /^mcp__(?<server>.+?)__(?<tool>.+)$/u.exec(name);
+    return (
+      next() ??
+      (match ? createMcpToolRenderers(`${match.groups?.server}/${match.groups?.tool}`) : undefined)
+    );
   });
   return f;
 }

@@ -23,13 +23,17 @@ function prompts(ctx: ExtensionContext): string[] {
   const texts: string[] = [];
   for (const entry of ctx.sessionManager.buildContextEntries()) {
     for (const message of sessionEntryToContextMessages(entry)) {
-      if (message.role !== "user") continue;
+      if (message.role !== "user") {
+        continue;
+      }
       const { content } = message;
       const text =
         typeof content === "string"
           ? content
           : content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
-      if (text) texts.push(text);
+      if (text) {
+        texts.push(text);
+      }
     }
   }
   return texts;
@@ -53,11 +57,15 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("session_start", (event, ctx) => {
     reset();
-    if (ctx.mode !== "tui") return;
+    if (ctx.mode !== "tui") {
+      return;
+    }
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     reset = () => {
-      if (timer === undefined) return;
+      if (timer === undefined) {
+        return;
+      }
       clearTimeout(timer);
       timer = undefined;
       ctx.ui.setWorkingMessage();
@@ -69,7 +77,7 @@ export default function (pi: ExtensionAPI) {
     // while a dialog takes the editor's place, the footer draws the labels on one line.
     let footer: ReadonlyFooterDataProvider | undefined;
     let boxed: Boxed | undefined;
-    if (!unboxable)
+    if (!unboxable) {
       ctx.ui.setFooter((_tui, _theme, data) => {
         footer = data;
         return {
@@ -78,6 +86,7 @@ export default function (pi: ExtensionAPI) {
           invalidate() {},
         };
       });
+    }
     // Never a UI message in the middle of a render. The session may have ended by then.
     const later = (change: () => void) =>
       queueMicrotask(() => {
@@ -101,7 +110,9 @@ export default function (pi: ExtensionAPI) {
       const editor: EditorComponent =
         previous?.(tui, theme, keybindings) ??
         new CustomEditor(tui, theme, keybindings, { embedWorkingStatus: true });
-      for (const text of history) editor.addToHistory?.(text);
+      for (const text of history) {
+        editor.addToHistory?.(text);
+      }
       boxed = unboxable
         ? undefined
         : boxEditor(editor, {

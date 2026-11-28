@@ -164,14 +164,14 @@ export interface Toggles {
 }
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: keep only newlines and tabs of a task.
-const CONTROLS_BUT_LINES = /[\x00-\x08\x0b-\x1f\x7f]+/g;
+const CONTROLS_BUT_LINES = /[\x00-\x08\x0b-\x1f\x7f]+/gu;
 /** The bar beside each line of the task, as a quotation. */
 const BAR = "│ ";
-const TRUNCATED = /\n\n\[Answer truncated: [^\]]*\]$/;
+const TRUNCATED = /\n\n\[Answer truncated: [^\]]*\]$/u;
 /** The run line that ends the text the calling model reads. The row shows the run itself. */
-const RUN = /\n\n\[comrade(?: #\d+)?: [^\n]*\]$/;
+const RUN = /\n\n\[comrade(?: #\d+)?: [^\n]*\]$/u;
 /** The first line of an answer that is not final. The row's header says so instead. */
-const NOT_FINAL = /^\[Comrade(?:'s answer is (?:cut off|partial)| timed out)[^\n]*\]\n\n/;
+const NOT_FINAL = /^\[Comrade(?:'s answer is (?:cut off|partial)| timed out)[^\n]*\]\n\n/u;
 /** Lines of the task an expanded row shows before `… N more lines ▸`. */
 const TASK_LINES = 6;
 /** An expanded row shows at most this many blocks of its work, its latest, until asked for all. */
@@ -202,8 +202,12 @@ const SOFT_RESET = "\x1b[22;23;24;39m";
 
 /** Cuts a styled line to the width, ending in `…`. */
 export function cut(line: string, width: number): string {
-  if (width <= 0) return "";
-  if (visibleWidth(line) <= width) return line;
+  if (width <= 0) {
+    return "";
+  }
+  if (visibleWidth(line) <= width) {
+    return line;
+  }
   // The ellipsis in the style it cuts, so a dim line does not end bright.
   return `${sliceByColumn(line, 0, width - 1, true)}…${SOFT_RESET}`;
 }
@@ -214,7 +218,9 @@ export function cut(line: string, width: number): string {
  */
 export function activityText(card: RunDetails, now = Date.now()): string {
   const activity = card.activity;
-  if (!activity) return card.work?.current ?? "";
+  if (!activity) {
+    return card.work?.current ?? "";
+  }
   switch (activity.state) {
     case "starting":
       return "starting";
@@ -394,16 +400,16 @@ function place(cwd: string, home?: string): string {
 }
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: SGR sequences start with ESC.
-const STYLES = /\x1b\[[0-9;]*m/g;
+const STYLES = /\x1b\[[0-9;]*m/gu;
 const stripStyles = (text: string) => text.replace(STYLES, "");
 // biome-ignore lint/suspicious/noControlCharactersInRegex: OSC 8 links start with ESC.
-const LINKS = /\x1b\]8;[^\x07\x1b]*(?:\x07|\x1b\\)/g;
+const LINKS = /\x1b\]8;[^\x07\x1b]*(?:\x07|\x1b\\)/gu;
 const stripLinks = (text: string) => text.replace(LINKS, "");
 
 /** `Explored 4 files, ran 2 searches (+3 −1)`, with dim brackets. */
 function summaryText(work: Work, theme: Theme): string {
   return summary(work.tallies).replace(
-    /\(([^)]*)\)/g,
+    /\((?<inner>[^)]*)\)/gu,
     (_, inner: string) => `${theme.fg("dim", "(")}${inner}${theme.fg("dim", ")")}`,
   );
 }
@@ -419,7 +425,9 @@ function changes(row: { added?: number; removed?: number }, theme: Theme): strin
 
 /** A call as mirage names it, its path in the accent colour and its line counts coloured. */
 function callLabel(row: Omit<Row, "status">, theme: Theme): string {
-  if (row.label.startsWith("$ ")) return row.label.slice(2);
+  if (row.label.startsWith("$ ")) {
+    return row.label.slice(2);
+  }
   if (row.kind === "read" || row.kind === "edit" || row.kind === "write") {
     const space = row.label.indexOf(" ");
     const verb = space < 0 ? row.label : row.label.slice(0, space);
@@ -436,18 +444,27 @@ function callLabel(row: Omit<Row, "status">, theme: Theme): string {
 function mark(row: { label: string; status: Live }, theme: Theme, spinner?: string): string {
   const command = row.label.startsWith("$ ");
   const glyph = (other: string) => (command ? theme.bold("$") : other);
-  if (row.status === "running")
+  if (row.status === "running") {
     return spinner ? paint(theme, "sky", spinner) : theme.fg("muted", glyph("…"));
-  if (row.status === "success") return paint(theme, "green", glyph("✓"));
-  if (row.status === "error") return paint(theme, "red", glyph("✗"));
+  }
+  if (row.status === "success") {
+    return paint(theme, "green", glyph("✓"));
+  }
+  if (row.status === "error") {
+    return paint(theme, "red", glyph("✗"));
+  }
   return theme.fg("muted", glyph("✗"));
 }
 
 /** One call worth naming, after a finished comrade's summary. */
 function rowLine(row: Row, theme: Theme): string {
   let line = `${mark(row, theme)} ${callLabel(row, theme)}`;
-  if (row.times && row.times > 1) line += ` ${theme.fg("dim", `×${row.times}`)}`;
-  if (row.error) line += `  ${paint(theme, "red", row.error)}`;
+  if (row.times && row.times > 1) {
+    line += ` ${theme.fg("dim", `×${row.times}`)}`;
+  }
+  if (row.error) {
+    line += `  ${paint(theme, "red", row.error)}`;
+  }
   return `  ${line}`;
 }
 
@@ -470,9 +487,9 @@ function quiet(line: string): string {
   return stripLinks(line).replace(UNDERLINES, "").replace(CARET, "");
 }
 // biome-ignore lint/suspicious/noControlCharactersInRegex: SGR sequences start with ESC.
-const CARET = /\s*(?:\x1b\[[0-9;]*m)*[▸▾](?:\x1b\[[0-9;]*m)*\s*$/;
+const CARET = /\s*(?:\x1b\[[0-9;]*m)*[▸▾](?:\x1b\[[0-9;]*m)*\s*$/u;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: SGR sequences start with ESC.
-const UNDERLINES = /\x1b\[(?:4|24)m/g;
+const UNDERLINES = /\x1b\[(?:4|24)m/gu;
 
 /**
  * How long a state or a call must last before a running row names it. Between quick calls a
@@ -487,8 +504,12 @@ export const SETTLE_MS = 2000;
  */
 export function lasting(card: RunDetails): boolean {
   const activity = card.activity;
-  if (!activity) return true;
-  if (activity.state === "retrying" || activity.state === "starting") return true;
+  if (!activity) {
+    return true;
+  }
+  if (activity.state === "retrying" || activity.state === "starting") {
+    return true;
+  }
   return Date.now() - activity.since >= SETTLE_MS;
 }
 
@@ -498,7 +519,9 @@ export function lasting(card: RunDetails): boolean {
  */
 export function nowDoing(card: RunDetails): [kind: string, text: string] {
   const done = card.work?.tallies.length ? summary(card.work.tallies) : "";
-  if (done && !lasting(card)) return ["done", done];
+  if (done && !lasting(card)) {
+    return ["done", done];
+  }
   return [card.activity?.state ?? "", activityText(card) || "starting"];
 }
 
@@ -547,23 +570,38 @@ function progressLines(
   const sum = (work: Work): [string, string] => ["done", doneLine(work, theme)];
   const waits = (): [string, string] => [state ?? "starting", status(card, theme)];
   const ran = (): [string, string] | undefined => {
-    if (latest?.kind === "rows")
+    if (latest?.kind === "rows") {
       return latest.calls > 1 || !latest.last ? group(latest) : call(latest.last);
-    if (latest?.kind === "call") return call(latest.row);
+    }
+    if (latest?.kind === "call") {
+      return call(latest.row);
+    }
     return recent ? call(recent) : undefined;
   };
   let doing: [string, string];
-  if (named && recent?.status === "running")
+  if (named && recent?.status === "running") {
     doing = latest?.kind === "rows" && latest.running > 1 ? group(latest) : call(recent);
-  else if (named && state && state !== "running" && !shownBelow) doing = waits();
+  } else if (named && state && state !== "running" && !shownBelow) {
+    doing = waits();
+  }
   // A run from an older version, which reported no activity, names the last call it ran.
-  else doing = (done && card.activity ? sum(done) : ran()) ?? waits();
+  else {
+    doing = (done && card.activity ? sum(done) : ran()) ?? waits();
+  }
   // What is held on the line, as it is now: a call in progress, or ended; its calls summed up.
   const redraw = (kind: string) => {
-    if (kind === "done") return done && sum(done)[1];
-    if (kind === "group") return latest?.kind === "rows" ? group(latest)[1] : undefined;
-    if (kind !== "call") return undefined;
-    if (recent?.status === "running") return call(recent)[1];
+    if (kind === "done") {
+      return done && sum(done)[1];
+    }
+    if (kind === "group") {
+      return latest?.kind === "rows" ? group(latest)[1] : undefined;
+    }
+    if (kind !== "call") {
+      return;
+    }
+    if (recent?.status === "running") {
+      return call(recent)[1];
+    }
     const row =
       (latest?.kind === "rows" ? latest.last : latest?.kind === "call" ? latest.row : undefined) ??
       recent;
@@ -580,12 +618,16 @@ function progressLines(
  * cut, so the newest words always show.
  */
 export function fitted(said: string, width: number): string {
-  if (visibleWidth(said) <= width) return said;
-  const sentences = said.split(/(?<=[.!?])\s+(?=\S)/);
+  if (visibleWidth(said) <= width) {
+    return said;
+  }
+  const sentences = said.split(/(?<=[.!?])\s+(?=\S)/u);
   let kept = sentences.pop() ?? said;
   while (sentences.length) {
-    const longer = `${sentences[sentences.length - 1]} ${kept}`;
-    if (visibleWidth(longer) > width) break;
+    const longer = `${sentences.at(-1)} ${kept}`;
+    if (visibleWidth(longer) > width) {
+      break;
+    }
     kept = longer;
     sentences.pop();
   }
@@ -595,20 +637,24 @@ export function fitted(said: string, width: number): string {
 /** What a working comrade waits on when not a call, which shows itself: thinking, a retry. */
 function waiting(card: RunDetails, theme: Theme): string {
   const state = card.activity?.state;
-  if (!state || state === "running") return "";
+  if (!state || state === "running") {
+    return "";
+  }
   return theme.fg(state === "retrying" ? "warning" : "dim", activityText(card));
 }
 
 /** Text as a row shows it: no control bytes, which the terminal would act on, and no tabs. */
 const printable = (text: string) =>
-  text.replace(/\r\n?/g, "\n").replace(/\t/g, "  ").replace(CONTROLS_BUT_LINES, "");
+  text.replace(/\r\n?/gu, "\n").replace(/\t/gu, "  ").replace(CONTROLS_BUT_LINES, "");
 
 /**
  * Marks where a line's content starts, after its indent, for prose's bounded selection, unless the
  * line marks it already: Markdown, wrapped text and mirage's rows do.
  */
 function marked(line: string): string {
-  if (!line || findMarker(line)) return line;
+  if (!line || findMarker(line)) {
+    return line;
+  }
   const lead = line.length - line.trimStart().length;
   return `${line.slice(0, lead)}${CONTENT_START}${line.slice(lead)}`;
 }
@@ -623,7 +669,7 @@ const caretAfter = (theme: Theme, caret: string, gap = " ") =>
  * it back. Without the spaces Text pads each line with.
  */
 function wrap(text: string, width: number): string[] {
-  return new Text(text, 0, 0).render(width).map((line) => line.replace(/ +$/, ""));
+  return new Text(text, 0, 0).render(width).map((line) => line.replace(/ +$/u, ""));
 }
 
 /** Tasks already drawn, by width, whether expanded, and text. */
@@ -639,7 +685,9 @@ function taskBlock(
   drawing(theme);
   const key = `${width}\u0000${expanded}\u0000${task}`;
   const known = tasks.get(key);
-  if (known) return known;
+  if (known) {
+    return known;
+  }
   const source = printable(task).trim();
   const room = width - 2 - visibleWidth(BAR);
   const bar = theme.fg("muted", BAR);
@@ -655,7 +703,9 @@ function taskBlock(
     lines.push(`  ${theme.fg("dim", toggle)}${caretAfter(theme, expanded ? "▴" : "▸")}`);
     block = { lines, toggle: lines.length - 1 };
   }
-  if (tasks.size >= DRAWN_MAX) tasks.delete(tasks.keys().next().value as string);
+  if (tasks.size >= DRAWN_MAX) {
+    tasks.delete(tasks.keys().next().value as string);
+  }
   tasks.set(key, block);
   return block;
 }
@@ -674,7 +724,9 @@ const drawnParts = new WeakMap<
  */
 let drawnIn: object | undefined;
 const drawing = (theme: Theme) => {
-  if (theme.colors === drawnIn) return;
+  if (theme.colors === drawnIn) {
+    return;
+  }
   drawnIn = theme.colors;
   drawn.clear();
   tasks.clear();
@@ -690,7 +742,9 @@ function markdown(
 ): readonly string[] {
   drawing(theme);
   const part = source && drawnParts.get(source);
-  if (part?.width === width && part.colours === theme.colors) return part.lines;
+  if (part?.width === width && part.colours === theme.colors) {
+    return part.lines;
+  }
   const key = `${width}\u0000${thinking}\u0000${text}`;
   let lines = source ? undefined : drawn.get(key);
   if (!lines) {
@@ -698,9 +752,12 @@ function markdown(
       ? { color: (line: string) => theme.fg("thinkingText", line), italic: true }
       : undefined;
     lines = new Markdown(printable(text), 2, 0, getMarkdownTheme(), style).render(width);
-    if (source) drawnParts.set(source, { width, colours: theme.colors, lines });
-    else {
-      if (drawn.size >= DRAWN_MAX) drawn.delete(drawn.keys().next().value as string);
+    if (source) {
+      drawnParts.set(source, { width, colours: theme.colors, lines });
+    } else {
+      if (drawn.size >= DRAWN_MAX) {
+        drawn.delete(drawn.keys().next().value as string);
+      }
       drawn.set(key, lines);
     }
   }
@@ -812,8 +869,9 @@ export class RowView implements Component {
       cache.second === second &&
       cache.blocks === look.blocks &&
       cache.card === card
-    )
+    ) {
       return cache.lines;
+    }
     // Pi's output padding, which a row drawing its own shell applies itself.
     const pad = Math.min(
       Number.isFinite(this.pad) ? this.pad : 0,
@@ -839,7 +897,9 @@ export class RowView implements Component {
   }
 
   handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
-    if (event.button !== "left") return undefined;
+    if (event.button !== "left") {
+      return undefined;
+    }
     // Mirage's rows, two columns in, expand their groups and open their files as Pi's own rows do.
     const zone = this.zones.find((item) => event.y >= item.start && event.y < item.end);
     const result = zone?.component.handleMouse?.({
@@ -851,12 +911,16 @@ export class RowView implements Component {
       this.cache = undefined;
       return result;
     }
-    if (event.type !== "click") return undefined;
+    if (event.type !== "click") {
+      return undefined;
+    }
     // Anywhere else, a click expands or collapses the row: Pi does it for a call's row, and the row
     // itself for its answer, which has no toggle of Pi's.
     const target = this.targets.get(event.y) ?? (this.targets.has(0) ? "row" : undefined);
     const toggle = target && this.toggles[target];
-    if (!toggle) return undefined;
+    if (!toggle) {
+      return undefined;
+    }
     toggle();
     this.invalidate();
     return { handled: true };
@@ -867,21 +931,30 @@ export class RowView implements Component {
     // A call whose arguments still stream has nothing to expand yet.
     const expands = expandable(look, card, answer) && !(look.phase === "running" && !card);
     const lines = [header(look, card, theme, width, expands)];
-    if (expands && this.toggles.row) this.targets.set(0, "row");
+    if (expands && this.toggles.row) {
+      this.targets.set(0, "row");
+    }
     const blank = () => {
-      if (lines.at(-1) !== "") lines.push("");
+      if (lines.at(-1) !== "") {
+        lines.push("");
+      }
     };
     // The task: its first lines, the files attached to it, and a toggle for the rest.
     const showTask = () => {
-      if (!look.task.trim()) return;
+      if (!look.task.trim()) {
+        return;
+      }
       blank();
       const block = taskBlock(look.task, Boolean(look.taskExpanded), width, theme);
-      if (block.toggle !== undefined) this.targets.set(lines.length + block.toggle, "task");
+      if (block.toggle !== undefined) {
+        this.targets.set(lines.length + block.toggle, "task");
+      }
       lines.push(...block.lines);
-      if (card?.files)
+      if (card?.files) {
         lines.push(
           `  ${theme.fg("dim", `${card.files} file${card.files === 1 ? "" : "s"} attached`)}`,
         );
+      }
     };
     // Its work, in order: its words, its thinking, the steers sent to it, and its calls, mirage's
     // rows stacked as mirage stacks them. Its latest blocks unless all were asked for, with a
@@ -905,23 +978,28 @@ export class RowView implements Component {
           previous === "text" ||
           previous === "thinking" ||
           previous === "message"
-        )
+        ) {
           blank();
+        }
         previous = block.kind;
-        if (block.kind === "text") lines.push(...markdown(block.text, width, theme, block.source));
-        else if (block.kind === "thinking")
+        if (block.kind === "text") {
+          lines.push(...markdown(block.text, width, theme, block.source));
+        } else if (block.kind === "thinking") {
           lines.push(...markdown(block.text, width, theme, block.source, true));
-        else if (block.kind === "message")
+        } else if (block.kind === "message") {
           lines.push(...taskBlock(block.text, true, width, theme).lines);
-        else if (block.kind === "call") lines.push(`  ${callLine(block.row, theme, look.spinner)}`);
-        else {
+        } else if (block.kind === "call") {
+          lines.push(`  ${callLine(block.row, theme, look.spinner)}`);
+        } else {
           const drawn = block.component.render(Math.max(1, width - 2));
           this.zones.push({
             start: lines.length,
             end: lines.length + drawn.length,
             component: block.component,
           });
-          for (const line of drawn) lines.push(line ? `  ${line}` : "");
+          for (const line of drawn) {
+            lines.push(line ? `  ${line}` : "");
+          }
         }
       }
     };
@@ -931,9 +1009,12 @@ export class RowView implements Component {
       case "running":
       case "background": {
         const going = working(look) && card;
-        if (going && look.phase === "running" && !look.expanded)
+        if (going && look.phase === "running" && !look.expanded) {
           lines.push(...progressLines(look, card, theme, Math.max(1, width - 2), this.doing));
-        if (!look.expanded) break;
+        }
+        if (!look.expanded) {
+          break;
+        }
         showTask();
         work();
         // While it works, what it waits on once that has lasted, under what it has done: its calls
@@ -958,9 +1039,11 @@ export class RowView implements Component {
         }
         break;
       case "resumed":
-        if (look.expanded && look.note)
-          for (const line of wrap(printable(look.note), Math.max(8, width - 2)))
+        if (look.expanded && look.note) {
+          for (const line of wrap(printable(look.note), Math.max(8, width - 2))) {
             lines.push(`  ${theme.fg("muted", line)}`);
+          }
+        }
         break;
       default: {
         // Ended: why it did not succeed, once expanded, as the header already says how it went. A
@@ -972,13 +1055,18 @@ export class RowView implements Component {
           look.phase === "failed"
             ? paint(theme, "red", text)
             : theme.fg(look.phase === "finished" ? "warning" : "muted", text);
-        if (why.length && look.phase !== "stopped" && (look.expanded || !expands))
-          for (const line of why.flatMap((each) => wrap(printable(each), Math.max(8, width - 2))))
+        if (why.length && look.phase !== "stopped" && (look.expanded || !expands)) {
+          for (const line of why.flatMap((each) => wrap(printable(each), Math.max(8, width - 2)))) {
             lines.push(`  ${tone(line)}`);
-        if (!look.expanded) break;
+          }
+        }
+        if (!look.expanded) {
+          break;
+        }
         showTask();
-        if (look.blocks?.length) work();
-        else {
+        if (look.blocks?.length) {
+          work();
+        } else {
           // Rows saved before comrades showed their work, or a conversation since deleted: what
           // its calls came to, and its answer.
           const done = card?.work;
@@ -988,7 +1076,9 @@ export class RowView implements Component {
               `  ${doneLine(done, theme)}`,
               ...done.rows.map((row) => `  ${rowLine(row, theme)}`),
             );
-            if (done.omitted) lines.push(`    ${theme.fg("muted", `… ${done.omitted} more`)}`);
+            if (done.omitted) {
+              lines.push(`    ${theme.fg("muted", `… ${done.omitted} more`)}`);
+            }
           }
           const said = answerLines(answer, width, theme);
           if (said.length && look.phase !== "lost") {
@@ -1054,7 +1144,9 @@ export class ListingLine implements Component {
   }
 
   handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
-    if (event.type !== "click" || event.button !== "left") return undefined;
+    if (event.type !== "click" || event.button !== "left") {
+      return undefined;
+    }
     this.toggle();
     return { handled: true };
   }
@@ -1087,7 +1179,9 @@ export class StackView implements Component {
     this.layout = [];
     let previous = false;
     for (const [index, { component, expanded }] of this.rows().entries()) {
-      if (index > 0 && (previous || expanded)) lines.push("");
+      if (index > 0 && (previous || expanded)) {
+        lines.push("");
+      }
       const drawn = component.render(width);
       this.layout.push({ start: lines.length, end: lines.length + drawn.length, component });
       lines.push(...drawn);
@@ -1106,7 +1200,9 @@ export class StackView implements Component {
   }
 
   invalidate(): void {
-    for (const { component } of this.layout) component.invalidate();
+    for (const { component } of this.layout) {
+      component.invalidate();
+    }
   }
 }
 

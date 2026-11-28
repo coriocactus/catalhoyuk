@@ -51,12 +51,13 @@ test("compatibility checks capabilities, not a version allowlist, and warns befo
       toolDefinition: images.ownImageRendering({ renderShell: "self" }),
       rendererState: {},
     };
-    for (let i = 0; i < 2; i++)
+    for (let i = 0; i < 2; i++) {
       assert.deepEqual(core.ToolExecutionComponent.prototype.render.call(broken, 30), [
         "native fallback",
       ]);
+    }
     assert.equal(notices.length, 1, "one warning, not one per paint");
-    assert.match(notices[0], /Pi 999\.0\.0: image adapter API changed/);
+    assert.match(notices[0], /Pi 999\.0\.0: image adapter API changed/u);
   } finally {
     release();
   }
@@ -66,7 +67,7 @@ test("compatibility checks capabilities, not a version allowlist, and warns befo
   try {
     assert.throws(
       () => images.installNativeImageSlot(),
-      /Pi's render is unavailable to mirage's image adapter/,
+      /Pi's render is unavailable to mirage's image adapter/u,
     );
   } finally {
     prototype.render = imageRender;
@@ -78,16 +79,16 @@ test("without Pi's outputPad, rows render unpadded and warn once", async () => {
   const slot = f.call("read", "unpadded", { path: "a.txt" });
   slot.context.outputPad = 2;
   slot.redraw();
-  assert.match(plain(slot.view), /^ {2}… Reading a\.txt ▸$/);
+  assert.match(plain(slot.view), /^ {2}… Reading a\.txt ▸$/u);
   // Pi before 1.1.0 left outputPad out of render contexts.
   delete (slot.context as { outputPad?: number }).outputPad;
   for (let i = 0; i < 2; i++) {
     slot.redraw();
-    assert.match(plain(slot.view), /^… Reading a\.txt ▸$/);
+    assert.match(plain(slot.view), /^… Reading a\.txt ▸$/u);
   }
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(f.notices.length, 1, "one warning, not one per render");
-  assert.match(String(f.notices[0][0]), /tool render contexts lack outputPad/);
+  assert.match(String(f.notices[0][0]), /tool render contexts lack outputPad/u);
   assert.equal(f.notices[0][1], "warning");
 });
 
@@ -99,18 +100,20 @@ test("palette supplies RGB and indexed colours without losing diff word highligh
   for (const [tone, hex] of Object.entries(colours) as [keyof typeof colours, string | number][]) {
     if (typeof hex === "number") {
       // A palette entry is the terminal's own colour, whatever its colour depth.
-      for (const theme of [rgb, indexed])
+      for (const theme of [rgb, indexed]) {
         assert.equal(paint(theme, tone, "text"), `\x1b[38;5;${hex}mtext\x1b[39m`);
+      }
       continue;
     }
-    const channels = (hex.slice(1).match(/../g) ?? []).map((value) => Number.parseInt(value, 16));
+    const channels = (hex.slice(1).match(/../gu) ?? []).map((value) => Number.parseInt(value, 16));
     assert.equal(paint(rgb, tone, "text"), `\x1b[38;2;${channels.join(";")}mtext\x1b[39m`);
     const escaped = paint(indexed, tone, "text");
     assert(escaped.startsWith("\x1b[38;5;") && escaped.endsWith("mtext\x1b[39m"));
     const index = Number(escaped.slice(7).split("m")[0]);
     assert(index >= 16 && index <= 255);
-    if (hex.toLowerCase() === "#5f87ff")
+    if (hex.toLowerCase() === "#5f87ff") {
       assert.equal(index, 63, "exact xterm cube colour stays exact");
+    }
   }
   const source = '-1 const value = "before";\n+1 const value = "after";\n 2 unchanged';
   const lines = colouredDiff(rgb, source).split("\n");
@@ -247,8 +250,11 @@ test("mixed groups merge across tool-only turns without crossing messages or for
     model.addCall(`boundary-${name}`, name, {}, root);
     const after = add(`after-${name}`, "edit");
     // A tool the model does not draw is a boundary: here, any that is not Pi's own.
-    if (name === "web_search") assert.notEqual(before.group, after.group, name);
-    else assert.equal(before.group, after.group, name);
+    if (name === "web_search") {
+      assert.notEqual(before.group, after.group, name);
+    } else {
+      assert.equal(before.group, after.group, name);
+    }
   }
   for (const role of ["user", "custom", "bashExecution"]) {
     const before = add(`before-${role}`, "edit");
@@ -284,7 +290,7 @@ test("hidden thinking joins mixed turns, while visibility toggles restore ordere
   );
   assert.equal(plain(b.view), "");
   a.view.handleMouse(mouse(0));
-  assert.match(plain(a.view), /mixed-write.txt/);
+  assert.match(plain(a.view), /mixed-write.txt/u);
   b.result(result("COMMAND_FAILED"), true);
   a.view.handleMouse(mouse(0));
   assert.equal(
@@ -294,11 +300,11 @@ test("hidden thinking joins mixed turns, while visibility toggles restore ordere
   // The native toggle drives all existing view models without replacing their rows.
   const assistant = new core.AssistantMessageComponent();
   assistant.updateContent(assistantMessage("", [thinking]));
-  assert.match(plain(a.view), /^✓ Read mixed-read.txt/);
+  assert.match(plain(a.view), /^✓ Read mixed-read.txt/u);
   assert.equal(plain(b.view), "✗ Ran 1 command ▸");
-  assert.match(plain(c.view), /^✓ Wrote 1 file \(\+1\), edited 1 file/);
+  assert.match(plain(c.view), /^✓ Wrote 1 file \(\+1\), edited 1 file/u);
   assistant.setHideThinkingBlock(true);
-  assert.match(plain(a.view), /Read 1 file, ran 1 command, wrote 1 file \(\+1\), edited 1 file/);
+  assert.match(plain(a.view), /Read 1 file, ran 1 command, wrote 1 file \(\+1\), edited 1 file/u);
   const boundary = await batch("after-text", "read", [{ type: "text", text: "COMMENTARY" }]);
   assert.notEqual(boundary.view.row.group, a.view.row.group);
   const late = {
@@ -417,7 +423,7 @@ test("normalized renderer inputs tolerate invalid arguments without bypassing va
       });
       row.updateResult({ ...result("VALIDATION_ERROR"), isError: true });
       assert.doesNotThrow(() => row.render(100));
-      assert.match(plain(row), name === "bash" ? /✗ Ran 1 command ▸/ : /✗/);
+      assert.match(plain(row), name === "bash" ? /✗ Ran 1 command ▸/u : /✗/u);
       assert(!plain(row).includes("VALIDATION_ERROR"));
     }
   }
@@ -426,7 +432,7 @@ test("normalized renderer inputs tolerate invalid arguments without bypassing va
   invalid.result(result("VALIDATION_ERROR"), true);
   invalid.view.render(100);
   invalid.view.handleMouse(mouse(0));
-  assert.match(plain(invalid.view), /VALIDATION_ERROR/);
+  assert.match(plain(invalid.view), /VALIDATION_ERROR/u);
 });
 
 test("malformed JSON arguments say so instead of looking pending, also after a rebuild", async () => {
@@ -460,14 +466,18 @@ test("malformed JSON arguments say so instead of looking pending, also after a r
     const output = result(`Invalid arguments for tool "${name}": ${error}`);
     slot.result(output, true);
     assert.equal(plain(slot.view), header);
-    if (name === "bash") slot.view.handleMouse(mouse(0));
+    if (name === "bash") {
+      slot.view.handleMouse(mouse(0));
+    }
     assert(
       slot.view
         .render(160)
         .map(unmark)
         .some((line) => line.includes(themes.theme.fg("dim", "invalid arguments"))),
     );
-    if (name === "bash") slot.view.handleMouse(mouse(0));
+    if (name === "bash") {
+      slot.view.handleMouse(mouse(0));
+    }
     entries.push(
       { type: "message", message: { role: "user", content: "boundary" } },
       { type: "message", message: finished },
@@ -478,8 +488,9 @@ test("malformed JSON arguments say so instead of looking pending, also after a r
     );
   }
   await f.rebuild("session_tree", entries);
-  for (const [name, , header] of cases)
+  for (const [name, , header] of cases) {
     assert.equal(plain(f.call(name, `malformed-${name}`, {}).view), header);
+  }
 });
 
 test("an entry Pi does not draw between calls separates nothing when the transcript is rebuilt", async () => {
@@ -544,7 +555,7 @@ test("an entry Pi does not draw between calls separates nothing when the transcr
   await shown.rebuild("session_compact", calls(shown.dir));
   assert.match(
     plain(shown.call("read", "saved-a", { path: join(shown.dir, "a.txt") }).view),
-    /^✓ Read \S*a\.txt ▸$/,
+    /^✓ Read \S*a\.txt ▸$/u,
   );
 });
 
@@ -562,7 +573,9 @@ test("read rows show Pi's line range, including numeric strings, and omit malfor
     await f.pi.event("user_bash");
     const { view } = f.call("read", `range-${i}`, { path: "a.txt", ...args }, false);
     assert.equal(plain(view), `\u2026 Reading a.txt${range} \u25b8`, JSON.stringify(args));
-    if (range) assert(view.render(160).map(unmark)[0].includes(themes.theme.fg("dim", range)));
+    if (range) {
+      assert(view.render(160).map(unmark)[0].includes(themes.theme.fg("dim", range)));
+    }
   }
 });
 
@@ -578,11 +591,11 @@ test("rendering is read-only and cached; file clicks use an acknowledged referen
   a.result(result("OPEN_OUTPUT"));
   a.view.render(160);
   a.view.handleMouse(mouse(0));
-  assert.match(plain(a.view), /OPEN_OUTPUT/);
+  assert.match(plain(a.view), /OPEN_OUTPUT/u);
   const b = f.call("read", "b", { path: "b.txt" });
   b.result(result("READ_B"));
-  assert.match(plain(a.view), /Explored 2 files/);
-  assert.match(plain(a.view), /OPEN_OUTPUT/, "output remains open after group growth");
+  assert.match(plain(a.view), /Explored 2 files/u);
+  assert.match(plain(a.view), /OPEN_OUTPUT/u, "output remains open after group growth");
   assert(!plain(a.view).includes("READ_B"));
   assert.equal(plain(b.view), "");
   const lines = a.view.render(160);
@@ -600,9 +613,11 @@ test("rendering is read-only and cached; file clicks use an acknowledged referen
   const snapshot = JSON.stringify(
     [...a.view.row.group.rows].map((row) => ({ ...row, group: undefined })),
   );
-  const cached = a.view.render(160),
-    count = f.invalidations;
-  for (let i = 0; i < 10000; i++) assert.equal(a.view.render(160), cached);
+  const cached = a.view.render(160);
+  const count = f.invalidations;
+  for (let i = 0; i < 10_000; i++) {
+    assert.equal(a.view.render(160), cached);
+  }
   assert.equal(f.invalidations, count);
   assert.equal(
     JSON.stringify([...a.view.row.group.rows].map((row) => ({ ...row, group: undefined }))),
@@ -614,7 +629,7 @@ test("rendering is read-only and cached; file clicks use an acknowledged referen
   a.redraw();
   assert.equal(a.view, same);
   f.expand(true);
-  assert.match(plain(a.view), /READ_B/);
+  assert.match(plain(a.view), /READ_B/u);
   // Two global updates before the next frame still clear local overrides.
   f.expand(false);
   assert(!plain(a.view).includes("OPEN_OUTPUT"));
@@ -644,7 +659,9 @@ test("trailing carets survive truncation and toggle independently of filename li
     const lines = a.view.render(width);
     for (const [i, line] of lines.entries()) {
       assert(tui.visibleWidth(line) <= width);
-      if (width > 0) assert(tui.stripTerminalSequences(line).endsWith(i === 0 ? "▾" : "▸"));
+      if (width > 0) {
+        assert(tui.stripTerminalSequences(line).endsWith(i === 0 ? "▾" : "▸"));
+      }
     }
   }
   const clipped = a.view.render(24).map(unmark)[1];
@@ -653,7 +670,7 @@ test("trailing carets survive truncation and toggle independently of filename li
   a.view.handleMouse(mouse(tui.visibleWidth("  ✓ Read "), 1));
   assert.deepEqual(opened, [path]);
   a.view.handleMouse(mouse(tui.visibleWidth(clipped) - 1, 1));
-  assert.match(plain(a.view, 24), /DETAIL_A/);
+  assert.match(plain(a.view, 24), /DETAIL_A/u);
   assert.deepEqual(opened, [path], "the clipped filename link must not capture the caret");
   await f.pi.event("user_bash");
   const write = f.call("write", "trailing-write", { path: "new.ts", content: "new" });
@@ -674,8 +691,9 @@ test("a command's flags are in the terminal's yellow and its strings in its gree
     muted(themes.theme, "moss", "'x'"),
     paint(themes.theme, "yellow", "--glob"),
     muted(themes.theme, "moss", "'*.ts'"),
-  ])
+  ]) {
     assert(unmark(line).includes(part), JSON.stringify(line));
+  }
   // Its caret is layout: the line marks where its content ends, before it, for prose's selection.
   assert(header.includes(`${CONTENT_END} ${themes.theme.fg("dim", "▾")}`), JSON.stringify(header));
 });
@@ -742,7 +760,7 @@ test("a command's own line has a bold, status-coloured dollar; its summary a tic
   for (const [i, tone] of (["green", "red"] as const).entries()) {
     const prefix = `  ${paint(themes.theme, tone, themes.theme.bold("$"))} `;
     assert(headers()[i + 1].startsWith(prefix), "each command's own line has its bold dollar");
-    assert(!/[✓✗]/.test(tui.stripTerminalSequences(headers()[i + 1])));
+    assert(!/[✓✗]/u.test(tui.stripTerminalSequences(headers()[i + 1])));
   }
   a.result(result("failed"), true);
   assert(
@@ -755,37 +773,40 @@ test("collapsed groups hide failed calls; expanded groups show them with their e
   const f = await fixture();
   const a = f.call("bash", "a", { command: "printf hello" }, false);
   const b = f.call("bash", "b", { command: "exit 1" }, false);
-  assert.match(plain(a.view), /Running 2 commands ▸/);
+  assert.match(plain(a.view), /Running 2 commands ▸/u);
   a.result(result("streaming"), false, true);
-  assert.match(plain(a.view), /Running 2 commands ▸/);
+  assert.match(plain(a.view), /Running 2 commands ▸/u);
   a.result(result("success"));
   b.result(result("ERROR_BODY\nSTACK_TRACE"), true);
   assert.equal(plain(a.view), "✓ Ran 2 commands ▸");
   a.view.handleMouse(mouse(0));
-  assert.match(plain(a.view), /^ {2}\$ exit 1 ▸$/m);
+  assert.match(plain(a.view), /^ {2}\$ exit 1 ▸$/mu);
   assert(!plain(a.view).includes("ERROR_BODY"), "error output stays collapsed with its row");
   a.view.handleMouse(mouse(0, 2));
-  assert.match(plain(a.view), /ERROR_BODY\n\s*STACK_TRACE/);
+  assert.match(plain(a.view), /ERROR_BODY\n\s*STACK_TRACE/u);
   a.view.handleMouse(mouse(0, 2));
   assert(!plain(a.view).includes("STACK_TRACE"));
   a.view.handleMouse(mouse(0));
   assert.equal(plain(a.view), "✓ Ran 2 commands ▸");
   f.expand(true);
-  assert.match(plain(a.view), /STACK_TRACE/);
+  assert.match(plain(a.view), /STACK_TRACE/u);
   f.expand(false);
   assert.equal(plain(a.view), "✓ Ran 2 commands ▸");
   await f.pi.event("user_bash");
   const edit = f.call("edit", "e", { path: "edit.ts" });
   edit.result(result("success", { diff: "-1 before\n+1 after" }));
-  assert.match(plain(edit.view), /\+1 −1/);
+  assert.match(plain(edit.view), /\+1 −1/u);
   edit.view.handleMouse(mouse(0));
-  assert.match(plain(edit.view), /-1 before\n\s*\+1 after/);
+  assert.match(plain(edit.view), /-1 before\n\s*\+1 after/u);
   assert.deepEqual(diffCounts(" 8 unchanged\n-9 old\n+9 new\n+10 another\n ..."), {
     added: 2,
     removed: 1,
   });
-  for (const width of [1, 2, 10, 40, 160])
-    for (const line of edit.view.render(width)) assert(tui.visibleWidth(line) <= width);
+  for (const width of [1, 2, 10, 40, 160]) {
+    for (const line of edit.view.render(width)) {
+      assert(tui.visibleWidth(line) <= width);
+    }
+  }
 });
 
 test("edit headers omit zero counts while retaining nonzero additions and removals", async () => {
@@ -812,8 +833,9 @@ test("writes count the lines they wrote, in rows and per-kind group totals", asy
     ["one\ntwo", 2],
     ["one\r\ntwo\r\n", 2],
     ["\n\n", 2],
-  ] as const)
+  ] as const) {
     assert.equal(writtenLines(content), lines, JSON.stringify(content));
+  }
   const a = f.call("write", "write-a", { path: "a.ts", content: "1\n2\n3\n" }, false);
   assert.equal(plain(a.view), "… Writing a.ts ▸", "pending writes add no count");
   a.result(result("written"));
@@ -847,9 +869,9 @@ test("writes count the lines they wrote, in rows and per-kind group totals", asy
     "each kind has its own total",
   );
   a.view.handleMouse(mouse(0));
-  assert.match(plain(a.view), /^ {2}✓ Wrote a\.ts \+3 ▸$/m);
-  assert.match(plain(a.view), /^ {2}✓ Wrote empty\.ts ▸$/m, "zero counts are omitted");
-  assert.match(plain(a.view), /^ {2}✗ Write c\.ts ▸$/m);
+  assert.match(plain(a.view), /^ {2}✓ Wrote a\.ts \+3 ▸$/mu);
+  assert.match(plain(a.view), /^ {2}✓ Wrote empty\.ts ▸$/mu, "zero counts are omitted");
+  assert.match(plain(a.view), /^ {2}✗ Write c\.ts ▸$/mu);
 });
 
 test("edit groups count distinct files and sum only completed diff snapshots", async () => {
@@ -923,7 +945,9 @@ test("edit groups expand into clickable files with independent diffs and global 
   for (const width of [0, 1, 2, 3, 10, 24, 160]) {
     for (const [i, line] of a.view.render(width).entries()) {
       assert(tui.visibleWidth(line) <= width);
-      if (width) assert(tui.stripTerminalSequences(line).endsWith(i ? "▸" : "▾"));
+      if (width) {
+        assert(tui.stripTerminalSequences(line).endsWith(i ? "▸" : "▾"));
+      }
     }
   }
   const clipped = a.view.render(24).map(unmark)[1];
@@ -931,11 +955,11 @@ test("edit groups expand into clickable files with independent diffs and global 
   a.view.handleMouse(mouse(tui.visibleWidth("  ✓ Edited "), 1));
   assert.deepEqual(opened, { path, cwd: f.dir, tool: "edit", accepted: true });
   a.view.handleMouse(mouse(tui.visibleWidth(clipped) - 1, 1));
-  assert.match(plain(a.view), /-1 BEFORE_A\n\s*\+1 AFTER_A/);
+  assert.match(plain(a.view), /-1 BEFORE_A\n\s*\+1 AFTER_A/u);
   assert(!plain(a.view).includes("AFTER_B"));
   const c = f.call("edit", "expand-edit-c", { path: "c.txt" });
   c.result(result("done", { diff: "+1 AFTER_C" }));
-  assert.match(plain(a.view), /Edited 3 files \(\+3 −1\) ▾/);
+  assert.match(plain(a.view), /Edited 3 files \(\+3 −1\) ▾/u);
   assert(plain(a.view).includes("AFTER_A"), "growing a group keeps its expanded diffs");
   assert(!plain(a.view).includes("AFTER_C"));
   f.expand(true);
@@ -959,7 +983,7 @@ test("failed edits are hidden in collapsed groups, red only when all failed, and
   );
   assert.equal(plain(b.view), "");
   a.view.handleMouse(mouse(0));
-  assert.match(plain(a.view), /\n {2}✗ Edit bad.txt ▸$/);
+  assert.match(plain(a.view), /\n {2}✗ Edit bad.txt ▸$/u);
   a.view.handleMouse(mouse(0, 2));
   assert(plain(a.view).includes("EDIT_ERROR_BODY"));
   assert(!plain(a.view).includes("NOT_APPLIED"));
@@ -999,7 +1023,7 @@ test("output padding follows Pi's live setting for cached headers, bodies, click
   view.handleMouse(mouse(tui.visibleWidth("✓ Read ")));
   assert.deepEqual(opened, [path]);
   view.handleMouse(mouse(tui.visibleWidth(unpadded) - 1));
-  assert.match(plain(read, 30), /^ {3}READ_BODY/m);
+  assert.match(plain(read, 30), /^ {3}READ_BODY/mu);
   const padded = tui.stripTerminalSequences(read.render(30)[1]);
   assert(padded.startsWith(" ✓ Read ") && padded.endsWith(" ▾"));
   read.handleMouse({ ...mouse(tui.visibleWidth(" ✓ Read "), 1), width: 30 });
@@ -1021,15 +1045,20 @@ test("output padding follows Pi's live setting for cached headers, bodies, click
     for (const item of components) {
       item.setOutputPad(padding); // Same width: the render cache must still follow padding.
       const lines = item.render(30).slice(1).map(tui.stripTerminalSequences);
-      assert.equal(lines[0].match(/^ */)?.[0].length, padding);
+      assert.equal(lines[0].match(/^ */u)?.[0].length, padding);
       assert(lines[0].endsWith(" ▾"));
       assert(lines.slice(1).some((line) => line.trim()));
       for (const line of lines) {
         assert(tui.visibleWidth(line) <= 30 - padding, "right padding reduces available width");
-        if (line.trim()) assert(line.startsWith(" ".repeat(padding)));
+        if (line.trim()) {
+          assert(line.startsWith(" ".repeat(padding)));
+        }
       }
-      for (const width of [0, 1, 2, 3, 10])
-        for (const line of item.render(width)) assert(tui.visibleWidth(line) <= width);
+      for (const width of [0, 1, 2, 3, 10]) {
+        for (const line of item.render(width)) {
+          assert(tui.visibleWidth(line) <= width);
+        }
+      }
       item.render(30); // Leave the same width cached before changing only outputPad.
     }
   }
@@ -1079,7 +1108,9 @@ test("grouped native images bind before first paint and expand independently wit
       isError: false,
     }));
     const payload = JSON.stringify(outputs);
-    for (const [i, output] of outputs.entries()) components[i + 1].updateResult(output);
+    for (const [i, output] of outputs.entries()) {
+      components[i + 1].updateResult(output);
+    }
     const rendered: number[] = [];
     for (const [i, item] of components.slice(1).entries()) {
       const nativeImage = internals(item).imageComponents[0];
@@ -1091,7 +1122,7 @@ test("grouped native images bind before first paint and expand independently wit
     }
     // Neither image member has ever been painted; its slot must already exist.
     // A read of an image file is viewed, whatever its result holds: here all three.
-    assert.match(plain(leader), /Viewed 3 images ▸/);
+    assert.match(plain(leader), /Viewed 3 images ▸/u);
     assert(!leader.render(160).some(isImageLine));
     leader.handleMouse(mouse(0, 1));
     const toggle = (path: string) => {
@@ -1101,7 +1132,7 @@ test("grouped native images bind before first paint and expand independently wit
       assert(y > 0);
       leader.handleMouse(mouse(0, y));
     };
-    assert.match(plain(leader), /Viewed picture.png ▸/);
+    assert.match(plain(leader), /Viewed picture.png ▸/u);
     assert(!leader.render(160).some(isImageLine));
     toggle("picture.png");
     assert(leader.render(160).some(isImageLine));
@@ -1110,8 +1141,9 @@ test("grouped native images bind before first paint and expand independently wit
     toggle("wide.png");
     assert.equal(leader.render(160).filter(isImageLine).length, 2);
     assert.deepEqual(rendered, [0, 1]);
-    for (const item of components.slice(1))
+    for (const item of components.slice(1)) {
       assert.deepEqual(item.render(160), [], "no native duplicate outside leader");
+    }
     toggle("picture.png");
     assert.equal(leader.render(160).filter(isImageLine).length, 1);
     const command = component(
@@ -1123,21 +1155,23 @@ test("grouped native images bind before first paint and expand independently wit
     );
     command.updateResult({ ...result("AFTER_BODY"), isError: false });
     components.push(command);
-    assert.match(plain(leader), /Viewed 3 images, ran 1 command/);
+    assert.match(plain(leader), /Viewed 3 images, ran 1 command/u);
     for (const value of [true, false, true]) {
       f.expand(value);
-      for (const item of components) item.setExpanded(value);
+      for (const item of components) {
+        item.setExpanded(value);
+      }
       assert.equal(leader.render(160).filter(isImageLine).length, value ? 2 : 0);
     }
     components[2].setShowImages(false);
     assert.equal(leader.render(160).filter(isImageLine).length, 1);
     assert.match(
       plain(leader),
-      /image\/png/,
+      /image\/png/u,
       "disabled member gets a fallback, not another member's preview",
     );
     components[2].updateResult({ ...result("REPLACED_IMAGE"), isError: false });
-    assert.match(plain(leader), /REPLACED_IMAGE/);
+    assert.match(plain(leader), /REPLACED_IMAGE/u);
     assert(!plain(leader).includes("image/png"));
     const unmanaged = component(
       "read",
@@ -1171,8 +1205,9 @@ test("Pi executes its own tools; mirage draws them, and other tools only when th
   );
   const foreign: ToolRenderers = { renderCall: () => fake<Component>({}) };
   const base = () => foreign;
-  for (const name of ["read", "bash", "edit", "write", "codemode", "grep", "find", "ls"])
+  for (const name of ["read", "bash", "edit", "write", "codemode", "grep", "find", "ls"]) {
     assert.notEqual(f.pi.renderers(name, base), foreign, `${name} is drawn by mirage`);
+  }
   // An MCP server's tool is drawn by mirage, though Pi's MCP extension gives it renderers.
   assert.notEqual(f.pi.renderers("mcp__docs__search", base), foreign);
   assert.equal(f.pi.renderers("web_search", base), foreign, "web_search keeps its renderer");
@@ -1204,7 +1239,7 @@ test("Pi executes its own tools; mirage draws them, and other tools only when th
   assert.notEqual(after.view.row.group, before.view.row.group, "an undrawn call is a boundary");
   const older = fakePi();
   Object.assign(older.api, { registerToolRenderer: undefined });
-  assert.throws(() => installDisplay(older.api), /Pi .*: tool renderer API is unavailable/);
+  assert.throws(() => installDisplay(older.api), /Pi .*: tool renderer API is unavailable/u);
 });
 
 test("filename clicks without inspector warn instead of opening", async () => {
@@ -1213,7 +1248,7 @@ test("filename clicks without inspector warn instead of opening", async () => {
   const row = f.call("read", "missing-opener", args);
   const label = plain(row.view);
   row.view.handleMouse(mouse(label.indexOf(args.path) + 1));
-  assert.match(f.notices.at(-1)?.[0] ?? "", /requires inspector/);
+  assert.match(f.notices.at(-1)?.[0] ?? "", /requires inspector/u);
 });
 
 test("reconstruction keeps images in persisted groups and failures discoverable", async () => {
@@ -1272,10 +1307,10 @@ test("reconstruction keeps images in persisted groups and failures discoverable"
     assert.equal(plain(view), "✓ Explored 3 files, viewed 1 image ▸");
     assert.equal(plain(f.call("read", "picture", { path: "image.png" }).view), "");
     view.handleMouse(mouse(0));
-    assert.match(plain(view), /✗ Read b/);
+    assert.match(plain(view), /✗ Read b/u);
     assert(!plain(view).includes("SAVED_ERROR"));
-    assert.match(plain(view), /Viewed image.png ▸/);
-    assert.match(plain(view), /Read c/);
+    assert.match(plain(view), /Viewed image.png ▸/u);
+    assert.match(plain(view), /Read c/u);
     view.handleMouse(mouse(0));
   }
   await f.rebuild("session_tree");
@@ -1341,8 +1376,9 @@ test("Pi's searches and listings are drawn in their own words, and explore with 
     '  ✓ Found "*.test.ts" ▾',
     "  ✓ Listed . ▾",
     "    b",
-  ])
+  ]) {
     assert(expanded.includes(line), `${line}\n${expanded.join("\n")}`);
+  }
   // With a command among them, reads are reads again.
   f.call("bash", "s-bash", { command: "true" }).result(result(""));
   f.expand(false);
@@ -1391,8 +1427,9 @@ test("a tool with no renderer of its own is drawn as a plain call, grouped with 
     '      "hits": [',
     // Without such an argument, all of them.
     '  ✓ source_check {"claim":"x"} ▾',
-  ])
+  ]) {
     assert(expanded.includes(line), `${line}\n${expanded.join("\n")}`);
+  }
 });
 
 test("a call seen before Pi resolves its renderer joins its group once mirage draws it", async () => {
@@ -1448,12 +1485,12 @@ test("calls in progress show Pi's working spinner while Pi works, and stop spinn
   // The label shown stays its second before the group's takes its place.
   assert.equal(plain(read.view), "⠸ Reading a.txt ▸");
   t.mock.timers.tick(760);
-  assert.match(plain(read.view), /^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Reading 1 file, running 1 command ▸$/);
+  assert.match(plain(read.view), /^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Reading 1 file, running 1 command ▸$/u);
   read.result(result("done"));
   command.result(result("ok"));
   t.mock.timers.tick(1000);
   // Done, but more can join it while Pi works: it spins between its calls.
-  assert.match(plain(read.view), /^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Read 1 file, ran 1 command ▸$/);
+  assert.match(plain(read.view), /^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Read 1 file, ran 1 command ▸$/u);
   // A user ! command ends the group: it stops spinning, and nothing redraws it any more.
   await f.pi.event("user_bash", {}, f.ctx);
   assert.equal(plain(read.view), "✓ Read 1 file, ran 1 command ▸");
@@ -1475,7 +1512,7 @@ test("calls in progress show Pi's working spinner while Pi works, and stop spinn
 test("a group spins until something it cannot hold comes, or Pi stops working", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "Date"] });
   const f = await fixture({ busy: true });
-  const spinning = (label: string) => new RegExp(`^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] ${label} ▸$`);
+  const spinning = (label: string) => new RegExp(`^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] ${label} ▸$`, "u");
   const first = f.call("bash", "open-a", { command: "npm test" });
   first.result(result("ok"));
   // Between calls, the model writing its next request: the group spins, not a tick.
@@ -1516,7 +1553,7 @@ test("a group spins until something it cannot hold comes, or Pi stops working", 
 test("a spinning group's label changes at most once a second, and once it stops, at once", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "Date"] });
   const f = await fixture({ busy: true });
-  const spinning = (label: string) => new RegExp(`^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] ${label} ▸$`);
+  const spinning = (label: string) => new RegExp(`^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] ${label} ▸$`, "u");
   const a = f.call("bash", "steady-a", { command: "one" });
   assert.match(plain(a.view), spinning("Running 1 command"));
   // Quick calls come and go within the second: the label shown stays.
@@ -1546,7 +1583,7 @@ test("a spinning group's label changes at most once a second, and once it stops,
 test("a lone call's arguments show as they stream; only its phase is held steady", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "Date"] });
   const f = await fixture({ busy: true });
-  const spinning = (label: string) => new RegExp(`^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] ${label} ▸$`);
+  const spinning = (label: string) => new RegExp(`^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] ${label} ▸$`, "u");
   const read = f.call("read", "lone-stream", { path: "/tmp/pa" }, false);
   assert.match(plain(read.view), spinning("Reading /tmp/pa"));
   // The path fills in at once, as Pi streams it, not a second later.
@@ -1565,10 +1602,10 @@ test("a lone edit that spins counts its changes once, not on every frame", async
   const f = await fixture({ busy: true });
   const change = f.call("edit", "counted-edit", { path: "a.ts" });
   change.result(result("done", { diff: "-1 before\n+1 after" }));
-  const view = change.view as unknown as { changeSummary(rows: unknown[]): string };
+  const view = change.view as unknown as { changeSummary: (rows: unknown[]) => string };
   const counts = t.mock.method(view, "changeSummary");
   const first = plain(change.view);
-  assert.match(first, /^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Edited a\.ts \+1 −1 ▸$/, "it spins: more can join it");
+  assert.match(first, /^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Edited a\.ts \+1 −1 ▸$/u, "it spins: more can join it");
   const counted = counts.mock.callCount();
   assert(counted <= 1);
   t.mock.timers.tick(160);
@@ -1629,10 +1666,12 @@ test("a spinner frame redraws a live group without building its output again", a
   const running = component("bash", "kept-bash", { command: "sleep 9" }, f.tool("bash"), f.dir);
   running.markExecutionStarted();
   f.expand(true);
-  for (const item of [read, running]) item.setExpanded(true);
+  for (const item of [read, running]) {
+    item.setExpanded(true);
+  }
   assert.match(
     plain(read),
-    /^\n⠋ Read 1 file, running 1 command ▾\n {2}✓ Read a\.ts ▾\n {4}const kept = 1;/,
+    /^\n⠋ Read 1 file, running 1 command ▾\n {2}✓ Read a\.ts ▾\n {4}const kept = 1;/u,
   );
   const view = internals(read).rendererState.view as unknown as {
     bodies: Map<string, { component: object }>;
@@ -1644,7 +1683,7 @@ test("a spinner frame redraws a live group without building its output again", a
   const invalidated = t.mock.method(read, "invalidate");
   t.mock.timers.tick(160);
   assert.equal(invalidated.mock.callCount(), 1);
-  assert.match(plain(read), /^\n⠹ Read 1 file, running 1 command ▾/, "the frame moved on");
+  assert.match(plain(read), /^\n⠹ Read 1 file, running 1 command ▾/u, "the frame moved on");
   assert.equal(view.bodies.get("kept-read")?.component, body, "its output was not built again");
   // Anything else that invalidates the row, such as a theme change, builds it afresh.
   read.invalidate();
@@ -1668,7 +1707,7 @@ test("an image read by a model that takes no images says so once expanded", asyn
   read.setExpanded(true);
   assert.match(
     plain(read),
-    /\n {2}\[text-only does not support images; it saw a placeholder instead\]/,
+    /\n {2}\[text-only does not support images; it saw a placeholder instead\]/u,
   );
 });
 
@@ -1678,7 +1717,7 @@ test("a result Pi reports again keeps the output built for it", async () => {
   read.updateResult({ ...result("const kept = 1;"), isError: false });
   f.expand(true);
   read.setExpanded(true);
-  assert.match(plain(read), /^\n✓ Read a\.ts ▾\n {2}const kept = 1;/);
+  assert.match(plain(read), /^\n✓ Read a\.ts ▾\n {2}const kept = 1;/u);
   const view = internals(read).rendererState.view as unknown as {
     bodies: Map<string, { component: object }>;
     made: Map<string, object>;
@@ -1693,7 +1732,7 @@ test("a result Pi reports again keeps the output built for it", async () => {
   assert.equal(view.bodies.get("again-read")?.component, body, "nor laid out again");
   // A result that differs is built.
   read.updateResult({ ...result("const kept = 2;"), isError: false });
-  assert.match(plain(read), /const kept = 2;/);
+  assert.match(plain(read), /const kept = 2;/u);
   assert.notEqual(view.bodies.get("again-read")?.component, body);
 });
 
@@ -1772,5 +1811,5 @@ test("multi-step commands are drawn one step per line, with where they ran and h
   assert(lines[1].includes(themes.theme.bold("jj")), "command names are bold");
   // The command's lines show the whole command, so the output does not repeat it.
   assert.equal(expanded[4]?.trim(), "Working copy clean");
-  assert(!expanded.some((line) => line.trim().startsWith("$ cd")), "no repeated command");
+  assert(!expanded.some((line) => line.trimStart().startsWith("$ cd")), "no repeated command");
 });

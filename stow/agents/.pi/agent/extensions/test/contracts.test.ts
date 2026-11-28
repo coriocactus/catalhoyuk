@@ -30,7 +30,9 @@ test("shared presentation identifiers use the owning extensions' namespaces", ()
 
 test("payload guards accept well-formed messages and reject malformed ones", () => {
   assert(isNestedRowsRequest({}));
-  for (const invalid of [null, undefined, "rows", 1]) assert(!isNestedRowsRequest(invalid));
+  for (const invalid of [null, undefined, "rows", 1]) {
+    assert(!isNestedRowsRequest(invalid));
+  }
   const request = { path: "a.txt", cwd: "/tmp", tool: "read", accepted: false };
   assert(isOpenFileRequest(request));
   for (const invalid of [
@@ -39,8 +41,9 @@ test("payload guards accept well-formed messages and reject malformed ones", () 
     { ...request, cwd: "relative" },
     { ...request, tool: "bash" },
     { ...request, accepted: "no" },
-  ])
+  ]) {
     assert(!isOpenFileRequest(invalid));
+  }
   const view = { sessionId: "s", cwd: "/tmp", expanded: false, entries: [{ id: "e", type: "x" }] };
   assert(isTranscriptView(view));
   const scope = {};
@@ -53,8 +56,9 @@ test("payload guards accept well-formed messages and reject malformed ones", () 
     { ...view, scope: null },
     { ...view, history: {} },
     { ...view, prepend: "yes" },
-  ])
+  ]) {
     assert(!isTranscriptView(invalid));
+  }
 });
 
 test("selection markers are private, zero-width APC sequences, found in row order", () => {

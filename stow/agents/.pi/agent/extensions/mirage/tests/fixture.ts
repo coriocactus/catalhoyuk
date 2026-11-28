@@ -43,7 +43,7 @@ type Notice = Parameters<ExtensionContext["ui"]["notify"]>;
 type Renderers = ToolRenderers | Tool;
 /** Private InteractiveMode lookup that binds tool renderers to their host. */
 interface ToolLookup {
-  getRegisteredToolDefinition(this: object, name: string): Renderers | undefined;
+  getRegisteredToolDefinition: (this: object, name: string) => Renderers | undefined;
 }
 
 export const interactive = core.InteractiveMode.prototype as unknown as ToolLookup;
@@ -56,7 +56,9 @@ export const PIXEL_PNG =
 export const root = mkdtempSync(join(tmpdir(), "pi-mirage-"));
 const sessions: FakePi[] = [];
 after(async () => {
-  for (const pi of sessions) await pi.event("session_shutdown");
+  for (const pi of sessions) {
+    await pi.event("session_shutdown");
+  }
   assert.equal(
     core.ToolExecutionComponent.prototype.render,
     nativeRender,
@@ -127,8 +129,8 @@ export interface Slot {
   definition: ToolRenderers;
   context: RenderContext;
   view: ToolGroupView;
-  redraw(): void;
-  result(output: Result, failed?: boolean, partial?: boolean): void;
+  redraw: () => void;
+  result: (output: Result, failed?: boolean, partial?: boolean) => void;
 }
 
 /**
@@ -143,12 +145,12 @@ export async function fixture({
   busy?: boolean;
 } = {}) {
   const dir = mkdtempSync(join(root, "case-"));
-  const pi = fakePi(() => global),
-    slots: Slot[] = [],
-    notices: Notice[] = [];
-  let allExpanded = false,
-    entries: SessionEntry[] = [],
-    invalidations = 0;
+  const pi = fakePi(() => global);
+  const slots: Slot[] = [];
+  const notices: Notice[] = [];
+  let allExpanded = false;
+  let entries: SessionEntry[] = [];
+  let invalidations = 0;
   let working = busy;
   const ctx = fake<ExtensionContext>({
     mode: "tui",
@@ -229,7 +231,9 @@ export async function fixture({
     },
     expand(value: boolean) {
       allExpanded = value;
-      for (const slot of slots) slot.redraw();
+      for (const slot of slots) {
+        slot.redraw();
+      }
     },
     async rebuild(event: string, values: unknown[] = []) {
       entries = values as SessionEntry[];

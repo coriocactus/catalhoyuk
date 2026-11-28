@@ -17,9 +17,13 @@ const view = await load<typeof import("../comrade/view.ts")>("../comrade/view.ts
 const markers = (lines: string[]) =>
   lines.map((line) => {
     const found = findMarker(line);
-    if (!found) return undefined;
-    const column = tui.visibleWidth(line.slice(0, found.at));
-    return { column, marker: found.marker, text: tui.stripTerminalSequences(line).trim() };
+    return found
+      ? {
+          column: tui.visibleWidth(line.slice(0, found.at)),
+          marker: found.marker,
+          text: tui.stripTerminalSequences(line).trim(),
+        }
+      : undefined;
   });
 
 test("with prose loaded, a comrade's wrapped lines mark their content and how they continue", (t) => {
@@ -37,14 +41,19 @@ test("with prose loaded, a comrade's wrapped lines mark their content and how th
   const lines = new view.RowView(look, undefined, "", themes.theme, 0).render(60);
   const marked = markers(lines);
   // Every line with text marks it.
-  for (const [i, line] of lines.entries())
-    if (tui.stripTerminalSequences(line).trim()) assert(marked[i], JSON.stringify(line));
+  for (const [i, line] of lines.entries()) {
+    if (tui.stripTerminalSequences(line).trim()) {
+      assert(marked[i], JSON.stringify(line));
+    }
+  }
   const at = (text: string) => marked.filter((each) => each?.text.includes(text));
   // The task: its content starts after the bar, and its continuation lines say they continue it.
   const task = at("task task");
   assert(task.length > 1, "the task wraps");
   assert.deepEqual(task[0], { ...task[0], column: 4, marker: CONTENT_START });
-  for (const line of task.slice(1)) assert.equal(line?.marker, CONTINUES_SPACED);
+  for (const line of task.slice(1)) {
+    assert.equal(line?.marker, CONTINUES_SPACED);
+  }
   assert(
     task.slice(1).every((line) => line?.column === 4),
     "after the bar",
@@ -58,7 +67,7 @@ test("with prose loaded, a comrade's wrapped lines mark their content and how th
   assert(thought.slice(1).every((line) => line?.marker === CONTINUES_SPACED));
   // Its carets are layout: a selection ends before each.
   const screen = tui.TuiAltScreen.prototype as unknown as {
-    getSelectionColumns(line: string, row: number, selection: object): { end: number };
+    getSelectionColumns: (line: string, row: number, selection: object) => { end: number };
   };
   const across = { start: { row: 0, col: 0 }, end: { row: 2, col: 0 } };
   for (const text of ["Comrade"]) {

@@ -52,7 +52,7 @@ import { colouredDiff } from "./style.ts";
 /** What the link that marks a filename for hit testing points to. */
 const FILE_LINK = "mirage:file:";
 // biome-ignore lint/suspicious/noControlCharactersInRegex: OSC 8 links use ESC/BEL delimiters.
-const FILE_LINK_OPEN = /\x1b\]8;[^;\x07\x1b]*;mirage:file:[^\x07\x1b]*(?:\x07|\x1b\\)/g;
+const FILE_LINK_OPEN = /\x1b\]8;[^;\x07\x1b]*;mirage:file:[^\x07\x1b]*(?:\x07|\x1b\\)/gu;
 /**
  * A file call on its own. A call is in progress from its first argument to its result, so one
  * whose arguments still stream already says `Reading`, as one Pi runs does.
@@ -150,7 +150,7 @@ const fileKey = (row: ToolCallState) =>
   row.file ? JSON.stringify([row.file.cwd, row.file.path]) : row.id;
 
 /** Pi's `read` reads these as images, which it attaches to the model's context. */
-const IMAGE_FILE = /\.(?:png|jpe?g|gif|webp|bmp)$/i;
+const IMAGE_FILE = /\.(?:png|jpe?g|gif|webp|bmp)$/iu;
 /**
  * Whether a read is of an image: by its name, or by an image in its result. A result can lack
  * the image Pi read, when Pi could not shrink it to fit, so the name decides on its own too.
@@ -167,9 +167,15 @@ const IMAGE_VERBS: Record<ToolCallState["status"], string> = {
 
 /** Which summary count a call falls under. */
 function tallyOf(row: ToolCallState): string {
-  if (isImage(row)) return "image";
-  if (row.kind === "grep" || row.kind === "find") return "search";
-  if (row.kind !== "tool") return row.kind;
+  if (isImage(row)) {
+    return "image";
+  }
+  if (row.kind === "grep" || row.kind === "find") {
+    return "search";
+  }
+  if (row.kind !== "tool") {
+    return row.kind;
+  }
   const parts = row.name.split("__");
   return parts[0] === "mcp" && parts.length >= 3 ? `server\0${parts[1]}` : `tool\0${row.name}`;
 }
@@ -178,24 +184,24 @@ type GroupState = Pick<ToolGroups, "epoch" | "expanded"> & {
   rows: ReadonlyMap<string, ToolCallState>;
 };
 interface ViewActions {
-  toggle(target: ToggleTarget): void;
-  openFile(file: FileReference): void;
-  outputPad(): number;
-  renderImages(row: ToolCallState, width: number): readonly string[];
+  toggle: (target: ToggleTarget) => void;
+  openFile: (file: FileReference) => void;
+  outputPad: () => number;
+  renderImages: (row: ToolCallState, width: number) => readonly string[];
   /** The working spinner's current frame while Pi is working, for calls still in progress. */
-  spinner?(): string | undefined;
+  spinner?: () => string | undefined;
   /**
    * Whether a group is growing: more can join it while its agent works, so it spins between its
    * calls too, and stops only once a boundary comes, or its agent stops.
    */
-  grows?(group: ToolGroup): boolean;
+  grows?: (group: ToolGroup) => boolean;
   /** Told each time a frame draws the row with its spinner. */
-  spun?(): void;
+  spun?: () => void;
   /**
    * Whether Pi is redrawing the row for its spinner, or for a change the model already holds:
    * nothing drawn needs to be thrown away.
    */
-  animating?(): boolean;
+  animating?: () => boolean;
 }
 
 function text(value: unknown): string {
@@ -203,17 +209,17 @@ function text(value: unknown): string {
 }
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: Remove untrusted control bytes, preserving text line breaks.
-const UNSAFE_CONTROLS = /[\x00-\x08\x0b-\x1f\x7f]/g;
+const UNSAFE_CONTROLS = /[\x00-\x08\x0b-\x1f\x7f]/gu;
 
 function clean(value: string): string {
   return stripTerminalSequences(value)
-    .replace(/\r\n?/g, "\n")
-    .replace(/\t/g, "    ")
+    .replace(/\r\n?/gu, "\n")
+    .replace(/\t/gu, "    ")
     .replace(UNSAFE_CONTROLS, "");
 }
 
 function oneLine(value: string): string {
-  return clean(value).replace(/\s+/g, " ").trim();
+  return clean(value).replace(/\s+/gu, " ").trim();
 }
 
 /** Output cut to the bounds Pi gives its own tools: its first 2000 lines or 50KB. */
@@ -223,7 +229,9 @@ const bounded = (output: string) =>
 /** A JSON object or array laid out two spaces deep, or undefined for any other output. */
 function laidOut(output: string): string | undefined {
   const trimmed = output.trim();
-  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return undefined;
+  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+    return undefined;
+  }
   try {
     const value: unknown = JSON.parse(trimmed);
     return value !== null && typeof value === "object" ? JSON.stringify(value, null, 2) : undefined;
@@ -251,8 +259,12 @@ function json(value: unknown): string {
 
 /** Shown in place of arguments a row cannot display: invalid, or not kept by Pi. */
 function argumentsNote(row: ToolCallState): string {
-  if (row.invalidArguments) return "invalid arguments";
-  if (row.preview) return oneLine(row.preview);
+  if (row.invalidArguments) {
+    return "invalid arguments";
+  }
+  if (row.preview) {
+    return oneLine(row.preview);
+  }
   return row.omittedBytes === undefined ? "" : `${row.omittedBytes} bytes of arguments`;
 }
 
@@ -293,7 +305,9 @@ const STREAM_CHUNK_LINES = 16;
 /** What a group's summary counts: a script's tool calls, or the script when it made none. */
 function leaves(rows: readonly ToolCallState[]): ToolCallState[] {
   return rows.flatMap((row) => {
-    if (row.kind !== "codemode") return [row];
+    if (row.kind !== "codemode") {
+      return [row];
+    }
     const calls = toolCalls(row);
     return calls.length ? calls : [row];
   });
@@ -374,7 +388,9 @@ export class ToolGroupView implements Component {
   }
 
   configure(theme: Theme, showImages: boolean): void {
-    if (theme !== this.theme || showImages !== this.showImages) this.invalidate();
+    if (theme !== this.theme || showImages !== this.showImages) {
+      this.invalidate();
+    }
     this.theme = theme;
     this.showImages = showImages;
   }
@@ -382,7 +398,9 @@ export class ToolGroupView implements Component {
   invalidate(): void {
     // A spinner frame, or a change the model already holds, throws nothing away: render() reads
     // the frame from the clock, and draws afresh what changed, as its revision says.
-    if (this.actions.animating?.()) return;
+    if (this.actions.animating?.()) {
+      return;
+    }
     this.cache = undefined;
     // Keep hit targets for the last painted frame until render replaces them.
     // Clearing them here swallows clicks during asynchronous theme/grammar loads.
@@ -398,7 +416,9 @@ export class ToolGroupView implements Component {
 
   render(width: number): string[] {
     const group = this.row.group;
-    if (this.model.rows.get(this.row.id) !== this.row || group.rows[0] !== this.row) return [];
+    if (this.model.rows.get(this.row.id) !== this.row || group.rows[0] !== this.row) {
+      return [];
+    }
     const padding = Math.min(this.actions.outputPad(), Math.max(0, Math.floor((width - 1) / 2)));
     const contentWidth = Math.max(0, width - padding * 2);
     // A group with calls in progress, or one that can still grow, redraws for each spinner frame.
@@ -407,7 +427,9 @@ export class ToolGroupView implements Component {
     const frame = group.rows.some(inProgress) || grows ? (this.actions.spinner?.() ?? "") : "";
     this.frame = frame;
     this.growing = grows && frame !== "";
-    if (frame) this.actions.spun?.();
+    if (frame) {
+      this.actions.spun?.();
+    }
     if (
       this.cache?.group === group &&
       this.cache.width === width &&
@@ -416,8 +438,9 @@ export class ToolGroupView implements Component {
       this.cache.epoch === this.model.epoch &&
       this.cache.frame === frame &&
       !(this.steady.heldUntil !== undefined && Date.now() >= this.steady.heldUntil)
-    )
+    ) {
       return this.cache.lines;
+    }
 
     this.rawLines = [];
     this.targets = [];
@@ -434,8 +457,11 @@ export class ToolGroupView implements Component {
       this.header(`${status} ${this.steadied(this.summary([row]))}`, row, contentWidth);
       if (this.model.expanded(row)) {
         const note = argumentsNote(row);
-        if (text(row.args.command).trim()) this.commandHeader(row, 2, contentWidth, false);
-        else if (note) this.addLines([this.theme.fg("dim", note)], row, 2);
+        if (text(row.args.command).trim()) {
+          this.commandHeader(row, 2, contentWidth, false);
+        } else if (note) {
+          this.addLines([this.theme.fg("dim", note)], row, 2);
+        }
         this.body(row, contentWidth, 2);
       }
     } else if (group.rows.length === 1) {
@@ -445,16 +471,25 @@ export class ToolGroupView implements Component {
       // A group is red only when every call failed. Individual failures
       // show on their own lines once the group is expanded.
       let state: ToolCallState["status"] = "success";
-      if (!group.rows.every(isComplete) || this.growing) state = "pending";
-      else if (group.rows.every(isFailed)) state = "error";
+      if (!group.rows.every(isComplete) || this.growing) {
+        state = "pending";
+      } else if (group.rows.every(isFailed)) {
+        state = "error";
+      }
       const status = this.status(state);
       this.header(`${status} ${this.steadied(this.groupSummary(group))}`, group, contentWidth);
-      if (expanded) for (const row of group.rows) this.drawnEntry(row, 2, contentWidth);
+      if (expanded) {
+        for (const row of group.rows) {
+          this.drawnEntry(row, 2, contentWidth);
+        }
+      }
     }
     // Hit testing uses these padded lines, links included, until the next render. Pi gets them
     // without the links, which only hit testing reads.
     const lines = this.rawLines.slice();
-    for (const line of this.linked) lines[line] = lines[line].replace(FILE_LINK_OPEN, "");
+    for (const line of this.linked) {
+      lines[line] = lines[line].replace(FILE_LINK_OPEN, "");
+    }
     this.cache = {
       group,
       width,
@@ -468,17 +503,26 @@ export class ToolGroupView implements Component {
   }
 
   capture(line: number, width: number): RowAnchor | undefined {
-    if (!this.render(width).length) return undefined;
+    if (!this.render(width).length) {
+      return undefined;
+    }
     // The summary line stays put when a merge or expansion changes the group.
-    if (line <= 0) return { key: this.row, offset: line, top: true };
+    if (line <= 0) {
+      return { key: this.row, offset: line, top: true };
+    }
     const target = this.targets[line];
-    if (!target) return undefined;
+    if (!target) {
+      return undefined;
+    }
     // A call's lines need not be together, as a script's are not around its nested calls: the
     // offset counts the lines of the same call above this one.
     const key = this.anchorKey(target);
     let offset = 0;
-    for (let above = 0; above < line; above++)
-      if (this.anchorKey(this.targets[above]) === key) offset++;
+    for (let above = 0; above < line; above++) {
+      if (this.anchorKey(this.targets[above]) === key) {
+        offset++;
+      }
+    }
     return { key, offset };
   }
 
@@ -488,31 +532,44 @@ export class ToolGroupView implements Component {
       !this.row.group.rows.some(
         (row) => row === anchor.key || row.calls?.includes(anchor.key as ToolCallState),
       )
-    )
+    ) {
       return undefined;
-    if (anchor.top) return anchor.offset;
+    }
+    if (anchor.top) {
+      return anchor.offset;
+    }
     const lines = this.targets.flatMap((target, line) =>
       this.anchorKey(target) === anchor.key ? [line] : [],
     );
     // A collapsed group represents every member on its summary line.
-    if (!lines.length) return 0;
+    if (!lines.length) {
+      return 0;
+    }
     return lines[Math.min(anchor.offset, lines.length - 1)];
   }
 
   /** What a line is anchored to: its call, a script's source its script, a summary the leader. */
   private anchorKey(target: ToggleTarget): object {
-    if ("rows" in target) return this.row;
+    if ("rows" in target) {
+      return this.row;
+    }
     return "script" in target ? target.script : target;
   }
 
   handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
-    if (event.type !== "click" || event.button !== "left") return undefined;
+    if (event.type !== "click" || event.button !== "left") {
+      return undefined;
+    }
     const target = this.targets[event.y];
-    if (!target) return undefined;
+    if (!target) {
+      return undefined;
+    }
     const url = getOsc8LinkAtColumn(this.rawLines[event.y] ?? "", event.x);
     if (url) {
       const file = this.files.get(url);
-      if (file) this.actions.openFile(file);
+      if (file) {
+        this.actions.openFile(file);
+      }
     } else {
       this.actions.toggle(target);
     }
@@ -536,19 +593,25 @@ export class ToolGroupView implements Component {
     const kept = key === undefined ? undefined : this.drawnCalls.get(row);
     if (kept && kept.key === key) {
       const start = this.rawLines.length;
-      for (const line of kept.linked) this.linked.push(start + line);
+      for (const line of kept.linked) {
+        this.linked.push(start + line);
+      }
       for (let i = 0; i < kept.lines.length; i++) {
         this.targets.push(kept.targets[i]);
         this.rawLines.push(kept.lines[i]);
       }
-      for (const [url, file] of kept.files) this.files.set(url, file);
+      for (const [url, file] of kept.files) {
+        this.files.set(url, file);
+      }
       return;
     }
     const start = this.rawLines.length;
     const files = this.files.size;
     const links = this.linked.length;
     this.entry(row, indent, width);
-    if (key === undefined) return;
+    if (key === undefined) {
+      return;
+    }
     this.drawnCalls.set(row, {
       key,
       lines: this.rawLines.slice(start),
@@ -564,12 +627,19 @@ export class ToolGroupView implements Component {
    * label is held steady while it spins.
    */
   private entry(row: ToolCallState, indent: number, width: number, growing = false, own = false) {
-    if (row.kind === "bash" && text(row.args.command).trim())
+    if (row.kind === "bash" && text(row.args.command).trim()) {
       this.commandHeader(row, indent, width);
-    else this.header(`${" ".repeat(indent)}${this.rowLabel(row, growing, own)}`, row, width);
-    if (!this.model.expanded(row)) return;
-    if (row.kind === "codemode") this.script(row, indent + 2, width);
-    else this.body(row, width, indent + 2);
+    } else {
+      this.header(`${" ".repeat(indent)}${this.rowLabel(row, growing, own)}`, row, width);
+    }
+    if (!this.model.expanded(row)) {
+      return;
+    }
+    if (row.kind === "codemode") {
+      this.script(row, indent + 2, width);
+    } else {
+      this.body(row, width, indent + 2);
+    }
   }
 
   private arrow(expanded: boolean): string {
@@ -582,12 +652,19 @@ export class ToolGroupView implements Component {
    */
   private status(status: ToolCallState["status"], command = false, abandoned = false): string {
     const dollar = this.theme.bold("$");
-    if (status === "error") return paint(this.theme, "red", command ? dollar : "✗");
-    if (status === "success") return paint(this.theme, "green", command ? dollar : "✓");
+    if (status === "error") {
+      return paint(this.theme, "red", command ? dollar : "✗");
+    }
+    if (status === "success") {
+      return paint(this.theme, "green", command ? dollar : "✓");
+    }
     // In progress while Pi works: Pi's own working spinner, in the terminal's cyan, as headings.
-    if (this.frame && !abandoned && status !== "cancelled")
+    if (this.frame && !abandoned && status !== "cancelled") {
       return paint(this.theme, "sky", this.frame);
-    if (command) return this.theme.fg("muted", dollar);
+    }
+    if (command) {
+      return this.theme.fg("muted", dollar);
+    }
     return this.theme.fg("muted", status === "cancelled" ? "✗" : "…");
   }
 
@@ -613,12 +690,16 @@ export class ToolGroupView implements Component {
             ? oneLine(text(row.args[subject]).slice(0, 400))
             : oneLine(json(row.args).slice(0, 400));
       label = oneLine(row.kind === "tool" ? toolTitle(row.name) : row.name);
-      if (args) label += ` ${this.theme.fg("dim", args)}`;
-      if (row.cost) label += ` ${this.theme.fg("dim", formatCost(row.cost))}`;
+      if (args) {
+        label += ` ${this.theme.fg("dim", args)}`;
+      }
+      if (row.cost) {
+        label += ` ${this.theme.fg("dim", formatCost(row.cost))}`;
+      }
     } else if (isImage(row)) {
       // An image is viewed, not read, and is not a file to open in an editor: its name, no link.
       const note = argumentsNote(row);
-      const name = row.file ? clean(basename(row.file.path)).replace(/\n/g, " ") : "";
+      const name = row.file ? clean(basename(row.file.path)).replace(/\n/gu, " ") : "";
       label = `${IMAGE_VERBS[row.status]} ${name || (note ? this.theme.fg("dim", note) : "…")}`;
     } else {
       const note = argumentsNote(row);
@@ -628,24 +709,29 @@ export class ToolGroupView implements Component {
         const url = `${FILE_LINK}${encodeURIComponent(row.id)}`;
         this.files.set(url, row.file);
         filename = hyperlink(
-          this.theme.underline(paint(this.theme, "blue", clean(display).replace(/\n/g, " "))),
+          this.theme.underline(paint(this.theme, "blue", clean(display).replace(/\n/gu, " "))),
           url,
         );
       }
       label = `${FILE_VERBS[row.kind][row.status]} ${filename}`;
       // Pi's own range label: `:40-89`, also for numeric strings; empty when malformed.
       const range = row.kind === "read" ? formatReadLineRange(row.args.offset, row.args.limit) : "";
-      if (range) label += this.theme.fg("dim", range);
-      if (row.kind === "edit" || row.kind === "write") label += this.rowChanges(row);
+      if (range) {
+        label += this.theme.fg("dim", range);
+      }
+      if (row.kind === "edit" || row.kind === "write") {
+        label += this.rowChanges(row);
+      }
     }
     const status = growing ? "pending" : row.status;
     // A call alone holds its phase steady, not its words: the arguments it streams fill in as
     // they come. A script's words are what its calls do, held as a group's summary is.
-    if (own)
+    if (own) {
       label =
         row.kind === "codemode"
           ? this.steadied(label)
           : this.steadied(label, isComplete(row) ? "ended" : "in progress");
+    }
     return `${this.status(status, row.kind === "bash", row.abandoned)} ${label}`;
   }
 
@@ -668,7 +754,9 @@ export class ToolGroupView implements Component {
   private rowChanges(row: ToolCallState): string {
     const known = this.counted.get(row);
     const { epoch } = this.model;
-    if (known?.revision === row.revision && known.epoch === epoch) return known.text;
+    if (known?.revision === row.revision && known.epoch === epoch) {
+      return known.text;
+    }
     const text = this.changeSummary([row]);
     this.counted.set(row, { revision: row.revision, epoch, text });
     return text;
@@ -679,8 +767,9 @@ export class ToolGroupView implements Component {
     const known = this.summarized;
     const { revision } = group;
     const { epoch } = this.model;
-    if (known?.group === group && known.revision === revision && known.epoch === epoch)
+    if (known?.group === group && known.revision === revision && known.epoch === epoch) {
       return known.text;
+    }
     const text = this.summary(leaves(group.rows));
     this.summarized = { group, revision, epoch, text };
     return text;
@@ -739,11 +828,15 @@ export class ToolGroupView implements Component {
               : count === 1
                 ? `${verb} ${name}`
                 : `${verb} ${name} ${count} times`;
-        } else if (group === "image") phrase = `${verb} ${plural(count, "image")}`;
-        else if (files)
+        } else if (group === "image") {
+          phrase = `${verb} ${plural(count, "image")}`;
+        } else if (files) {
           return `${verb} ${plural(count, "file")}${tail}${this.changeSummary(members, true)}`;
+        }
         // Commands, scripts, searches and listings count per call.
-        else phrase = `${verb} ${plural(count, NOUNS[group])}`;
+        else {
+          phrase = `${verb} ${plural(count, NOUNS[group])}`;
+        }
         return phrase + tail;
       })
       .join(", ");
@@ -756,12 +849,18 @@ export class ToolGroupView implements Component {
     const note = argumentsNote(row);
     const where = oneLine(text(row.args.path));
     const place = where ? homePath(where) : "";
-    if (kind === "ls") return `${verb} ${place || (note ? dim(note) : ".")}`;
+    if (kind === "ls") {
+      return `${verb} ${place || (note ? dim(note) : ".")}`;
+    }
     const pattern = oneLine(text(row.args.pattern));
     let label = `${verb} ${pattern ? `"${pattern}"` : dim(note || "…")}`;
-    if (place) label += dim(` in ${place}`);
+    if (place) {
+      label += dim(` in ${place}`);
+    }
     const glob = kind === "grep" ? oneLine(text(row.args.glob)) : "";
-    if (glob) label += dim(` (${glob})`);
+    if (glob) {
+      label += dim(` (${glob})`);
+    }
     return label;
   }
 
@@ -770,10 +869,12 @@ export class ToolGroupView implements Component {
    * summaries show plain `(+A −R)` in grey brackets.
    */
   private changeSummary(rows: readonly ToolCallState[], group = false): string {
-    let added = 0,
-      removed = 0;
+    let added = 0;
+    let removed = 0;
     for (const row of rows) {
-      if (row.status !== "success") continue;
+      if (row.status !== "success") {
+        continue;
+      }
       if (row.kind === "edit") {
         const counts = diffCounts(diff(row));
         added += counts.added;
@@ -783,8 +884,12 @@ export class ToolGroupView implements Component {
       }
     }
     const parts = [added ? `+${added}` : "", removed ? `−${removed}` : ""].filter(Boolean);
-    if (!parts.length) return "";
-    if (group) return ` ${this.theme.fg("dim", "(")}${parts.join(" ")}${this.theme.fg("dim", ")")}`;
+    if (!parts.length) {
+      return "";
+    }
+    if (group) {
+      return ` ${this.theme.fg("dim", "(")}${parts.join(" ")}${this.theme.fg("dim", ")")}`;
+    }
     return (
       (added ? ` ${paint(this.theme, "green", `+${added}`)}` : "") +
       (removed ? ` ${paint(this.theme, "red", `−${removed}`)}` : "")
@@ -796,21 +901,29 @@ export class ToolGroupView implements Component {
     const shown = showCommand(clean(text(row.args.command)), this.shellPaint());
     const note = (value: string) => this.theme.italic(this.theme.fg("dim", value));
     const trailer: string[] = [];
-    if (shown.cwd) trailer.push(note(`(in ${homePath(shown.cwd)})`));
+    if (shown.cwd) {
+      trailer.push(note(`(in ${homePath(shown.cwd)})`));
+    }
     const code = row.status === "error" ? failureCode(row) : undefined;
-    if (code !== undefined)
+    if (code !== undefined) {
       trailer.push(`${note("(exit code: ")}${paint(this.theme, "red", code)}${note(")")}`);
+    }
     const pad = " ".repeat(indent);
     const lines = shown.lines.map((line, index) =>
       index ? `${pad}    ${line}` : `${pad}${this.status(row.status, true, row.abandoned)} ${line}`,
     );
-    if (trailer.length) lines[lines.length - 1] += ` ${trailer.join(" ")}`;
+    if (trailer.length) {
+      lines[lines.length - 1] += ` ${trailer.join(" ")}`;
+    }
     // Every line toggles the row. The caret ends the last one, unless a header above has it.
-    for (const line of caret ? lines.slice(0, -1) : lines) {
+    const last = caret ? lines.pop() : undefined;
+    for (const line of lines) {
       this.targets[this.rawLines.length] = row;
       this.rawLines.push(this.pad + markStart(this.fit(line, Math.max(0, width))));
     }
-    if (caret) this.header(lines[lines.length - 1], row, width);
+    if (last !== undefined) {
+      this.header(last, row, width);
+    }
   }
 
   private shellPaint(): ShellPaint {
@@ -830,7 +943,9 @@ export class ToolGroupView implements Component {
 
   private header(label: string, target: ToggleTarget, width: number): void {
     this.targets[this.rawLines.length] = target;
-    if (label.includes(FILE_LINK)) this.linked.push(this.rawLines.length);
+    if (label.includes(FILE_LINK)) {
+      this.linked.push(this.rawLines.length);
+    }
     const arrow = this.arrow(this.model.expanded(target));
     // Keep the caret visible even when the filename or command is truncated. It is layout: a
     // selection ends before it.
@@ -849,7 +964,9 @@ export class ToolGroupView implements Component {
     const key = `${width}\0${line}`;
     let fitted = this.fitted.get(key);
     if (fitted === undefined) {
-      if (this.fitted.size >= FITTED_MAX) this.fitted.clear();
+      if (this.fitted.size >= FITTED_MAX) {
+        this.fitted.clear();
+      }
       fitted = truncateToWidth(line, width);
       this.fitted.set(key, fitted);
     }
@@ -866,7 +983,7 @@ export class ToolGroupView implements Component {
         row.source,
         width,
       );
-      if (this.model.expanded(row.source))
+      if (this.model.expanded(row.source)) {
         this.block(
           `${row.id}\0source`,
           row.revision,
@@ -878,13 +995,18 @@ export class ToolGroupView implements Component {
           width,
           indent + 2,
         );
+      }
     }
-    for (const call of row.calls ?? []) this.entry(call, indent, width);
+    for (const call of row.calls ?? []) {
+      this.entry(call, indent, width);
+    }
     this.body(row, width, indent);
   }
 
   private body(row: ToolCallState, width: number, padding = 2): void {
-    if (width <= 0) return;
+    if (width <= 0) {
+      return;
+    }
     const indent = Math.min(padding, Math.max(0, width - 1));
     const bodyWidth = Math.max(1, width - indent);
     // A write that went through, or is still streaming in, is drawn from its chunks: the finished
@@ -932,8 +1054,9 @@ export class ToolGroupView implements Component {
       if (row.kind === "bash") {
         this.forgetChunks(row.id);
         const source = clean(text(row.args.command));
-        if (source && (!source.trim() || showCommand(source, PLAIN).elided))
+        if (source && (!source.trim() || showCommand(source, PLAIN).elided)) {
           command = this.theme.fg("dim", `$ ${source}`);
+        }
       }
       if (row.status === "error") {
         output = paint(this.theme, "red", output || "Tool failed.");
@@ -942,8 +1065,9 @@ export class ToolGroupView implements Component {
       } else if (row.kind === "edit" && diff(row)) {
         const changes = clean(diff(row));
         output = this.once(row.id, "diff", changes, () => colouredDiff(this.theme, changes));
-        if (details(row)?.rebuilt)
+        if (details(row)?.rebuilt) {
           output += `\n${this.theme.fg("dim", "Rebuilt from saved arguments, with line numbers relative to the replaced text.")}`;
+        }
       } else if (row.kind === "bash") {
         output = [output ? this.theme.fg("toolOutput", output) : "", missing ? unkept : ""]
           .filter(Boolean)
@@ -956,25 +1080,30 @@ export class ToolGroupView implements Component {
         output = this.code(row.id, output, row.file?.path);
         // Pi keeps this out of the result's text, so only its renderer, which this replaces, shows it.
         const blind = oneLine(text(details(row)?.imageUnsupportedByModel));
-        if (blind)
+        if (blind) {
           output += `\n${this.theme.fg("warning", `[${blind} does not support images; it saw a placeholder instead]`)}`;
+        }
       } else if (row.kind === "tool") {
         output = this.toolOutput(row.id, output);
       } else if (
-        row.kind === "codemode" ||
-        row.kind === "grep" ||
-        row.kind === "find" ||
-        row.kind === "ls"
+        (row.kind === "codemode" ||
+          row.kind === "grep" ||
+          row.kind === "find" ||
+          row.kind === "ls") &&
+        output
       ) {
-        // A script's, and Pi's searches and listings. Colouring nothing would still emit escape
-        // codes, and an empty line.
-        if (output) output = this.theme.fg("toolOutput", output);
+        // A script's, and Pi's searches and listings, when they printed something. Colouring
+        // nothing would still emit escape codes, and an empty line.
+        output = this.theme.fg("toolOutput", output);
       }
-      if (command) output = output ? `${command}\n${output}` : command;
+      if (command) {
+        output = output ? `${command}\n${output}` : command;
+      }
       if (imageLines.length === 0) {
         for (const part of row.result?.content ?? []) {
-          if (part.type === "image")
+          if (part.type === "image") {
             output += `\n${imageFallback(part.mimeType, getImageDimensions(part.data, part.mimeType) ?? undefined)}`;
+          }
         }
       }
       // Like Pi's bash and codemode rows: the recorded execution time, which survives reloads.
@@ -999,7 +1128,9 @@ export class ToolGroupView implements Component {
     width: number,
     padding: number,
   ): void {
-    if (width <= 0) return;
+    if (width <= 0) {
+      return;
+    }
     const indent = Math.min(padding, Math.max(0, width - 1));
     const component = this.cachedText(key, revision, build);
     this.addLines(component.render(Math.max(1, width - indent)), target, indent);
@@ -1007,13 +1138,16 @@ export class ToolGroupView implements Component {
 
   private cachedText(key: string, revision: number, build: () => string): Text {
     let cached = this.bodies.get(key);
-    if (cached?.revision === revision) return cached.component;
+    if (cached?.revision === revision) {
+      return cached.component;
+    }
     const text = build();
     // A revision counts events, not changes: Pi reports a result the row already showed again
     // when it records it. Text that came out the same keeps its component, and the lines that
     // component wrapped.
-    if (cached?.text === text) cached.revision = revision;
-    else {
+    if (cached?.text === text) {
+      cached.revision = revision;
+    } else {
       cached = { revision, text, component: new Text(text, 0, 0) };
       this.bodies.set(key, cached);
     }
@@ -1023,7 +1157,9 @@ export class ToolGroupView implements Component {
   /** A row's costly step, done again only when its input is no longer what it was. */
   private once(key: string, variant: string, input: string, make: () => string): string {
     const known = this.made.get(key);
-    if (known?.input === input && known.variant === variant) return known.output;
+    if (known?.input === input && known.variant === variant) {
+      return known.output;
+    }
     const output = make();
     this.made.set(key, { input, variant, output });
     return output;
@@ -1059,13 +1195,16 @@ export class ToolGroupView implements Component {
     const paint = (line: string) =>
       language ? (highlightCode(line, language)[0] ?? "") : this.theme.fg("toolOutput", line);
     // The last line known may still have been growing: redo it and every line after it.
-    for (let i = Math.max(0, known.lines.length - 1); i < lines.length; i++)
+    for (let i = Math.max(0, known.lines.length - 1); i < lines.length; i++) {
       known.lines[i] = paint(lines[i]);
+    }
     known.lines.length = lines.length;
     const head = lines.slice(0, STREAM_BLOCK_LINES).join("\n");
     if (language && head !== known.head) {
       const block = highlightCode(head, language);
-      for (let i = 0; i < block.length; i++) known.lines[i] = block[i];
+      for (let i = 0; i < block.length; i++) {
+        known.lines[i] = block[i];
+      }
       known.head = head;
     }
     known.source = source;
@@ -1084,7 +1223,9 @@ export class ToolGroupView implements Component {
       const content = part.join("\n");
       // A text of blank lines draws none: blank lines of code are still lines.
       if (!content.trim()) {
-        for (const _ of part) drawn.push("");
+        for (const _ of part) {
+          drawn.push("");
+        }
         continue;
       }
       const name = `${key}\0chunk\0${chunk}`;
@@ -1093,7 +1234,9 @@ export class ToolGroupView implements Component {
         cached = { revision: 0, text: content, component: new Text(content, 0, 0) };
         this.bodies.set(name, cached);
       }
-      for (const line of cached.component.render(width)) drawn.push(line);
+      for (const line of cached.component.render(width)) {
+        drawn.push(line);
+      }
       this.chunks.set(key, Math.max(this.chunks.get(key) ?? 0, chunk + 1));
     }
     return drawn;
@@ -1102,7 +1245,9 @@ export class ToolGroupView implements Component {
   /** An output no longer drawn in chunks: its chunks' texts. */
   private forgetChunks(key: string): void {
     const count = this.chunks.get(key) ?? 0;
-    for (let chunk = 0; chunk < count; chunk++) this.bodies.delete(`${key}\0chunk\0${chunk}`);
+    for (let chunk = 0; chunk < count; chunk++) {
+      this.bodies.delete(`${key}\0chunk\0${chunk}`);
+    }
     this.chunks.delete(key);
   }
 
@@ -1113,8 +1258,9 @@ export class ToolGroupView implements Component {
   private writeLines(row: ToolCallState): string[] {
     const content = clean(text(row.args.content));
     const known = this.streaming.get(row.id);
-    if (!isComplete(row) || (known?.source === content && known.language))
+    if (!isComplete(row) || (known?.source === content && known.language)) {
       return this.streamedCode(row.id, content, row.file?.path);
+    }
     const language = (row.file?.path ? getLanguageFromPath(row.file.path) : undefined) ?? "";
     if (known?.source !== content || known.language !== language) {
       this.forgetStream(row.id);
@@ -1154,15 +1300,21 @@ export class ToolGroupView implements Component {
    * drawn: laid out, a line of JSON can become thousands.
    */
   private toolOutput(key: string, output: string): string {
-    if (!output) return "";
+    if (!output) {
+      return "";
+    }
     let cut = bounded(output);
     const laid = cut.truncated ? undefined : laidOut(output);
-    if (laid !== undefined) cut = bounded(laid);
+    if (laid !== undefined) {
+      cut = bounded(laid);
+    }
     const more = cut.truncated
       ? `\n${this.theme.fg("dim", `Showing the first ${cut.outputLines} of ${cut.totalLines} lines.`)}`
       : "";
     const shown = cut.content;
-    if (laid === undefined) return this.theme.fg("toolOutput", shown) + more;
+    if (laid === undefined) {
+      return this.theme.fg("toolOutput", shown) + more;
+    }
     return this.once(key, "json", shown, () => highlightCode(shown, "json").join("\n")) + more;
   }
 

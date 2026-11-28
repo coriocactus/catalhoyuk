@@ -19,17 +19,22 @@ const NAME = "@earendil-works/pi-coding-agent";
 function managedPackage(launcher: string): string | undefined {
   const install = join(dirname(dirname(launcher)), "install");
   const current = join(install, "current-version");
-  if (!existsSync(current)) return undefined;
+  if (!existsSync(current)) {
+    return undefined;
+  }
   const release = readFileSync(current, "utf8").trim();
   return join(install, "releases", release, "node_modules", NAME);
 }
 
 function locate(): string {
-  if (process.env.PI_PACKAGE_DIR) return process.env.PI_PACKAGE_DIR;
+  if (process.env.PI_PACKAGE_DIR) {
+    return process.env.PI_PACKAGE_DIR;
+  }
   const launcher = realpathSync(execFileSync("which", ["pi"], { encoding: "utf8" }).trim());
   let directory = dirname(launcher);
-  while (!existsSync(join(directory, "package.json")) && dirname(directory) !== directory)
+  while (!existsSync(join(directory, "package.json")) && dirname(directory) !== directory) {
     directory = dirname(directory);
+  }
   return existsSync(join(directory, "package.json"))
     ? directory
     : (managedPackage(launcher) ?? directory);
@@ -40,10 +45,14 @@ const manifestPath = join(directory, "package.json");
 const manifest: Manifest = existsSync(manifestPath)
   ? JSON.parse(readFileSync(manifestPath, "utf8"))
   : { version: "" };
-if (manifest.name !== NAME) throw new Error(`Set PI_PACKAGE_DIR to the installed ${NAME} package.`);
+if (manifest.name !== NAME) {
+  throw new Error(`Set PI_PACKAGE_DIR to the installed ${NAME} package.`);
+}
 
 const bin = typeof manifest.bin === "string" ? manifest.bin : manifest.bin?.pi;
-if (typeof bin !== "string") throw new Error("Pi's package does not declare its CLI executable.");
+if (typeof bin !== "string") {
+  throw new Error("Pi's package does not declare its CLI executable.");
+}
 
 export const version = manifest.version;
 export const pkg = directory;
@@ -63,7 +72,9 @@ export function dependencyRoot(name: string): string {
   // package's exports hide it.
   for (const directory of piRequire.resolve.paths(name) ?? []) {
     const root = join(directory, name);
-    if (existsSync(join(root, "package.json"))) return root;
+    if (existsSync(join(root, "package.json"))) {
+      return root;
+    }
   }
   throw new Error(`Cannot locate Pi's ${name} dependency.`);
 }

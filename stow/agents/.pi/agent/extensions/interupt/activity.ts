@@ -5,7 +5,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { formatTokens } from "../shared/format.ts";
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: a model may name a tool with control bytes.
-const CONTROLS = /[\x00-\x1f\x7f]+/g;
+const CONTROLS = /[\x00-\x1f\x7f]+/gu;
 
 export interface Activity {
   /** What it is doing, which a status line holds steady: words of the same kind update in place. */
@@ -26,7 +26,7 @@ export function trackActivity(pi: ExtensionAPI): () => Activity | undefined {
   const running = new Map<string, string>();
   // A model can name a tool anything: one line of its name, cut short, as rows show it.
   const named = (name: string) =>
-    Array.from(name.replace(CONTROLS, " ").replace(/\s+/g, " ").trim()).slice(0, 40).join("") ||
+    Array.from(name.replace(CONTROLS, " ").replace(/\s+/gu, " ").trim()).slice(0, 40).join("") ||
     "a tool";
   const tools = (): Activity => {
     const names = [...running.values()];
@@ -42,13 +42,19 @@ export function trackActivity(pi: ExtensionAPI): () => Activity | undefined {
   });
   // A request is out, and nothing has come back yet.
   pi.on("turn_start", () => {
-    if (!running.size) activity = { kind: "waiting", label: "Waiting" };
+    if (!running.size) {
+      activity = { kind: "waiting", label: "Waiting" };
+    }
   });
   pi.on("message_start", (event) => {
-    if (event.message.role === "assistant") first = undefined;
+    if (event.message.role === "assistant") {
+      first = undefined;
+    }
   });
   pi.on("message_update", (event) => {
-    if (event.message.role !== "assistant") return;
+    if (event.message.role !== "assistant") {
+      return;
+    }
     const output = event.message.usage?.output ?? 0;
     // Providers that count as they go report the reply's output; the rest only at its end.
     first ??= output;
@@ -75,12 +81,16 @@ export function trackActivity(pi: ExtensionAPI): () => Activity | undefined {
     }
   });
   pi.on("tool_execution_start", (event) => {
-    if (event.parentToolCallId) return;
+    if (event.parentToolCallId) {
+      return;
+    }
     running.set(event.toolCallId, named(event.toolName));
     activity = tools();
   });
   pi.on("tool_execution_end", (event) => {
-    if (event.parentToolCallId) return;
+    if (event.parentToolCallId) {
+      return;
+    }
     running.delete(event.toolCallId);
     activity = running.size ? tools() : { kind: "waiting", label: "Waiting" };
   });

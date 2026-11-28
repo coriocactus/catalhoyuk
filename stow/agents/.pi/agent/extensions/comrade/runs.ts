@@ -50,7 +50,7 @@ export const launched = (request: Request, run: string, background: boolean, sta
   task: request.task,
   files: request.files,
   ...(request.output ? { output: request.output } : {}),
-  ...(request.timeoutMs !== undefined ? { timeoutMs: request.timeoutMs } : {}),
+  ...(request.timeoutMs === undefined ? {} : { timeoutMs: request.timeoutMs }),
 });
 
 /** Saves what a run's progress shows of it: its comrade's Pi, and its task reaching it. */
@@ -70,7 +70,7 @@ export const follow = (session: string, run: string) => {
 };
 
 /** `comrade-3.jsonl` keeps its runs in `comrade-3.runs.json`. */
-export const runsFile = (session: string) => `${session.replace(/\.jsonl$/, "")}.runs.json`;
+export const runsFile = (session: string) => `${session.replace(/\.jsonl$/u, "")}.runs.json`;
 
 const PHASES: readonly unknown[] = ["starting", "asked", "done"];
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -130,7 +130,9 @@ export function saveRun<D>(session: string, record: Omit<RunRecord<D>, "at">): v
 export function updateRun<D>(session: string, run: string, change: Partial<RunRecord<D>>): void {
   const runs = readRuns<D>(session);
   const index = runs.findIndex((record) => record.run === run);
-  if (index < 0) return;
+  if (index < 0) {
+    return;
+  }
   runs[index] = { ...runs[index], ...change, run, at: Date.now() };
   writeRuns(session, runs);
 }
@@ -139,12 +141,16 @@ export function updateRun<D>(session: string, run: string, change: Partial<RunRe
 export function dropRuns(session: string, runs: ReadonlySet<string>): void {
   const all = readRuns(session);
   const left = all.filter((record) => !runs.has(record.run));
-  if (left.length !== all.length) writeRuns(session, left);
+  if (left.length !== all.length) {
+    writeRuns(session, left);
+  }
 }
 
 /** Whether process `pid` exists. EPERM: it does, but is not ours to signal. */
 export function alive(pid: number | undefined): boolean {
-  if (pid === undefined || !Number.isInteger(pid) || pid <= 0) return false;
+  if (pid === undefined || !Number.isInteger(pid) || pid <= 0) {
+    return false;
+  }
   try {
     process.kill(pid, 0);
     return true;

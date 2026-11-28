@@ -19,8 +19,9 @@ test("Pi imports must be named imports from package entry points", () => {
     'import { a } from "@earendil-works/pi-tui/dist/tui.js";',
     'import "@earendil-works/pi-tui";',
     'type T = typeof import("@earendil-works/pi-tui");',
-  ])
-    assert.throws(() => importsIn("a.ts", source), /^Error: a\.ts: /, source);
+  ]) {
+    assert.throws(() => importsIn("a.ts", source), /^Error: a\.ts: /u, source);
+  }
 });
 
 test("every Pi symbol extension code imports traces to the installed module defining it", () => {
@@ -30,8 +31,13 @@ test("every Pi symbol extension code imports traces to the installed module defi
   assert.deepEqual(new Set(traced), new Set(imported));
   for (const { name, module, symbols } of watched) {
     const declarations = readFileSync(join(installed.dir(name), `${module}.d.ts`), "utf8");
-    for (const symbol of symbols.keys())
-      assert.match(declarations, new RegExp(`\\b${symbol}\\b`), `${name}/${module}: ${symbol}`);
+    for (const symbol of symbols.keys()) {
+      assert.match(
+        declarations,
+        new RegExp(`\\b${symbol}\\b`, "u"),
+        `${name}/${module}: ${symbol}`,
+      );
+    }
   }
 });
 
@@ -40,7 +46,7 @@ test("a Pi module loaded by its path is watched by that path", () => {
     pathsIn("a.ts", 'import(join(getPackageDir(), "dist/core/tools/path-utils.js"))'),
     ["dist/core/tools/path-utils"],
   );
-  assert.throws(() => pathsIn("a.ts", "await import(somewhere);"), /^Error: a\.ts: /);
+  assert.throws(() => pathsIn("a.ts", "await import(somewhere);"), /^Error: a\.ts: /u);
   const watched = watchedModules().find((entry) => entry.module === "dist/core/tools/path-utils");
   assert(watched?.users.has("inspector/paths.ts"), "inspector's path resolvers are watched");
 });
@@ -54,5 +60,5 @@ test("the modules the editor's box follows are watched: Pi's editor, footer and 
 });
 
 test("the Pi release the extensions were last reviewed against is recorded", () => {
-  assert.match(String(reviewed), /^\d+\.\d+\.\d+/);
+  assert.match(String(reviewed), /^\d+\.\d+\.\d+/u);
 });

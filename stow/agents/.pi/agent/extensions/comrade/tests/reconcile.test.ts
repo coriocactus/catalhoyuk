@@ -18,7 +18,7 @@ type Sent = Parameters<ExtensionAPI["sendMessage"]>;
 
 const delivery = (sent: Sent) => sent[0].details as Delivery;
 /** A process id no process has: past the largest any system gives. */
-const GONE = 2 ** 22 + 12345;
+const GONE = 2 ** 22 + 12_345;
 
 /** A comrade's Pi that has not yet noticed its host is gone. */
 function outliving(t: TestContext) {
@@ -37,7 +37,7 @@ test("a comrade another Pi resumed under a run of its own is left to that Pi", a
   assert.equal(again.sent.length, 0, "not resumed here as well");
   assert.match(
     again.notices.at(-1) ?? "",
-    /^Comrade #1 is still running in another Pi \(process \d+\)\.$/,
+    /^Comrade #1 is still running in another Pi \(process \d+\)\.$/u,
   );
 });
 
@@ -62,11 +62,13 @@ test("a comrade whose Pi outlives its host is left with a notice, or with its se
   runs.saveRun(session, { ...runs.readRuns(session)[0], owner: GONE, child: comrade.pid });
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const again = fixture(t, "echo", { entries: [startRow(started)] });
-  for (let second = 0; second < 30; second++) t.mock.timers.tick(1000);
+  for (let second = 0; second < 30; second++) {
+    t.mock.timers.tick(1000);
+  }
   assert.equal(again.sent.length, 0);
   assert.match(
     again.notices.at(-1) ?? "",
-    /^Comrade #1 was not resumed: the Pi of its interrupted run \(process \d+\) is still running\. Continue it with to: 1\.$/,
+    /^Comrade #1 was not resumed: the Pi of its interrupted run \(process \d+\) is still running\. Continue it with to: 1\.$/u,
   );
 
   // Its session ends while it waits: nothing is resumed into the next one.
@@ -74,7 +76,9 @@ test("a comrade whose Pi outlives its host is left with a notice, or with its se
   third.shutdown("new");
   comrade.kill();
   await once(comrade, "exit");
-  for (let second = 0; second < 30; second++) t.mock.timers.tick(1000);
+  for (let second = 0; second < 30; second++) {
+    t.mock.timers.tick(1000);
+  }
   assert.equal(third.sent.length, 0);
   assert.deepEqual(third.notices, []);
 });
@@ -148,7 +152,7 @@ test("a resumed comrade runs where its conversation does, with the trust decided
   const [, answer] = await again.delivered(2);
   const body = answer[0].content;
   assert(typeof body === "string");
-  const echoed = JSON.parse(/\{"args".*\}/.exec(body)?.[0] ?? "{}") as {
+  const echoed = JSON.parse(/\{"args".*\}/u.exec(body)?.[0] ?? "{}") as {
     args: string[];
     cwd: string;
   };

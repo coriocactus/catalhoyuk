@@ -9,8 +9,8 @@ export interface RowAnchor {
   top?: boolean;
 }
 export interface RowAnchors {
-  capture(line: number, width: number): RowAnchor | undefined;
-  locate(anchor: RowAnchor, width: number): number | undefined;
+  capture: (line: number, width: number) => RowAnchor | undefined;
+  locate: (anchor: RowAnchor, width: number) => number | undefined;
 }
 export type AnchoredComponent = Component & { [ROW_ANCHOR]?: RowAnchors };
 export interface AnchorState {

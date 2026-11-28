@@ -45,14 +45,21 @@ export function recentEntries(
     while (start > 0) {
       const entry = messages[--start];
       if (entry.type === "message") {
-        if (entry.message.role === "toolResult") calls.add(entry.message.toolCallId);
-        if (entry.message.role === "assistant")
+        if (entry.message.role === "toolResult") {
+          calls.add(entry.message.toolCallId);
+        }
+        if (entry.message.role === "assistant") {
           for (const block of entry.message.content ?? []) {
-            if (block.type === "toolCall") calls.delete(block.id);
+            if (block.type === "toolCall") {
+              calls.delete(block.id);
+            }
           }
+        }
       }
       const over = messages.length - start - size;
-      if (over >= 0 && (calls.size === 0 || over >= PAIRING_MARGIN)) break;
+      if (over >= 0 && (calls.size === 0 || over >= PAIRING_MARGIN)) {
+        break;
+      }
     }
   }
   return [...(checkpoint && start === 0 ? [checkpoint] : []), ...messages.slice(start)];
@@ -80,9 +87,12 @@ export function drawnAbove(entry: SessionEntry | undefined, lookup: EntryLookup)
   while (cursor && !seen.has(cursor)) {
     seen.add(cursor);
     const above = lookup(cursor);
-    if (!above) return false;
-    if (above.type === "message" ? above.message.role !== "system" : DRAWN.has(above.type))
+    if (!above) {
+      return false;
+    }
+    if (above.type === "message" ? above.message.role !== "system" : DRAWN.has(above.type)) {
       return true;
+    }
     cursor = above.parentId;
   }
   return false;
@@ -100,15 +110,21 @@ export function historyGap(
   visible: ReadonlySet<string>,
   placed?: string,
 ): SessionEntry[] | undefined {
-  const entries: SessionEntry[] = [],
-    seen = new Set<string>();
+  const entries: SessionEntry[] = [];
+  const seen = new Set<string>();
   let cursor = newBoundary;
   while (cursor !== oldBoundary) {
-    if (!cursor || seen.has(cursor)) return undefined;
+    if (!cursor || seen.has(cursor)) {
+      return undefined;
+    }
     seen.add(cursor);
     const entry = lookup(cursor);
-    if (!entry) return undefined;
-    if (!visible.has(cursor) && cursor !== placed) entries.push(entry);
+    if (!entry) {
+      return undefined;
+    }
+    if (!visible.has(cursor) && cursor !== placed) {
+      entries.push(entry);
+    }
     cursor = entry.parentId;
   }
   return entries.reverse();
@@ -136,44 +152,64 @@ export class HistoryCursor {
   }
 
   prepare(size = PAGE_SIZE): PreparedPage | undefined {
-    if (!Number.isSafeInteger(size) || size < 1)
+    if (!Number.isSafeInteger(size) || size < 1) {
       throw new Error("History page size must be a positive integer.");
-    if (!this.next) return undefined;
-    const entries: SessionEntry[] = [],
-      visited = new Set<string>(),
-      awaitingCalls = new Set<string>();
+    }
+    if (!this.next) {
+      return undefined;
+    }
+    const entries: SessionEntry[] = [];
+    const visited = new Set<string>();
+    const awaitingCalls = new Set<string>();
     let cursor: string | null = this.next;
     while (cursor) {
-      if (visited.has(cursor) || this.consumed.has(cursor))
+      if (visited.has(cursor) || this.consumed.has(cursor)) {
         throw new Error("Cycle in session history.");
+      }
       visited.add(cursor);
       const entry = this.lookup(cursor);
-      if (!entry) throw new Error(`Missing session history entry: ${cursor}`);
+      if (!entry) {
+        throw new Error(`Missing session history entry: ${cursor}`);
+      }
       cursor = entry.parentId;
       // The checkpoint sits on the branch below the entries it kept, but is drawn above them.
-      if (this.visible.has(entry.id) || entry.id === this.checkpoint?.entry.id) continue;
+      if (this.visible.has(entry.id) || entry.id === this.checkpoint?.entry.id) {
+        continue;
+      }
       entries.push(entry);
-      if (entry.id === this.checkpoint?.before) entries.push(this.checkpoint.entry);
+      if (entry.id === this.checkpoint?.before) {
+        entries.push(this.checkpoint.entry);
+      }
       if (entry.type === "message") {
         const message = entry.message;
-        if (message.role === "toolResult") awaitingCalls.add(message.toolCallId);
+        if (message.role === "toolResult") {
+          awaitingCalls.add(message.toolCallId);
+        }
         if (message.role === "assistant") {
           for (const block of message.content ?? []) {
-            if (block.type === "toolCall") awaitingCalls.delete(block.id);
+            if (block.type === "toolCall") {
+              awaitingCalls.delete(block.id);
+            }
           }
         }
       }
       // Keep tool calls with their results, even when a page crosses the nominal limit, but
       // only as far as the margin: pairing is best effort.
       const over = entries.length - size;
-      if (over >= 0 && (awaitingCalls.size === 0 || over >= PAIRING_MARGIN)) break;
+      if (over >= 0 && (awaitingCalls.size === 0 || over >= PAIRING_MARGIN)) {
+        break;
+      }
     }
     return { entries: entries.reverse(), from: this.next, next: cursor, visited: [...visited] };
   }
 
   commit(page: PreparedPage): void {
-    if (this.next !== page.from) throw new Error("Stale history page.");
-    for (const id of page.visited) this.consumed.add(id);
+    if (this.next !== page.from) {
+      throw new Error("Stale history page.");
+    }
+    for (const id of page.visited) {
+      this.consumed.add(id);
+    }
     this.next = page.next;
   }
 }

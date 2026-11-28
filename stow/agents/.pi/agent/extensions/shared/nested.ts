@@ -19,7 +19,7 @@ export interface NestedRows {
    * Rows for one agent's calls, made in `cwd`. `spinner` gives the working spinner's frame while
    * that agent runs, for its calls still in progress.
    */
-  transcript(cwd: string, spinner: () => string | undefined): NestedTranscript;
+  transcript: (cwd: string, spinner: () => string | undefined) => NestedTranscript;
 }
 
 export interface NestedTranscript {
@@ -29,14 +29,14 @@ export interface NestedTranscript {
    * Thinking in a reply separates calls as visible thinking does, whatever Ctrl+T says, so the
    * asker leaves out of it the thinking it does not show.
    */
-  add(message: AgentMessage): void;
+  add: (message: AgentMessage) => void;
   /** Whether mirage draws calls of this tool. Others are the asker's to draw, and end a group. */
-  draws(name: string): boolean;
+  draws: (name: string) => boolean;
   /**
    * The row a call leads, as mirage draws calls, its group's later calls inside it. Nothing
    * for a call an earlier call's row holds. Its clicks expand and collapse it, and open files.
    */
-  row(toolCallId: string, theme: Theme): Component | undefined;
+  row: (toolCallId: string, theme: Theme) => Component | undefined;
 }
 
 export function isNestedRowsRequest(value: unknown): value is NestedRowsRequest {

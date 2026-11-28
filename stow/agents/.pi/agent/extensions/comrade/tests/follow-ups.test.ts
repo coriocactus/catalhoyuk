@@ -23,7 +23,7 @@ type Details = import("../index.ts").Details;
 const echoed = (result: Result) => {
   const [first] = result.content;
   assert(first?.type === "text");
-  const text = first.text.replace(/\n\n\[comrade #\d+: [^\n]*\]$/, "");
+  const text = first.text.replace(/\n\n\[comrade #\d+: [^\n]*\]$/u, "");
   return JSON.parse(text) as { args: string[]; cwd: string };
 };
 
@@ -34,7 +34,7 @@ const outside = (t: TestContext) => {
   return dir;
 };
 
-const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 test("a follow-up of a comrade run elsewhere runs there again, untrusted", async (t) => {
   const { call, remember } = fixture(t, "echo");
@@ -70,6 +70,7 @@ test("a follow-up naming another directory is refused before anything starts", a
     call({ task: "y", to: 1, cwd: "." }),
     new RegExp(
       `^Error: Comrade #1 runs in ${literal(elsewhere)}, and a follow-up runs where its conversation does\\. Start a new comrade to work in ${literal(cwd)}\\.$`,
+      "u",
     ),
   );
   assert.equal(readFileSync(conversation, "utf8"), before, "nothing ran");
@@ -83,6 +84,7 @@ test("a follow-up naming another directory is refused before anything starts", a
     call({ task: "z", to: 1 }),
     new RegExp(
       `^Error: Comrade #1 cannot continue: its directory ${literal(elsewhere)} is gone\\. Start a new comrade\\.$`,
+      "u",
     ),
   );
 });

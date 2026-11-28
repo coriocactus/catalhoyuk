@@ -9,8 +9,12 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 test("Pi autoloads only the intended extensions; test and shared code never load", () => {
   // Pi loads top-level script files and subdirectories with an index entry point.
   const loaded = readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
-    if (entry.isFile()) return /\.[cm]?[jt]s$/.test(entry.name) ? [entry.name] : [];
-    if (!entry.isDirectory()) return [];
+    if (entry.isFile()) {
+      return /\.[cm]?[jt]s$/u.test(entry.name) ? [entry.name] : [];
+    }
+    if (!entry.isDirectory()) {
+      return [];
+    }
     return ["index.ts", "index.js"]
       .filter((name) => existsSync(join(root, entry.name, name)))
       .map((name) => `${entry.name}/${name}`);

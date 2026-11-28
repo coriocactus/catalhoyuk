@@ -35,13 +35,16 @@ const entries = (): {
 let parent: string | null = entries().findLast((entry) => entry.id)?.id ?? null;
 let saved = 0;
 const save = (message: object) => {
-  if (!session) return;
+  if (!session) {
+    return;
+  }
   mkdirSync(dirname(session), { recursive: true });
-  if (!existsSync(session) || !readFileSync(session, "utf8"))
+  if (!existsSync(session) || !readFileSync(session, "utf8")) {
     appendFileSync(
       session,
       `${JSON.stringify({ type: "session", version: 3, id: "stand-in", cwd: process.cwd() })}\n`,
     );
+  }
   const id = `${process.pid}-${++saved}`;
   const entry = {
     type: "message",
@@ -56,9 +59,12 @@ const save = (message: object) => {
 /** Calls started and not ended, which SIGTERM aborts. */
 const running = new Map<string, string>();
 const write = (record: Record<string, unknown>) => {
-  if (record.type === "message_end") save({ ...(record.message as object), timestamp: Date.now() });
-  if (record.type === "tool_execution_start")
+  if (record.type === "message_end") {
+    save({ ...(record.message as object), timestamp: Date.now() });
+  }
+  if (record.type === "tool_execution_start") {
     running.set(record.toolCallId as string, record.toolName as string);
+  }
   process.stdout.write(`${JSON.stringify(record)}\n`);
   // Then, as Pi does, the call's result as a message of its own.
   if (record.type === "tool_execution_end") {
@@ -77,7 +83,7 @@ const write = (record: Record<string, unknown>) => {
   }
 };
 process.on("SIGTERM", () => {
-  for (const [id, name] of running)
+  for (const [id, name] of running) {
     save({
       role: "toolResult",
       toolCallId: id,
@@ -86,6 +92,7 @@ process.on("SIGTERM", () => {
       content: [{ type: "text", text: "Operation aborted" }],
       timestamp: Date.now(),
     });
+  }
   save({ role: "assistant", content: [], stopReason: "aborted", timestamp: Date.now() });
   process.exit(143);
 });
@@ -180,7 +187,9 @@ const heard = (text: string) => {
   write({ type: "message_end", message });
 };
 const until = async (ready: () => boolean) => {
-  while (!ready()) await sleep(10);
+  while (!ready()) {
+    await sleep(10);
+  }
 };
 
 interface Prompt {
@@ -233,8 +242,9 @@ async function scenario(name: string, prompt: Prompt, history: string[]) {
         { role: "user", content: [null] },
         { role: "assistant", content: "not parts" },
         { role: "toolResult", toolCallId: "1", content: [{ type: "text" }] },
-      ])
+      ]) {
         write({ type: "message_end", message });
+      }
       said("Still here.");
       return settled();
     case "error":
@@ -265,7 +275,9 @@ async function scenario(name: string, prompt: Prompt, history: string[]) {
       };
       for (const [id, name, args] of calls) {
         start(id, name, args);
-        if (id !== "s") end(id, name, ...(results[id] ?? [false]));
+        if (id !== "s") {
+          end(id, name, ...(results[id] ?? [false]));
+        }
       }
       said("Done.");
       return settled();
@@ -370,7 +382,9 @@ async function scenario(name: string, prompt: Prompt, history: string[]) {
         message: { role: "assistant", content: [], usage: { input: 1000, output: 1 } },
       });
       update("thinking_start");
-      for (let i = 0; i < 20; i++) update("thinking_delta", { delta: "x".repeat(400) });
+      for (let i = 0; i < 20; i++) {
+        update("thinking_delta", { delta: "x".repeat(400) });
+      }
       await sleep(600);
       update("toolcall_start", { id: "1", toolName: "read" });
       update("toolcall_delta", { delta: "x".repeat(400) });
@@ -395,11 +409,12 @@ async function scenario(name: string, prompt: Prompt, history: string[]) {
       // Text streams, then Pi exits before the message ends: no report may follow the result.
       write({ type: "turn_start" });
       write({ type: "message_update", assistantMessageEvent: { type: "thinking_start" } });
-      for (let i = 0; i < 3; i++)
+      for (let i = 0; i < 3; i++) {
         write({
           type: "message_update",
           assistantMessageEvent: { type: "thinking_delta", delta: "x" },
         });
+      }
       process.exit(0);
       return;
     case "slow":
@@ -500,7 +515,9 @@ async function handle(command: Record<string, unknown>) {
         write({ id, type: "response", command: "prompt", success: true, data: { disposition } });
       // As in Pi, one that arrives with no run going while another is prepared sees no run
       // either: both are acknowledged as started, and only the first runs.
-      if (preparing && !active) return respond("started");
+      if (preparing && !active) {
+        return respond("started");
+      }
       preparing++;
       await sleep(PREPARE_MS);
       preparing--;
@@ -511,15 +528,21 @@ async function handle(command: Record<string, unknown>) {
       }
       // During a run, a message with streamingBehavior is queued into it.
       if (active && prompt.streamingBehavior) {
-        if (first === "ignored") return respond("handled");
+        if (first === "ignored") {
+          return respond("handled");
+        }
         steering.push(prompt.message);
         return respond("queued");
       }
       // A message starting `#scenario NAME` picks its own, so one fixture can run several kinds.
       const name =
-        prompts++ === 0 ? (/^#scenario (\w+)/.exec(prompt.message)?.[1] ?? named) : "again";
-      if (!first) first = name;
-      if (name === "rejected")
+        prompts++ === 0
+          ? (/^#scenario (?<scenario>\w+)/u.exec(prompt.message)?.groups?.scenario ?? named)
+          : "again";
+      if (!first) {
+        first = name;
+      }
+      if (name === "rejected") {
         return write({
           id,
           type: "response",
@@ -527,6 +550,7 @@ async function handle(command: Record<string, unknown>) {
           success: false,
           error: "No API key found for anthropic",
         });
+      }
       if (name === "burst") {
         // The response and the whole run in one write, which reaches the host as one chunk.
         const message = { role: "user", content: [{ type: "text", text: prompt.message }] };
@@ -547,10 +571,14 @@ async function handle(command: Record<string, unknown>) {
         return;
       }
       respond(name === "handled" ? "handled" : "started");
-      if (name === "handled") return;
+      if (name === "handled") {
+        return;
+      }
       active = true;
       // Pi starts a run for the prompt, and saves the prompt as it starts.
-      if (name !== "unstarted") write({ type: "agent_start" });
+      if (name !== "unstarted") {
+        write({ type: "agent_start" });
+      }
       const history = remember(prompt.message);
       // A later prompt: what reached it, as a final answer.
       if (name === "again") {
@@ -580,9 +608,12 @@ process.stdin.on("data", (chunk: string) => {
 // Closing stdin shuts Pi down: at once, for `slowexit` after a while, and for `dirtyexit` with
 // a failure, as when an extension's shutdown throws.
 process.stdin.on("end", () => {
-  if (first === "slowexit") setTimeout(() => process.exit(), 1500);
-  else if (first === "dirtyexit") {
+  if (first === "slowexit") {
+    setTimeout(() => process.exit(), 1500);
+  } else if (first === "dirtyexit") {
     process.stderr.write("Error: an extension failed as Pi shut down\n");
     process.exit(1);
-  } else process.exit();
+  } else {
+    process.exit();
+  }
 });

@@ -34,7 +34,7 @@ interface DisplayState {
 type RenderCall = NonNullable<ToolRenderers["renderCall"]>;
 type RenderResult = NonNullable<ToolRenderers["renderResult"]>;
 /** An MCP server's tool, as Pi names it: `mcp__<server>__<tool>`. */
-const MCP_TOOL = /^mcp__.+?__.+$/;
+const MCP_TOOL = /^mcp__.+?__.+$/u;
 
 function installNativeRendering(
   report: (error: Error) => void,
@@ -42,7 +42,9 @@ function installNativeRendering(
 ): () => void {
   const releases: (() => void)[] = [];
   const release = () => {
-    for (const dispose of releases.reverse()) dispose();
+    for (const dispose of releases.reverse()) {
+      dispose();
+    }
   };
   try {
     releases.push(installNativeImageSlot(report));
@@ -55,12 +57,15 @@ function installNativeRendering(
 }
 
 export default function (pi: ExtensionAPI) {
-  if (typeof pi.registerToolRenderer !== "function")
+  if (typeof pi.registerToolRenderer !== "function") {
     throw new Error(`Pi ${VERSION}: tool renderer API is unavailable.`);
+  }
   // Pi executes its own tools, and mirage only draws them. A tool that another extension
   // registered under the same name keeps that extension's rendering.
   const claims = (name: string): boolean => {
-    if (!TOOL_NAMES.has(name)) return false;
+    if (!TOOL_NAMES.has(name)) {
+      return false;
+    }
     try {
       const tool = pi.getAllTools().find((candidate) => candidate.name === name);
       return !tool || tool.sourceInfo.source === "builtin";
@@ -122,20 +127,28 @@ export default function (pi: ExtensionAPI) {
   const nestedModels = new WeakSet<ToolGroups>();
   let thinkingHidden = false;
   const visibility = (hidden: boolean) => {
-    if (hidden === thinkingHidden) return;
+    if (hidden === thinkingHidden) {
+      return;
+    }
     thinkingHidden = hidden;
     for (const reference of models) {
       const model = reference.deref();
-      if (!model) models.delete(reference);
-      else if (!nestedModels.has(model)) model.setThinkingHidden(hidden);
+      if (!model) {
+        models.delete(reference);
+      } else if (!nestedModels.has(model)) {
+        model.setThinkingHidden(hidden);
+      }
     }
   };
   let transcript: TranscriptView | undefined;
   let sessionContext: ExtensionContext | undefined;
   const warnings: string[] = [];
   const flushWarnings = () => {
-    if (sessionContext)
-      for (const message of warnings.splice(0)) sessionContext.ui.notify(message, "warning");
+    if (sessionContext) {
+      for (const message of warnings.splice(0)) {
+        sessionContext.ui.notify(message, "warning");
+      }
+    }
   };
   const report = (error: Error) => {
     warnings.push(`Mirage: ${error.message}`);
@@ -144,7 +157,9 @@ export default function (pi: ExtensionAPI) {
   // Pi passes the Output padding setting to every render and re-renders rows when it changes.
   let paddingWarned = false;
   const outputPad = (value: number): number => {
-    if (Number.isSafeInteger(value) && value >= 0) return value;
+    if (Number.isSafeInteger(value) && value >= 0) {
+      return value;
+    }
     if (!paddingWarned) {
       paddingWarned = true;
       report(
@@ -157,14 +172,17 @@ export default function (pi: ExtensionAPI) {
   };
   let releaseRendering: (() => void) | undefined = installNativeRendering(report, visibility);
   const unsubscribeTranscript = pi.events.on(TRANSCRIPT_VIEW, (value) => {
-    if (!isTranscriptView(value)) return;
+    if (!isTranscriptView(value)) {
+      return;
+    }
     if (value.prepend) {
       if (
         !value.scope ||
         value.scope !== transcript?.scope ||
         value.sessionId !== transcript.sessionId
-      )
+      ) {
         return;
+      }
       const staged = groups.stagePrepend(snapshot(value.entries, value.cwd));
       const current = transcript;
       value.transaction = {
@@ -176,12 +194,15 @@ export default function (pi: ExtensionAPI) {
       };
       return;
     }
-    if (transcript?.scope !== value.scope || transcript?.sessionId !== value.sessionId)
+    if (transcript?.scope !== value.scope || transcript?.sessionId !== value.sessionId) {
       groups.reset();
+    }
     transcript = value;
     groups.setAllExpanded(value.expanded);
     groups.replace(snapshot([...(value.history ?? []), ...value.entries], value.cwd));
-    if (compacted) groups.boundary();
+    if (compacted) {
+      groups.boundary();
+    }
   });
   function rebuild(ctx: ExtensionContext): void {
     groups.setAllExpanded(ctx.ui.getToolsExpanded());
@@ -192,16 +213,19 @@ export default function (pi: ExtensionAPI) {
           ? transcript.entries[1]
           : transcript.entries[0];
       const start = entries.findIndex((entry) => entry.id === first?.id);
-      if (start > 0)
+      if (start > 0) {
         entries = [
           ...(entries[0]?.type === "compaction" ? [entries[0]] : []),
           ...entries.slice(start),
         ];
+      }
     }
     const history =
       transcript?.sessionId === ctx.sessionManager.getSessionId() ? (transcript.history ?? []) : [];
     groups.replace(snapshot([...history, ...entries], ctx.cwd));
-    if (compacted) groups.boundary();
+    if (compacted) {
+      groups.boundary();
+    }
   }
 
   function snapshot(entries: readonly SessionEntry[], cwd: string): ToolGroups {
@@ -218,9 +242,13 @@ export default function (pi: ExtensionAPI) {
       // Custom entries store extension data, such as codemode's store() writes between a
       // script's call and its result. Live events never include custom entries, so they are
       // never boundaries.
-      if (entry.type === "custom") continue;
+      if (entry.type === "custom") {
+        continue;
+      }
       if (entry.type === "usage") {
-        if (entry.kind === "cache_warm" && notices) target.boundary();
+        if (entry.kind === "cache_warm" && notices) {
+          target.boundary();
+        }
         continue;
       }
       // An entry that is no message, such as a label or a model change, Pi does not draw: it
@@ -236,7 +264,9 @@ export default function (pi: ExtensionAPI) {
 
   function groupsFor(state: object): ToolGroups {
     const page = (state as HistoryRenderState)[HISTORY_PAGE];
-    if (!page || (page.scope && page.scope === transcript?.scope)) return groups;
+    if (!page || (page.scope && page.scope === transcript?.scope)) {
+      return groups;
+    }
     let pageGroups = historyGroups.get(page);
     if (!pageGroups) {
       pageGroups = new ToolGroups(kinds);
@@ -254,15 +284,21 @@ export default function (pi: ExtensionAPI) {
     sessionContext = ctx.mode === "tui" ? ctx : undefined;
     flushWarnings();
     compacted = false;
-    if (sessionContext) rebuild(ctx);
+    if (sessionContext) {
+      rebuild(ctx);
+    }
   });
   pi.on("session_tree", (_event, ctx) => {
     compacted = false;
-    if (sessionContext) rebuild(ctx);
+    if (sessionContext) {
+      rebuild(ctx);
+    }
   });
   pi.on("session_compact", (_event, ctx) => {
     compacted = true;
-    if (sessionContext) rebuild(ctx);
+    if (sessionContext) {
+      rebuild(ctx);
+    }
   });
   pi.on("session_shutdown", () => {
     spinning.stop(true);
@@ -278,23 +314,31 @@ export default function (pi: ExtensionAPI) {
   pi.on("message_start", ({ message }, ctx) => {
     // The compaction's redraws are over: any Pi draws from now on puts its summary first.
     compacted = false;
-    if (sessionContext) groups.startMessage(message, ctx.cwd);
+    if (sessionContext) {
+      groups.startMessage(message, ctx.cwd);
+    }
   });
   pi.on("message_update", ({ message }, ctx) => {
-    if (sessionContext) groups.observe(message, ctx.cwd);
+    if (sessionContext) {
+      groups.observe(message, ctx.cwd);
+    }
   });
   pi.on("message_end", ({ message }, ctx) => {
-    if (sessionContext) groups.finishMessage(message, ctx.cwd);
+    if (sessionContext) {
+      groups.finishMessage(message, ctx.cwd);
+    }
   });
   pi.on("user_bash", () => groups.boundary());
   // Pi reports calls inside scripts only as tool_execution_* events whose parentToolCallId
   // names the calling script or call.
   const redraw = (script: ToolCallState | undefined) => {
     const invalidate = script && redraws.get(script);
-    if (invalidate) redrawChanged(invalidate);
+    if (invalidate) {
+      redrawChanged(invalidate);
+    }
   };
   pi.on("tool_execution_start", (event, ctx) => {
-    if (sessionContext && event.parentToolCallId)
+    if (sessionContext && event.parentToolCallId) {
       redraw(
         groups.startNested(
           event.parentToolCallId,
@@ -304,16 +348,19 @@ export default function (pi: ExtensionAPI) {
           ctx.cwd,
         ),
       );
+    }
   });
   pi.on("tool_execution_update", (event) => {
-    if (sessionContext && event.parentToolCallId)
+    if (sessionContext && event.parentToolCallId) {
       redraw(groups.updateNested(event.toolCallId, event.partialResult, true, false));
+    }
   });
   pi.on("tool_execution_end", (event) => {
-    if (sessionContext && event.parentToolCallId)
+    if (sessionContext && event.parentToolCallId) {
       redraw(
         groups.updateNested(event.toolCallId, event.result, false, event.isError, event.durationMs),
       );
+    }
   });
 
   // Another extension's agent's calls, drawn as these rows, so they look the same everywhere:
@@ -335,10 +382,14 @@ export default function (pi: ExtensionAPI) {
           model.startMessage(message, cwd);
           model.finishMessage(message, cwd);
           // Pi runs a reply's calls once it ends: they are under way, not waiting to start.
-          if (message.role !== "assistant" || message.stopReason !== "toolUse") return;
+          if (message.role !== "assistant" || message.stopReason !== "toolUse") {
+            return;
+          }
           for (const block of message.content) {
             const row = block.type === "toolCall" ? model.rows.get(block.id) : undefined;
-            if (row) model.markStarted(row);
+            if (row) {
+              model.markStarted(row);
+            }
           }
         },
         draws: () => true,
@@ -349,7 +400,9 @@ export default function (pi: ExtensionAPI) {
             model.cancelUnfinished("Cancelled when the agent stopped.");
           }
           const row = model.rows.get(id);
-          if (!row || row.group.rows[0] !== row) return undefined;
+          if (!row || row.group.rows[0] !== row) {
+            return;
+          }
           let view = views.get(id);
           if (view?.row !== row) {
             view = new ToolGroupView(row, model, {
@@ -370,17 +423,20 @@ export default function (pi: ExtensionAPI) {
     },
   };
   const unsubscribeNested = pi.events.on(NESTED_ROWS_EVENT, (value) => {
-    if (isNestedRowsRequest(value)) value.rows = nested;
+    if (isNestedRowsRequest(value)) {
+      value.rows = nested;
+    }
   });
 
   function openFile(file: FileReference): void {
     const request: OpenFileRequest = { ...file, accepted: false };
     pi.events.emit(OPEN_FILE_EVENT, request);
-    if (!request.accepted)
+    if (!request.accepted) {
       sessionContext?.ui.notify(
         "Filename opening requires inspector. Enable it and run /reload.",
         "warning",
       );
+    }
   }
 
   function renderers(name: string): ToolRenderers {
@@ -388,19 +444,28 @@ export default function (pi: ExtensionAPI) {
       const state = context.state as DisplayState & AnchorState;
       // The spinner, or mirage after changing the model, asked Pi to draw the row again: the view
       // reads the frame from the clock, and the change from the model, when Pi draws it.
-      if (animating() && state.view) return state.view;
+      if (animating() && state.view) {
+        return state.view;
+      }
       state.outputPad = outputPad(context.outputPad);
       const groups = groupsFor(state);
       // Observe global expansion during Pi's update callback, never during render().
       groups.setAllExpanded(sessionContext?.ui.getToolsExpanded() ?? context.expanded);
       const row = groups.addCall(context.toolCallId, name, args, context.cwd);
-      if (!row) return EMPTY;
-      if (context.executionStarted) groups.markStarted(row);
+      if (!row) {
+        return EMPTY;
+      }
+      if (context.executionStarted) {
+        groups.markStarted(row);
+      }
       images.set(row, (width) => renderNativeImages(state, width));
-      if (row.kind === "codemode") redraws.set(row, context.invalidate);
+      if (row.kind === "codemode") {
+        redraws.set(row, context.invalidate);
+      }
       // Only live calls are ever in progress, and only a group's leader draws it.
-      if (row.group.rows.some(inProgress))
+      if (row.group.rows.some(inProgress)) {
         spinning.add(row, { redraw: context.invalidate, spinning: () => spins(row) });
+      }
       const view =
         state.view?.row === row
           ? state.view
@@ -424,13 +489,16 @@ export default function (pi: ExtensionAPI) {
       return view;
     };
     const renderResult: RenderResult = (result, options, _theme, context) => {
-      if (animating()) return EMPTY;
+      if (animating()) {
+        return EMPTY;
+      }
       const groups = groupsFor(context.state);
       const row = groups.rows.get(context.toolCallId);
-      if (row)
+      if (row) {
         groups.updateResult(row, result, options.isPartial, context.isError, {
           durationMs: context.durationMs,
         });
+      }
       return EMPTY;
     };
     // The renderers must exist at load time, because Pi rebuilds the transcript before
@@ -451,17 +519,24 @@ export default function (pi: ExtensionAPI) {
   const decide = (name: string, mine: boolean) => {
     const before = plain.get(name) ?? false;
     plain.set(name, mine);
-    if (before === mine) return;
+    if (before === mine) {
+      return;
+    }
     for (const reference of models) {
       const model = reference.deref();
-      if (model) model.reconsider();
-      else models.delete(reference);
+      if (model) {
+        model.reconsider();
+      } else {
+        models.delete(reference);
+      }
     }
   };
   pi.registerToolRenderer((name, next) => {
     // Pi's own tools, and MCP servers' tools, whose renderers Pi's MCP extension resolves after
     // mirage's: mirage draws them, whatever would draw them otherwise.
-    if (claims(name) || MCP_TOOL.test(name)) return drawn(name);
+    if (claims(name) || MCP_TOOL.test(name)) {
+      return drawn(name);
+    }
     // Any other tool keeps the renderer it has, its own or another extension's. One with none
     // would get Pi's default box: mirage draws it instead.
     const own = next();

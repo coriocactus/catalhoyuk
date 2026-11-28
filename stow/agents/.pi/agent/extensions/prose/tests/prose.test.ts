@@ -20,14 +20,17 @@ const lang: (string | undefined)[] = [];
 const themed = (highlight: boolean) =>
   new Proxy({} as MarkdownTheme, {
     get: (_, key) => {
-      if (key === "codeBlockIndent") return "    ";
-      if (key === "highlightCode")
+      if (key === "codeBlockIndent") {
+        return "    ";
+      }
+      if (key === "highlightCode") {
         return highlight
           ? (code: string, language?: string) => {
               lang.push(language);
               return code.split("\n").map((line) => `<${line}>`);
             }
           : undefined;
+      }
       return (text: string) => text;
     },
   });
@@ -50,18 +53,18 @@ const plain = (lines: readonly string[]) =>
   lines.map((line) => tui.stripTerminalSequences(line).trimEnd());
 
 interface Screen {
-  getLineSelection(point: { row: number; col: number }): {
+  getLineSelection: (point: { row: number; col: number }) => {
     start: { row: number; col: number };
     end: { row: number; col: number };
   };
-  getSelectionColumns(
+  getSelectionColumns: (
     line: string,
     row: number,
     selection: object,
     min?: number,
     max?: number,
-  ): { start: number; end: number };
-  getActiveSelectionText(): string | undefined;
+  ) => { start: number; end: number };
+  getActiveSelectionText: () => string | undefined;
 }
 /** Pi's own selection over these rendered rows, from the first row's start to `focus`. */
 const copy = (lines: readonly string[], focus = { row: lines.length - 1, col: 200 }) =>
@@ -94,8 +97,9 @@ test("code blocks have no fence lines, keep their language's highlighting, and a
 
 test("code nested in lists and quotes loses its fences too", (t) => {
   installed(t);
-  for (const text of ["- item\n\n  ```js\n  x\n  ```", "> ```js\n> x\n> ```"])
+  for (const text of ["- item\n\n  ```js\n  x\n  ```", "> ```js\n> x\n> ```"]) {
     assert(!plain(render(text)).some((line) => line.includes("```")), text);
+  }
 });
 
 test("wrapped lines keep their indent", (t) => {
@@ -277,7 +281,7 @@ test("installs are shared and released in full, and Pi's rendering comes back", 
 });
 
 test("a Markdown renderer of an unexpected shape is left alone, with one warning", (t) => {
-  const prototype = tui.Markdown.prototype as unknown as { render(width: number): string[] };
+  const prototype = tui.Markdown.prototype as unknown as { render: (width: number) => string[] };
   const original = prototype.render;
   prototype.render = () => ["something else"];
   t.after(() => {
@@ -285,7 +289,7 @@ test("a Markdown renderer of an unexpected shape is left alone, with one warning
   });
   const notes = installed(t);
   assert.equal(notes.length, 1);
-  assert.match(notes[0], /Markdown code blocks changed\. prose left Pi's own Markdown\./);
+  assert.match(notes[0], /Markdown code blocks changed\. prose left Pi's own Markdown\./u);
   assert.equal(prototype.render.call(new tui.Markdown("x", 0, 0, theme), 10)[0], "something else");
 });
 
@@ -347,8 +351,9 @@ test("a highlight stops before the scrollbar, and a narrow wrap still fits", (t)
   // Copies read content lines, which have no scrollbar, and keep a real trailing bar.
   assert.equal(columns.getSelectionColumns("a | b    │", 1, across).end, 10);
   // Too narrow to hang under its indent, a line wraps whole, and every row fits.
-  for (const row of wrapLine(`${" ".repeat(10)}aaaa bbbb cccc dddd`, 16))
+  for (const row of wrapLine(`${" ".repeat(10)}aaaa bbbb cccc dddd`, 16)) {
     assert(tui.visibleWidth(row) <= 16, JSON.stringify(row));
+  }
 });
 
 test("a continuation row selected only in its indent adds nothing to a copy", (t) => {

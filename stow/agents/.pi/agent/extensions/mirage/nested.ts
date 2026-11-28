@@ -78,14 +78,20 @@ export function isPlaceholder(id: string): boolean {
 }
 
 export function scriptCalls(details: unknown): ScriptCall[] {
-  if (!isRecord(details) || !Array.isArray(details.calls)) return [];
+  if (!isRecord(details) || !Array.isArray(details.calls)) {
+    return [];
+  }
   return details.calls.flatMap((value: unknown) => {
-    if (!isRecord(value)) return [];
+    if (!isRecord(value)) {
+      return [];
+    }
     const call = value as Partial<Record<keyof DetailCall, unknown>>;
-    const id = asString(call.id),
-      name = asString(call.name),
-      status = DETAIL_STATUS[asString(call.status) as DetailCall["status"]];
-    if (!id || !name || !status) return [];
+    const id = asString(call.id);
+    const name = asString(call.name);
+    const status = DETAIL_STATUS[asString(call.status) as DetailCall["status"]];
+    if (!id || !name || !status) {
+      return [];
+    }
     return [
       {
         id,
@@ -101,14 +107,20 @@ export function scriptCalls(details: unknown): ScriptCall[] {
 }
 
 export function savedCalls(record: unknown): SavedCall[] {
-  if (!isRecord(record) || !Array.isArray(record.calls)) return [];
+  if (!isRecord(record) || !Array.isArray(record.calls)) {
+    return [];
+  }
   return record.calls.flatMap((value: unknown) => {
-    if (!isRecord(value)) return [];
+    if (!isRecord(value)) {
+      return [];
+    }
     const call = value as Partial<Record<keyof NestedToolCallRecord, unknown>>;
-    const id = asString(call.id),
-      name = asString(call.name),
-      status = SAVED_STATUS[asString(call.status) as NestedToolCallRecord["status"]];
-    if (!id || !name || !status) return [];
+    const id = asString(call.id);
+    const name = asString(call.name);
+    const status = SAVED_STATUS[asString(call.status) as NestedToolCallRecord["status"]];
+    if (!id || !name || !status) {
+      return [];
+    }
     return [
       {
         id,
@@ -138,7 +150,9 @@ function parseRecord(text: string): Record<string, unknown> | undefined {
  */
 export function previewArgs(preview: string): Record<string, unknown> | undefined {
   const whole = parseRecord(preview);
-  if (whole) return whole;
+  if (whole) {
+    return whole;
+  }
   // Every member before the last comma between the object's own members is whole.
   let depth = 0;
   let quoted = false;
@@ -147,20 +161,29 @@ export function previewArgs(preview: string): Record<string, unknown> | undefine
   for (let at = 0; at < preview.length; at++) {
     const char = preview[at];
     if (quoted) {
-      if (escaped) escaped = false;
-      else if (char === "\\") escaped = true;
-      else if (char === '"') quoted = false;
-    } else if (char === '"') quoted = true;
-    else if (char === "{" || char === "[") depth++;
-    else if (char === "}" || char === "]") depth--;
-    else if (char === "," && depth === 1) cut = at;
+      if (escaped) {
+        escaped = false;
+      } else if (char === "\\") {
+        escaped = true;
+      } else if (char === '"') {
+        quoted = false;
+      }
+    } else if (char === '"') {
+      quoted = true;
+    } else if (char === "{" || char === "[") {
+      depth++;
+    } else if (char === "}" || char === "]") {
+      depth--;
+    } else if (char === "," && depth === 1) {
+      cut = at;
+    }
   }
   const members = cut > 0 ? parseRecord(`${preview.slice(0, cut)}}`) : undefined;
   return members && Object.keys(members).length ? members : undefined;
 }
 
 // Pi's own renderer drops the same header, the script's status and wall time.
-const SCRIPT_HEADER = /^Script (completed|failed)\nWall time [\d.]+ seconds\nOutput:\n$/;
+const SCRIPT_HEADER = /^Script (?:completed|failed)\nWall time [\d.]+ seconds\nOutput:\n$/u;
 
 export function scriptOutput(result: AgentToolResult<unknown> | undefined): string {
   const parts = result?.content ?? [];

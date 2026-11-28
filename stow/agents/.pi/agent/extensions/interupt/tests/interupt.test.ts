@@ -30,7 +30,7 @@ function fixture(
   {
     mode = "tui",
     bindings = {},
-    previous = undefined,
+    previous,
     reason = "startup",
     prompts = [],
   }: {
@@ -47,14 +47,15 @@ function fixture(
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const pi = fakePi();
   const sessionManager = core.SessionManager.inMemory(process.cwd());
-  for (const content of prompts)
+  for (const content of prompts) {
     sessionManager.appendMessage({ role: "user", content, timestamp: 1 });
-  let editor: CustomEditor | undefined,
-    current = previous,
-    renders = 0,
-    idle = false,
-    escapes = 0,
-    notices = 0;
+  }
+  let editor: CustomEditor | undefined;
+  let current = previous;
+  let renders = 0;
+  let idle = false;
+  let escapes = 0;
+  let notices = 0;
   install(pi.api);
   const host = fake<TUI>({
     terminal: { rows: 40 } as Fake<TUI["terminal"]>,
@@ -130,7 +131,7 @@ function fixture(
         .render(100)
         .map(stripTerminalSequences)
         .find((row) => row.startsWith("╰"));
-      return border?.match(/Press Esc again to stop/)?.[0];
+      return border?.match(/Press Esc again to stop/u)?.[0];
     },
     get footer() {
       return footer;
@@ -157,7 +158,7 @@ for (const key of ["\x1b", "\x1b[27u"]) {
     assert.equal(f.editor.embedWorkingStatus, true);
     f.editor.handleInput(key);
     assert.equal(f.escapes, 0);
-    assert.match(f.status ?? "", /Press Esc again/);
+    assert.match(f.status ?? "", /Press Esc again/u);
     t.mock.timers.tick(1499);
     f.editor.handleInput(key);
     assert.equal(f.escapes, 1);
@@ -175,7 +176,7 @@ test("1.5 seconds expires the confirmation and the next Escape only arms again",
   assert.equal(f.status, undefined);
   f.editor.handleInput("\x1b");
   assert.equal(f.escapes, 0);
-  assert.match(f.status ?? "", /Press Esc again/);
+  assert.match(f.status ?? "", /Press Esc again/u);
 });
 
 test("the hint replaces Working beside the spinner without changing the layout", (t) => {
@@ -192,12 +193,16 @@ test("the hint replaces Working beside the spinner without changing the layout",
     assert.equal(f.renders, renders + 1, "arming requests a repaint");
     const armed = f.editor.render(width);
     assert.equal(armed.length, before.length, "no added rows");
-    for (const [index, row] of armed.entries())
-      if (index !== at)
+    for (const [index, row] of armed.entries()) {
+      if (index !== at) {
         assert.equal(row, before[index], "draft, cursor and other borders stay put");
+      }
+    }
     assert.equal(visibleWidth(armed[at]), width, "border does not wrap");
-    assert.match(stripTerminalSequences(armed[at]), /⠋/, "keep Pi's spinner");
-    if (width >= 60) assert.match(stripTerminalSequences(armed[at]), /⠋ Press Esc again/);
+    assert.match(stripTerminalSequences(armed[at]), /⠋/u, "keep Pi's spinner");
+    if (width >= 60) {
+      assert.match(stripTerminalSequences(armed[at]), /⠋ Press Esc again/u);
+    }
     t.mock.timers.tick(1500);
     assert.equal(f.renders, renders + 2, "expiry repaints even without keyboard input");
     assert.deepEqual(f.editor.render(width), before, "restore Pi's original working status");
@@ -249,7 +254,7 @@ test("autocomplete dismisses on one Escape without arming or aborting", async (t
   assert.equal(f.status, undefined);
   assert.equal(f.escapes, 0);
   f.editor.handleInput("\x1b");
-  assert.match(f.status ?? "", /Press Esc again/);
+  assert.match(f.status ?? "", /Press Esc again/u);
   assert.equal(f.escapes, 0);
 });
 
@@ -262,11 +267,13 @@ for (const event of ["agent_start", "agent_end", "session_shutdown", "session_st
     assert.equal(f.status, undefined);
     t.mock.timers.tick(2000);
     // After a response ends, the next one's turn shows the working indicator again.
-    if (event === "agent_end") f.emit("turn_start");
+    if (event === "agent_end") {
+      f.emit("turn_start");
+    }
     if (event !== "session_shutdown") {
       f.editor.handleInput("\x1b");
       assert.equal(f.escapes, 0);
-      assert.match(f.status ?? "", /Press Esc again/);
+      assert.match(f.status ?? "", /Press Esc again/u);
     }
   });
 }
@@ -285,7 +292,7 @@ test("while Pi compacts, Esc stays native until a turn shows the working indicat
   f.emit("turn_start");
   f.editor.handleInput("\x1b");
   assert.equal(f.escapes, 2);
-  assert.match(f.status ?? "", /Press Esc again/);
+  assert.match(f.status ?? "", /Press Esc again/u);
 });
 
 test("between responses, as while Pi waits to retry, Esc stays native", (t) => {
@@ -302,7 +309,7 @@ test("between responses, as while Pi waits to retry, Esc stays native", (t) => {
   f.emit("turn_start");
   f.editor.handleInput("\x1b");
   assert.equal(f.escapes, 2);
-  assert.match(f.status ?? "", /Press Esc again/);
+  assert.match(f.status ?? "", /Press Esc again/u);
 });
 
 test("an editor another extension set is kept, and guarded in its place", (t) => {
@@ -370,10 +377,10 @@ test("an editor the box cannot draw around gets Pi's footer back", async (t) => 
   // Another extension's editor that is not Pi's: Interupt still guards its Escape.
   class Foreign {
     text = "";
-    render = () => ["foreign editor"];
+    readonly render = () => ["foreign editor"];
     invalidate() {}
     handleInput() {}
-    getText = () => this.text;
+    readonly getText = () => this.text;
     setText(text: string) {
       this.text = text;
     }

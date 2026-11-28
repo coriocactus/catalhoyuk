@@ -17,7 +17,9 @@ export interface OpenFileRequest extends FileReference {
 }
 
 export function isOpenFileRequest(value: unknown): value is OpenFileRequest {
-  if (!value || typeof value !== "object") return false;
+  if (!value || typeof value !== "object") {
+    return false;
+  }
   const request = value as Partial<OpenFileRequest>;
   return (
     typeof request.path === "string" &&

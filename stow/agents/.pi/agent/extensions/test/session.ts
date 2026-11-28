@@ -18,7 +18,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { ai, core, themes } from "./pi.ts";
 
-export { ai };
+export { ai } from "./pi.ts";
 
 /**
  * Pi's UI as an extension sees it with no terminal: nothing shows, dialogs are cancelled, as in
@@ -140,7 +140,9 @@ export async function startSession(t: TestContext, options: SessionOptions = {})
 export async function until(ready: () => boolean, what: string, ms = 10_000): Promise<void> {
   const deadline = Date.now() + ms;
   while (!ready()) {
-    if (Date.now() > deadline) assert.fail(`Not within ${ms}ms: ${what}`);
+    if (Date.now() > deadline) {
+      assert.fail(`Not within ${ms}ms: ${what}`);
+    }
     await sleep(10);
   }
 }
@@ -148,9 +150,13 @@ export async function until(ready: () => boolean, what: string, ms = 10_000): Pr
 /** The text of each user message the model received, oldest first. */
 export function userTexts(messages: readonly Message[]): string[] {
   return messages.flatMap((message) => {
-    if (message.role !== "user") return [];
+    if (message.role !== "user") {
+      return [];
+    }
     const { content } = message;
-    if (typeof content === "string") return [content];
+    if (typeof content === "string") {
+      return [content];
+    }
     return [content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("")];
   });
 }
@@ -165,11 +171,13 @@ export const script = (code: string) =>
  */
 export function scriptReturns(session: AgentSession): unknown[] {
   return session.messages.flatMap((message) => {
-    if (message.role !== "toolResult" || message.toolName !== "codemode") return [];
+    if (message.role !== "toolResult" || message.toolName !== "codemode") {
+      return [];
+    }
     const [head, ...output] = message.content.flatMap((part) =>
       part.type === "text" ? [part.text] : [],
     );
-    assert.match(head ?? "", /^Script completed/, output.join("\n"));
-    return [JSON.parse(output.join(""))];
+    assert.match(head ?? "", /^Script completed/u, output.join("\n"));
+    return [JSON.parse(output.join("")) as unknown];
   });
 }

@@ -172,25 +172,33 @@ export class Channel {
   }
   /** Resolves once the comrade's Pi has taken the message. */
   steer(message: string): Promise<void> {
-    if (this.closed) return Promise.reject(new Error("it is no longer running"));
-    if (this.send) return this.send(message);
+    if (this.closed) {
+      return Promise.reject(new Error("it is no longer running"));
+    }
+    if (this.send) {
+      return this.send(message);
+    }
     return new Promise((resolve, reject) =>
       this.held.push({ message, settle: (error) => (error ? reject(error) : resolve()) }),
     );
   }
   /** The run's side: sends messages straight on, starting with those held meanwhile. */
   connect(send: (message: string) => Promise<void>): void {
-    if (this.closed) return;
+    if (this.closed) {
+      return;
+    }
     this.send = send;
-    for (const { message, settle } of this.held.splice(0))
+    for (const { message, settle } of this.held.splice(0)) {
       send(message).then(() => settle(), settle);
+    }
   }
   /** Takes no more messages, and refuses those held. */
   close(): void {
     this.closed = true;
     this.send = undefined;
-    for (const { settle } of this.held.splice(0))
+    for (const { settle } of this.held.splice(0)) {
       settle(new Error("it finished before your message reached it"));
+    }
   }
 }
 
@@ -200,7 +208,9 @@ export class Channel {
  * declare passes, since nothing reads it.
  */
 function isPart(part: unknown): boolean {
-  if (typeof part !== "object" || part === null || !("type" in part)) return false;
+  if (typeof part !== "object" || part === null || !("type" in part)) {
+    return false;
+  }
   switch (part.type) {
     case "text":
       return "text" in part && typeof part.text === "string";
@@ -232,12 +242,22 @@ function isPart(part: unknown): boolean {
  * role, a result's call, and every part of the content.
  */
 export function isConversationMessage(message: unknown): message is AgentMessage {
-  if (typeof message !== "object" || message === null) return false;
-  if (!("role" in message) || !("content" in message)) return false;
+  if (typeof message !== "object" || message === null) {
+    return false;
+  }
+  if (!("role" in message) || !("content" in message)) {
+    return false;
+  }
   const { role, content } = message;
-  if (role === "user" && typeof content === "string") return true;
-  if (!Array.isArray(content) || !content.every(isPart)) return false;
-  if (role === "user" || role === "assistant") return true;
+  if (role === "user" && typeof content === "string") {
+    return true;
+  }
+  if (!Array.isArray(content) || !content.every(isPart)) {
+    return false;
+  }
+  if (role === "user" || role === "assistant") {
+    return true;
+  }
   return role === "toolResult" && "toolCallId" in message && typeof message.toolCallId === "string";
 }
 
@@ -246,15 +266,22 @@ const RESULT_MAX = 32_000;
 
 /** A message as a row keeps it: images dropped, as rows draw none, and long results cut. */
 export function lean(message: AgentMessage): AgentMessage {
-  if (message.role === "user" && Array.isArray(message.content))
+  if (message.role === "user" && Array.isArray(message.content)) {
     return { ...message, content: message.content.filter((part) => part.type !== "image") };
-  if (message.role !== "toolResult") return message;
+  }
+  if (message.role !== "toolResult") {
+    return message;
+  }
   const content = message.content.flatMap((part) => {
-    if (part.type === "image") return [];
+    if (part.type === "image") {
+      return [];
+    }
     // A part of a type Pi does not declare has no text to cut.
-    if (part.type !== "text" || part.text.length <= RESULT_MAX) return [part];
+    if (part.type !== "text" || part.text.length <= RESULT_MAX) {
+      return [part];
+    }
     // Not between the halves of a surrogate pair.
-    const end = /[\uD800-\uDBFF]/.test(part.text[RESULT_MAX - 1] ?? "")
+    const end = /[\uD800-\uDBFF]/u.test(part.text[RESULT_MAX - 1] ?? "")
       ? RESULT_MAX - 1
       : RESULT_MAX;
     return [{ ...part, text: `${part.text.slice(0, end)}\n…` }];
@@ -285,13 +312,15 @@ export async function prompt(
   let blocks = "";
   const images: ImageContent[] = [];
   for (const file of files) {
-    if ((await stat(file)).size === 0) continue;
+    if ((await stat(file)).size === 0) {
+      continue;
+    }
     const mimeType = await detectSupportedImageMimeTypeFromFile(file);
     if (mimeType) {
       images.push({ type: "image", mimeType, data: (await readFile(file)).toString("base64") });
       blocks += `<file name="${file}"></file>\n`;
     } else {
-      const content = (await readFile(file, "utf8")).replace(/^\uFEFF/, "");
+      const content = (await readFile(file, "utf8")).replace(/^\uFEFF/u, "");
       blocks += `<file name="${file}">\n${content}\n</file>\n`;
     }
   }
@@ -307,21 +336,23 @@ const DIALOGS: ReadonlySet<RpcExtensionUIRequest["method"]> = new Set([
 ]);
 
 /** Markdown's marks around and before words, which a one-line excerpt does without. */
-const MARKS = /(\*\*|`)|^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*)/g;
+const MARKS = /(?:\*\*|`)|^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*)/gu;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: a model's text may carry escapes.
-const CONTROLS = /[\x00-\x08\x0b-\x1f\x7f]+/g;
+const CONTROLS = /[\x00-\x08\x0b-\x1f\x7f]+/gu;
 /** Words a full stop ends without ending a sentence. */
-const ABBREVIATIONS = /(?:^|\W)(?:e\.g|i\.e|etc|vs|cf|approx|incl|no|fig|eq|ch|sec|v\d*)$/i;
+const ABBREVIATIONS = /(?:^|\W)(?:e\.g|i\.e|etc|vs|cf|approx|incl|no|fig|eq|ch|sec|v\d*)$/iu;
 const SAID_MAX = 200;
 
 /** Where the text's last complete sentence or line ends, or -1 with none. */
 function completeEnd(text: string): number {
   let end = text.lastIndexOf("\n");
   // A colon mid-line introduces what follows, so only a line break ends what it begins.
-  for (const match of text.matchAll(/[.!?](?=\s)/g)) {
+  for (const match of text.matchAll(/[.!?](?=\s)/gu)) {
     const before = text.slice(Math.max(0, match.index - 12), match.index);
     // A sentence ends after a word: not a list number, a version, or an abbreviation.
-    if (!/[\p{L})"'\]]$/u.test(before) || ABBREVIATIONS.test(before)) continue;
+    if (!/[\p{L})"'\]]$/u.test(before) || ABBREVIATIONS.test(before)) {
+      continue;
+    }
     end = Math.max(end, match.index + 1);
   }
   return end;
@@ -332,13 +363,17 @@ function prose(lines: string[]): string[] {
   const kept: string[] = [];
   let fenced = false;
   for (const line of lines) {
-    if (/^\s*(```|~~~)/.test(line)) {
+    if (/^\s*(?:```|~~~)/u.test(line)) {
       fenced = !fenced;
       continue;
     }
-    if (fenced || /^\s*\|/.test(line) || /^\s*([-*_]\s*){3,}$/.test(line)) continue;
-    const plain = line.replace(MARKS, "").replace(CONTROLS, " ").replace(/\s+/g, " ").trim();
-    if (/\p{L}/u.test(plain)) kept.push(plain);
+    if (fenced || /^\s*\|/u.test(line) || /^\s*(?:[-*_]\s*){3,}$/u.test(line)) {
+      continue;
+    }
+    const plain = line.replace(MARKS, "").replace(CONTROLS, " ").replace(/\s+/gu, " ").trim();
+    if (/\p{L}/u.test(plain)) {
+      kept.push(plain);
+    }
   }
   return kept;
 }
@@ -350,9 +385,13 @@ function prose(lines: string[]): string[] {
  */
 export function lastSaid(text: string, whole = false): string | undefined {
   const end = whole ? text.length : completeEnd(text);
-  if (end <= 0) return undefined;
+  if (end <= 0) {
+    return undefined;
+  }
   const line = prose(text.slice(0, end).split("\n")).at(-1);
-  if (!line) return undefined;
+  if (!line) {
+    return undefined;
+  }
   const characters = Array.from(line);
   return characters.length > SAID_MAX ? `${characters.slice(0, SAID_MAX - 1).join("")}…` : line;
 }
@@ -389,11 +428,15 @@ export function emptyUsage(): Usage {
 
 /** Adds one message's usage to a total. A saved message may lack parts of it. */
 export function addUsage(total: Usage, usage: Partial<Usage> | undefined): void {
-  if (!usage) return;
-  for (const key of ["input", "output", "cacheRead", "cacheWrite", "totalTokens"] as const)
+  if (!usage) {
+    return;
+  }
+  for (const key of ["input", "output", "cacheRead", "cacheWrite", "totalTokens"] as const) {
     total[key] += usage[key] ?? 0;
-  for (const key of ["input", "output", "cacheRead", "cacheWrite", "total"] as const)
+  }
+  for (const key of ["input", "output", "cacheRead", "cacheWrite", "total"] as const) {
     total.cost[key] += usage.cost?.[key] ?? 0;
+  }
 }
 
 export async function run(
@@ -417,14 +460,17 @@ export async function run(
     messages: [],
   };
   let first: Awaited<ReturnType<typeof prompt>> | undefined;
-  if (!state.aborted)
+  if (!state.aborted) {
     try {
       first = await prompt(request.task, request.files);
     } catch (error) {
       state.errorMessage = `Could not attach a file: ${error instanceof Error ? error.message : error}`;
     }
+  }
   // Stopped while its files were read.
-  if (signal?.aborted) state.aborted = true;
+  if (signal?.aborted) {
+    state.aborted = true;
+  }
   if (!first || state.aborted) {
     channel?.close();
     return state;
@@ -446,10 +492,14 @@ export async function run(
   };
   /** Takes in what the streaming block says, once some of it has not been read. */
   const read = () => {
-    if (!unread) return;
+    if (!unread) {
+      return;
+    }
     unread = false;
     const said = blockThinking ? lastTitle(block) : lastSaid(block);
-    if (said) say(said);
+    if (said) {
+      say(said);
+    }
   };
   const progress = () => {
     clearTimeout(trailing);
@@ -457,7 +507,9 @@ export async function run(
     reported = Date.now();
     read();
     state.work = ledger.snapshot();
-    if (turn) state.activity.turn = turn;
+    if (turn) {
+      state.activity.turn = turn;
+    }
     onProgress({
       ...state,
       usage: structuredClone(state.usage),
@@ -467,9 +519,13 @@ export async function run(
   };
   // Streamed text arrives many times a second: report it at most every STREAM_MS.
   const streamed = () => {
-    if (trailing) return;
+    if (trailing) {
+      return;
+    }
     const wait = reported + STREAM_MS - Date.now();
-    if (wait <= 0) return progress();
+    if (wait <= 0) {
+      return progress();
+    }
     trailing = setTimeout(progress, wait);
     trailing.unref();
   };
@@ -482,10 +538,14 @@ export async function run(
   };
   /** Folds in the provider's cumulative usage for the streaming message. */
   const count = (usage: Usage | undefined) => {
-    if (!usage || !state.streamed) return;
+    if (!usage || !state.streamed) {
+      return;
+    }
     state.streamed.input = (usage.input ?? 0) + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0);
     if (usage.output > counted) {
-      if (counted > 0) state.streamed.output = usage.output;
+      if (counted > 0) {
+        state.streamed.output = usage.output;
+      }
       counted = usage.output;
     }
   };
@@ -500,7 +560,9 @@ export async function run(
       state.activity = { state: next, since: Date.now(), ...(label ? { detail: label } : {}) };
       return progress();
     }
-    if (delta) streamed();
+    if (delta) {
+      streamed();
+    }
   };
 
   // RPC mode writes one record per line: session events in the shape Pi's JsonAgentSessionEvent
@@ -516,25 +578,33 @@ export async function run(
     // These repeat messages already read, one of them every message of the run: about a third
     // of what Pi writes. Told apart by how Pi starts each record, so none is parsed. A record
     // that starts otherwise is parsed, and ignored below.
-    if (SKIPPED.some((start) => line.startsWith(start))) return;
+    if (SKIPPED.some((start) => line.startsWith(start))) {
+      return;
+    }
     let event: JsonAgentSessionEvent | RpcResponse | RpcExtensionUIRequest;
     try {
       event = JSON.parse(line);
     } catch {
       return; // RPC mode reserves stdout for records; tolerate anything else.
     }
-    if (typeof event !== "object" || event === null) return;
+    if (typeof event !== "object" || event === null) {
+      return;
+    }
     switch (event.type) {
       case "response":
         return answer(event);
       case "extension_ui_request":
         return ask(event);
       case "agent_settled":
-        if (!going) return;
+        if (!going) {
+          return;
+        }
         going = false;
         return settled();
       case "message_start":
-        if (event.message?.role !== "assistant") return;
+        if (event.message?.role !== "assistant") {
+          return;
+        }
         began();
         count(event.message.usage);
         return;
@@ -543,13 +613,17 @@ export async function run(
         // type its record declares. One of another kind, or not in shape, is passed over.
         const message = isConversationMessage(event.message) ? event.message : undefined;
         // Its conversation in this run, for its row to show as mirage shows Pi's own.
-        if (message) state.messages.push(lean(message));
+        if (message) {
+          state.messages.push(lean(message));
+        }
         // Pi saves each message as it ends: the comrade has its task.
         if (message?.role === "user" && !state.asked) {
           state.asked = true;
           return progress();
         }
-        if (message?.role !== "assistant") return progress();
+        if (message?.role !== "assistant") {
+          return progress();
+        }
         // What streamed since the last report, such as a thought that ended the message.
         read();
         state.turns++;
@@ -566,23 +640,31 @@ export async function run(
         if (text) {
           state.text = text;
           const said = lastSaid(text, true);
-          if (said) say(said);
+          if (said) {
+            say(said);
+          }
         }
         return progress();
       }
       case "tool_execution_start":
-        if (!event.toolName || !event.toolCallId) return;
+        if (!event.toolName || !event.toolCallId) {
+          return;
+        }
         state.calls++;
         ledger.start(event.toolCallId, event.toolName, event.args);
         state.activity = { state: "running", since: Date.now() };
         return progress();
       case "tool_execution_end":
-        if (!event.toolCallId) return;
+        if (!event.toolCallId) {
+          return;
+        }
         ledger.end(event.toolCallId, Boolean(event.isError), event.result);
         return progress();
       case "message_update": {
         // The first update of a message Pi did not announce starts it.
-        if (!state.streamed) began();
+        if (!state.streamed) {
+          began();
+        }
         count(event.usage);
         const update = event.assistantMessageEvent;
         switch (update?.type) {
@@ -605,8 +687,9 @@ export async function run(
           case "toolcall_start":
             return enter("calling", update.toolName || state.activity.detail, "", true);
           case "toolcall_delta":
-            if (state.activity.state === "calling")
+            if (state.activity.state === "calling") {
               enter("calling", state.activity.detail, update.delta);
+            }
             return;
           default:
             return;
@@ -615,7 +698,9 @@ export async function run(
       case "turn_start":
         turn = state.turns + 1;
         // What it said is kept, marked as from an earlier turn, until it says more.
-        if (state.said) state.saidBefore = true;
+        if (state.said) {
+          state.saidBefore = true;
+        }
         return enter("waiting");
       // A request is out, and nothing has come back yet.
       case "agent_start":
@@ -625,7 +710,9 @@ export async function run(
         return enter("waiting");
       case "auto_retry_end":
         // A retry that gave up sends no request.
-        if (event.success !== false) enter("waiting");
+        if (event.success !== false) {
+          enter("waiting");
+        }
         return;
       case "auto_retry_start": {
         const attempt =
@@ -648,7 +735,9 @@ export async function run(
     const flush = () => {
       const rest = partial.join("");
       partial = [];
-      if (rest) handle(rest);
+      if (rest) {
+        handle(rest);
+      }
     };
     let killer: ReturnType<typeof setTimeout> | undefined;
     let deadline: ReturnType<typeof setTimeout> | undefined;
@@ -702,19 +791,22 @@ export async function run(
     const inFlight = new Set<Promise<unknown>>();
     let last: Promise<unknown> = Promise.resolve();
     const write = (record: RpcCommand | RpcExtensionUIResponse) => {
-      if (!ended && stdin.writable) stdin.write(`${JSON.stringify(record)}\n`);
+      if (!ended && stdin.writable) {
+        stdin.write(`${JSON.stringify(record)}\n`);
+      }
     };
     const command = (record: RpcCommand) => {
       const response = last.then(
         () =>
           new Promise<RpcResponse>((reply) => {
-            if (ended)
+            if (ended) {
               return reply({
                 type: "response",
                 command: record.type,
                 success: false,
                 error: "Pi exited",
               });
+            }
             const id = `comrade-${++sent}`;
             answers.set(id, reply);
             write({ ...record, id });
@@ -726,9 +818,13 @@ export async function run(
       return response;
     };
     answer = (response) => {
-      if (response.id === undefined) return;
+      if (response.id === undefined) {
+        return;
+      }
       const reply = answers.get(response.id);
-      if (!reply) return;
+      if (!reply) {
+        return;
+      }
       answers.delete(response.id);
       // Accepted: it runs now, or in the run going now. Noted as the response is read, since the
       // rest of its chunk may hold that run's whole course, up to its agent_settled.
@@ -736,13 +832,15 @@ export async function run(
         response.success &&
         response.command === "prompt" &&
         response.data?.disposition !== "handled"
-      )
+      ) {
         going = true;
+      }
       reply(response);
     };
     ask = (request) => {
-      if (DIALOGS.has(request.method))
+      if (DIALOGS.has(request.method)) {
         write({ type: "extension_ui_response", id: request.id, cancelled: true });
+      }
     };
 
     // Closing stdin asks Pi to shut down, which aborts any run, so only once the comrade has
@@ -750,7 +848,9 @@ export async function run(
     // that does not exit in time is stopped.
     const end = () => {
       channel?.close();
-      if (ended) return;
+      if (ended) {
+        return;
+      }
       ended = true;
       clearTimeout(deadline);
       signal?.removeEventListener("abort", abort);
@@ -771,24 +871,33 @@ export async function run(
         message: steering(message),
         streamingBehavior: "steer",
       });
-      if (!response.success) throw new Error(response.error);
-      if (response.command === "prompt" && response.data?.disposition === "handled")
+      if (!response.success) {
+        throw new Error(response.error);
+      }
+      if (response.command === "prompt" && response.data?.disposition === "handled") {
         throw new Error("an extension in its Pi took it instead");
+      }
     };
     // Settled: once Pi has answered every prompt in flight, the comrade is done unless one of
     // them started another run, whose end settles it in turn. One settling at a time.
     let settling = Promise.resolve();
     settled = () => {
       settling = settling.then(async () => {
-        while (inFlight.size && !ended) await Promise.all(inFlight);
-        if (going || state.aborted || ended) return;
+        while (inFlight.size && !ended) {
+          await Promise.all(inFlight);
+        }
+        if (going || state.aborted || ended) {
+          return;
+        }
         stands = true;
         end();
       });
     };
 
     const abort = () => {
-      if (ended) return;
+      if (ended) {
+        return;
+      }
       state.aborted = true;
       ended = true;
       channel?.close();
@@ -798,12 +907,15 @@ export async function run(
       killer.unref();
     };
     const finish = () => {
-      if (finished) return;
+      if (finished) {
+        return;
+      }
       finished = true;
       ended = true;
       channel?.close();
-      for (const [id, reply] of answers)
+      for (const [id, reply] of answers) {
         reply({ id, type: "response", command: "", success: false, error: "Pi exited" });
+      }
       answers.clear();
       signal?.removeEventListener("abort", abort);
       clearTimeout(killer);
@@ -819,7 +931,9 @@ export async function run(
     if (request.timeoutMs !== undefined) {
       deadline = setTimeout(
         () => {
-          if (ended) return;
+          if (ended) {
+            return;
+          }
           state.timedOut = true;
           abort();
         },
@@ -839,7 +953,9 @@ export async function run(
         from = end + 1;
         handle(line);
       }
-      if (from < chunk.length) partial.push(chunk.slice(from));
+      if (from < chunk.length) {
+        partial.push(chunk.slice(from));
+      }
     });
     stderr.setEncoding("utf8");
     stderr.on("data", (chunk: string) => {
@@ -854,17 +970,23 @@ export async function run(
       ...(task.images.length ? { images: task.images } : {}),
       streamingBehavior: "followUp",
     }).then((response) => {
-      if (finished) return;
+      if (finished) {
+        return;
+      }
       if (!response.success) {
         state.errorMessage = response.error;
         end();
-      } else if (response.command === "prompt" && response.data?.disposition === "handled") end();
+      } else if (response.command === "prompt" && response.data?.disposition === "handled") {
+        end();
+      }
     });
     // After the prompt, so a message held until now reaches the run it started.
     channel?.connect(steer);
 
     child.on("error", (error) => {
-      if (child.pid !== undefined) return;
+      if (child.pid !== undefined) {
+        return;
+      }
       state.errorMessage = `Could not start pi: ${error.message}`;
       finish();
     });

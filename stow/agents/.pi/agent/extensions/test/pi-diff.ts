@@ -26,7 +26,7 @@ import { fileURLToPath } from "node:url";
 import { dependencyRoot, pkg, version } from "./pi-package.ts";
 
 const CODING_AGENT = "@earendil-works/pi-coding-agent";
-const PI_PACKAGE = /^@earendil-works\/[^/]+$/;
+const PI_PACKAGE = /^@earendil-works\/[^/]+$/u;
 const root = fileURLToPath(new URL("..", import.meta.url));
 const manifestPath = join(root, "package.json");
 export const reviewed: unknown = JSON.parse(readFileSync(manifestPath, "utf8")).piReviewed;
@@ -34,7 +34,7 @@ export const reviewed: unknown = JSON.parse(readFileSync(manifestPath, "utf8")).
 /** Pi packages of one release, by package name. */
 export interface Release {
   version: string;
-  dir(name: string): string;
+  dir: (name: string) => string;
 }
 
 export const installed: Release = {
@@ -47,14 +47,16 @@ export type Imports = Map<string, Map<string, Set<string>>>;
 
 /** Adds one file's Pi imports. Throws on import forms that cannot be traced to a module. */
 export function importsIn(file: string, source: string, imports: Imports = new Map()): Imports {
-  if (/import\s*\(\s*["']@earendil-works\/|import\s+["']@earendil-works\//.test(source))
+  if (/import\s*\(\s*["']@earendil-works\/|import\s+["']@earendil-works\//u.test(source)) {
     throw new Error(`${file}: import Pi symbols by name so upgrade review watches their modules.`);
+  }
   const statements =
-    /\b(?:import|export)\s+(?:type\s+)?([^;]*?)\s+from\s+["'](@earendil-works\/[^"']+)["']/g;
-  for (const [, clause, name] of source.matchAll(statements)) {
-    const names = /^\{([^}]*)\}$/.exec(clause.trim())?.[1];
-    if (names === undefined || !PI_PACKAGE.test(name))
+    /\b(?:import|export)\s+(?:type\s+)?(?<clause>[^;]*?)\s+from\s+["'](?<name>@earendil-works\/[^"']+)["']/gu;
+  for (const { groups: { clause, name } = {} } of source.matchAll(statements)) {
+    const names = /^\{(?<names>[^}]*)\}$/u.exec(clause.trim())?.groups?.names;
+    if (names === undefined || !PI_PACKAGE.test(name)) {
       throw new Error(`${file}: use named imports from the ${name} package entry point.`);
+    }
     const symbols = imports.get(name) ?? new Map<string, Set<string>>();
     imports.set(name, symbols);
     for (const [, symbol] of listed(names)) {
@@ -70,18 +72,21 @@ export function importsIn(file: string, source: string, imports: Imports = new M
  * extension. Throws on a dynamic import in a file that names none, which could not be watched.
  */
 export function pathsIn(file: string, source: string): string[] {
-  const paths = [...source.matchAll(/["'`](dist\/[\w./-]+)\.js["'`]/g)].map(([, path]) => path);
-  if (/\bimport\s*\(/.test(source) && !paths.length)
+  const paths = [...source.matchAll(/["'`](?<path>dist\/[\w./-]+)\.js["'`]/gu)].map(
+    ({ groups: { path } = {} }) => path,
+  );
+  if (/\bimport\s*\(/u.test(source) && !paths.length) {
     throw new Error(
       `${file}: a dynamic import must name the Pi module it loads as a "dist/….js" literal, so upgrade review watches it.`,
     );
+  }
   return paths;
 }
 
 /** Extension code: everything except tests and test support. */
 function sources(): [file: string, source: string][] {
   return globSync("**/*.ts", { cwd: root })
-    .filter((file) => !/^(?:node_modules|test)\//.test(file) && !file.includes("/tests/"))
+    .filter((file) => !/^(?:node_modules|test)\//u.test(file) && !file.includes("/tests/"))
     .sort()
     .map((file) => [file, readFileSync(join(root, file), "utf8")]);
 }
@@ -89,16 +94,20 @@ function sources(): [file: string, source: string][] {
 /** Pi imports of extension code. */
 export function piImports(): Imports {
   const imports: Imports = new Map();
-  for (const [file, source] of sources()) importsIn(file, source, imports);
+  for (const [file, source] of sources()) {
+    importsIn(file, source, imports);
+  }
   return imports;
 }
 
 /** Modules of Pi's own package that extension code loads by path: module -> loading files. */
 export function piPaths(): Map<string, Set<string>> {
   const paths = new Map<string, Set<string>>();
-  for (const [file, source] of sources())
-    for (const path of pathsIn(file, source))
+  for (const [file, source] of sources()) {
+    for (const path of pathsIn(file, source)) {
       paths.set(path, (paths.get(path) ?? new Set<string>()).add(file));
+    }
+  }
   return paths;
 }
 
@@ -107,8 +116,8 @@ function listed(list: string): [string, string][] {
   return list.split(",").flatMap((item): [string, string][] => {
     const [original, local = original] = item
       .trim()
-      .replace(/^type\s+/, "")
-      .split(/\s+as\s+/);
+      .replace(/^type\s+/u, "")
+      .split(/\s+as\s+/u);
     return original ? [[local, original]] : [];
   });
 }
@@ -116,7 +125,9 @@ function listed(list: string): [string, string][] {
 function typesEntry(dir: string): string {
   const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
   const types = manifest.exports?.["."]?.types ?? manifest.types ?? manifest.typings;
-  if (typeof types !== "string") throw new Error(`${manifest.name} declares no types entry.`);
+  if (typeof types !== "string") {
+    throw new Error(`${manifest.name} declares no types entry.`);
+  }
   return join(dir, types);
 }
 
@@ -138,10 +149,12 @@ export function definingModule(
 ): Location | undefined {
   const visited = new Set<string>();
   const search = (name: string, file: string | undefined, wanted: string): Location | undefined => {
-    if (!file || visited.has(`${file}\0${wanted}`) || !existsSync(file)) return undefined;
+    if (!file || visited.has(`${file}\0${wanted}`) || !existsSync(file)) {
+      return undefined;
+    }
     visited.add(`${file}\0${wanted}`);
     const source = readFileSync(file, "utf8");
-    const here = { name, module: relative(release.dir(name), file).replace(/\.d\.ts$/, "") };
+    const here = { name, module: relative(release.dir(name), file).replace(/\.d\.ts$/u, "") };
     const follow = (target: string, imported: string) =>
       target.startsWith(".")
         ? search(name, declarationFile(file, target), imported)
@@ -150,27 +163,43 @@ export function definingModule(
           : undefined;
     const kinds = "class|function|const|let|var|interface|type|enum|namespace";
     const declaration = `^export\\s+(?:declare\\s+)?(?:abstract\\s+)?(?:${kinds})\\s+${wanted}\\b`;
-    if (new RegExp(declaration, "m").test(source)) return here;
+    if (new RegExp(declaration, "mu").test(source)) {
+      return here;
+    }
     // `export { a as b } from "..."`, or `export { b }` of an import or local declaration.
-    const lists = /^export\s+(?:type\s+)?\{([^}]*)\}\s*(?:from\s*["']([^"']+)["'])?/gm;
-    for (const [, list, target] of source.matchAll(lists))
+    const lists =
+      /^export\s+(?:type\s+)?\{(?<list>[^}]*)\}\s*(?:from\s*["'](?<target>[^"']+)["'])?/gmu;
+    for (const { groups: { list, target } = {} } of source.matchAll(lists)) {
       for (const [exported, original] of listed(list)) {
-        if (exported !== wanted) continue;
-        if (target) return follow(target, original);
-        const imports = /^import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*["']([^"']+)["']/gm;
-        for (const [, names, from] of source.matchAll(imports))
-          for (const [local, imported] of listed(names))
-            if (local === original) return follow(from, imported);
+        if (exported !== wanted) {
+          continue;
+        }
+        if (target) {
+          return follow(target, original);
+        }
+        const imports =
+          /^import\s+(?:type\s+)?\{(?<names>[^}]*)\}\s*from\s*["'](?<from>[^"']+)["']/gmu;
+        for (const { groups: { names, from } = {} } of source.matchAll(imports)) {
+          for (const [local, imported] of listed(names)) {
+            if (local === original) {
+              return follow(from, imported);
+            }
+          }
+        }
         return here;
       }
-    for (const [, target] of source.matchAll(/^export\s+\*\s+from\s*["']([^"']+)["']/gm)) {
+    }
+    const stars = /^export\s+\*\s+from\s*["'](?<target>[^"']+)["']/gmu;
+    for (const { groups: { target } = {} } of source.matchAll(stars)) {
       const found = follow(target, wanted);
-      if (found) return found;
+      if (found) {
+        return found;
+      }
     }
     return undefined;
   };
   const declarationFile = (from: string, target: string): string => {
-    const stem = join(dirname(from), target).replace(/\.(?:d\.ts|ts|js)$/, "");
+    const stem = join(dirname(from), target).replace(/\.(?:d\.ts|ts|js)$/u, "");
     return existsSync(`${stem}.d.ts`) ? `${stem}.d.ts` : join(stem, "index.d.ts");
   };
   return search(name, typesEntry(release.dir(name)), symbol);
@@ -184,30 +213,37 @@ export interface Watched extends Location {
 
 export function watchedModules(release: Release = installed): Watched[] {
   const modules = new Map<string, Watched>();
-  for (const [name, symbols] of piImports())
+  for (const [name, symbols] of piImports()) {
     for (const [symbol, users] of symbols) {
       const location = definingModule(release, name, symbol);
-      if (!location)
+      if (!location) {
         throw new Error(`Pi ${release.version}: cannot trace ${symbol} from ${name} to a module.`);
+      }
       const key = `${location.name}/${location.module}`;
       const entry = modules.get(key) ?? { ...location, symbols: new Map(), users: new Set() };
       entry.symbols.set(symbol, name);
-      for (const user of users) entry.users.add(user);
+      for (const user of users) {
+        entry.users.add(user);
+      }
       modules.set(key, entry);
     }
+  }
   for (const [module, users] of piPaths()) {
     const key = `${CODING_AGENT}/${module}`;
-    if (!existsSync(join(release.dir(CODING_AGENT), `${module}.js`)))
+    if (!existsSync(join(release.dir(CODING_AGENT), `${module}.js`))) {
       throw new Error(
         `Pi ${release.version}: ${module}.js, which ${[...users].join(", ")} loads, is gone.`,
       );
+    }
     const entry = modules.get(key) ?? {
       name: CODING_AGENT,
       module,
       symbols: new Map(),
       users: new Set(),
     };
-    for (const user of users) entry.users.add(user);
+    for (const user of users) {
+      entry.users.add(user);
+    }
     modules.set(key, entry);
   }
   return [...modules.values()].sort(
@@ -216,7 +252,7 @@ export function watchedModules(release: Release = installed): Watched[] {
 }
 
 function compareVersions(a: string, b: string): number {
-  const [x, y] = [a, b].map((value) => value.split(/[.+-]/).slice(0, 3).map(Number));
+  const [x, y] = [a, b].map((value) => value.split(/[.+-]/u).slice(0, 3).map(Number));
   return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
 }
 
@@ -226,18 +262,23 @@ function compareVersions(a: string, b: string): number {
  * packages in lockstep, so each is fetched at the release's own version.
  */
 export function release(at: string): Release {
-  if (at === version) return installed;
+  if (at === version) {
+    return installed;
+  }
   const releases = dirname(dirname(dirname(dirname(pkg))));
   const managed = join(releases, at, "node_modules");
-  if (basename(releases) === "releases" && existsSync(join(managed, CODING_AGENT)))
+  if (basename(releases) === "releases" && existsSync(join(managed, CODING_AGENT))) {
     return { version: at, dir: (name) => join(managed, name) };
+  }
   const cache = mkdtempSync(join(tmpdir(), `pi-${at}-`));
   console.log(`Pi ${at} is not installed; fetching its packages from npm into ${cache}.\n`);
   return {
     version: at,
     dir(name) {
       const target = join(cache, name);
-      if (existsSync(target)) return target;
+      if (existsSync(target)) {
+        return target;
+      }
       const packed = execFileSync(
         "npm",
         ["pack", `${name}@${at}`, "--json", "--pack-destination", cache],
@@ -268,8 +309,8 @@ function distFiles(dir: string): string[] {
 function review(from: Release, to: Release): void {
   console.log(`Pi ${from.version} -> ${to.version}\n`);
   const changelog = read(join(to.dir(CODING_AGENT), "CHANGELOG.md")) ?? "";
-  const sections = changelog.split(/^(?=## \[)/m).filter((section) => {
-    const at = /^## \[([^\]]+)\]/.exec(section)?.[1];
+  const sections = changelog.split(/^(?=## \[)/mu).filter((section) => {
+    const at = /^## \[(?<version>[^\]]+)\]/u.exec(section)?.groups?.version;
     return (
       at !== undefined &&
       compareVersions(at, from.version) > 0 &&
@@ -286,9 +327,12 @@ function review(from: Release, to: Release): void {
     const before = [...symbols].map(([symbol, imported]) => definingModule(from, imported, symbol));
     const previous = before.find((location) => location !== undefined) ?? { name, module };
     const notes: string[] = [];
-    if (before.includes(undefined)) notes.push(`exports new in ${to.version}`);
-    if (previous.name !== name || previous.module !== module)
+    if (before.includes(undefined)) {
+      notes.push(`exports new in ${to.version}`);
+    }
+    if (previous.name !== name || previous.module !== module) {
       notes.push(`moved from ${previous.name}/${previous.module}`);
+    }
     let changed = false;
     for (const extension of [".js", ".d.ts"]) {
       const paths = [
@@ -297,7 +341,9 @@ function review(from: Release, to: Release): void {
       ];
       diffed.add(`${previous.name}/${previous.module}${extension}`);
       diffed.add(`${name}/${module}${extension}`);
-      if (read(paths[0]) === read(paths[1])) continue;
+      if (read(paths[0]) === read(paths[1])) {
+        continue;
+      }
       changed = true;
       const labels = [
         `${from.version}/${previous.name}/${previous.module}${extension}`,
@@ -309,7 +355,9 @@ function review(from: Release, to: Release): void {
         ["-u", "--label", labels[0], "--label", labels[1], files[0], files[1]],
         { encoding: "utf8" },
       );
-      if (diff.status !== 1) throw new Error(`diff failed: ${diff.stderr || diff.error}`);
+      if (diff.status !== 1) {
+        throw new Error(`diff failed: ${diff.stderr || diff.error}`);
+      }
       diffs.push(diff.stdout);
     }
     const imported = `${[...symbols.keys()].join(", ") || "loaded by path"} <- ${[...users].join(", ")}`;
@@ -317,15 +365,21 @@ function review(from: Release, to: Release): void {
     const note = notes.length ? ` [${notes.join("; ")}]` : "";
     console.log(`${status} ${name}/${module} (${imported})${note}`);
   }
-  if (diffs.length) console.log(`\n== Diffs of changed modules\n\n${diffs.join("\n")}`);
+  if (diffs.length) {
+    console.log(`\n== Diffs of changed modules\n\n${diffs.join("\n")}`);
+  }
 
   const others: string[] = [];
   for (const name of new Set(watched.map((entry) => entry.name))) {
     const files = new Set([...distFiles(from.dir(name)), ...distFiles(to.dir(name))]);
     for (const file of [...files].sort()) {
-      if (diffed.has(`${name}/${file}`)) continue;
+      if (diffed.has(`${name}/${file}`)) {
+        continue;
+      }
       const [a, b] = [read(join(from.dir(name), file)), read(join(to.dir(name), file))];
-      if (a === b) continue;
+      if (a === b) {
+        continue;
+      }
       const status = a === undefined ? "added  " : b === undefined ? "removed" : "changed";
       others.push(`${status} ${name}/${file}`);
     }
@@ -345,18 +399,28 @@ function main(args: string[]): void {
   }
   if (args.includes("--reviewed")) {
     const text = readFileSync(manifestPath, "utf8");
-    if (!/"piReviewed":/.test(text)) throw new Error("package.json has no piReviewed field.");
-    const updated = text.replace(/("piReviewed":\s*)"[^"]*"/, `$1${JSON.stringify(version)}`);
+    if (!/"piReviewed":/u.test(text)) {
+      throw new Error("package.json has no piReviewed field.");
+    }
+    const updated = text.replace(
+      /(?<key>"piReviewed":\s*)"[^"]*"/u,
+      `$<key>${JSON.stringify(version)}`,
+    );
     writeFileSync(manifestPath, updated);
     console.log(`Recorded Pi ${version} as reviewed in package.json. Commit it with the upgrade.`);
     return;
   }
   const from = args[0] ?? reviewed;
-  if (typeof from !== "string" || !/^\d+\.\d+\.\d+/.test(from))
+  if (typeof from !== "string" || !/^\d+\.\d+\.\d+/u.test(from)) {
     throw new Error("Pass a Pi version, or set piReviewed in package.json.");
-  if (from === version)
+  }
+  if (from === version) {
     console.log(`Pi ${version} is the reviewed release. Pass an older version to compare.`);
-  else review(release(from), installed);
+  } else {
+    review(release(from), installed);
+  }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main(process.argv.slice(2));
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2));
+}

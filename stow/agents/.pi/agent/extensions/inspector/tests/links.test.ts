@@ -29,7 +29,9 @@ after(() => rmSync(root, { recursive: true, force: true }));
 
 const waitFor = async (predicate: () => boolean, what: string) => {
   for (let i = 0; i < 400; i++) {
-    if (predicate()) return;
+    if (predicate()) {
+      return;
+    }
     await delay(5);
   }
   throw new Error(`Timed out waiting for ${what}`);
@@ -99,7 +101,7 @@ async function clicking() {
   // Pi's own screen, with the opener its options give it, which the patch wraps.
   const screen = Object.assign(Object.create(tui.TuiAltScreen.prototype), {
     openUrl: (url: string) => void opened.push(url),
-  }) as { openUrl(url: string): void; handleSelectionMouseEvent(event: object): void };
+  }) as { openUrl: (url: string) => void; handleSelectionMouseEvent: (event: object) => void };
   // A middle-button press, which Pi's selection ignores once the opener is wrapped.
   const press = () => screen.handleSelectionMouseEvent({ button: 1, release: false, x: 0, y: 0 });
   const oldVisual = process.env.VISUAL;
@@ -126,8 +128,11 @@ async function clicking() {
     async done() {
       await pi.event("session_shutdown");
       process.stdout.write = oldWrite;
-      if (oldVisual === undefined) delete process.env.VISUAL;
-      else process.env.VISUAL = oldVisual;
+      if (oldVisual === undefined) {
+        delete process.env.VISUAL;
+      } else {
+        process.env.VISUAL = oldVisual;
+      }
     },
   };
 }
@@ -191,13 +196,15 @@ test("a screen without Pi's link opener is left alone, with one warning", async 
   const c = await clicking();
   try {
     const bare = Object.create(tui.TuiAltScreen.prototype) as {
-      handleSelectionMouseEvent(event: object): void;
+      handleSelectionMouseEvent: (event: object) => void;
     };
-    for (let i = 0; i < 2; i++) bare.handleSelectionMouseEvent({ button: 1, release: false });
+    for (let i = 0; i < 2; i++) {
+      bare.handleSelectionMouseEvent({ button: 1, release: false });
+    }
     await waitFor(() => c.notices.length > 0, "the warning");
     await delay(10);
     assert.equal(c.notices.length, 1);
-    assert.match(String(c.notices[0][0]), /link opener changed/);
+    assert.match(String(c.notices[0][0]), /link opener changed/u);
     assert.equal(c.notices[0][1], "warning");
   } finally {
     await c.done();

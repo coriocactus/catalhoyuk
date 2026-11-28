@@ -20,13 +20,13 @@ type NativeHost = Parameters<typeof renderHistoryPage>[0];
 type NativeRender = Parameters<typeof renderHistoryPage>[2];
 
 test("bounded pages share one growing group, preserving loaded rows and global expansion", async () => {
-  const pi = fakePi(),
-    errors: unknown[] = [];
+  const pi = fakePi();
+  const errors: unknown[] = [];
   installDisplay(pi.api);
   // Mirage only draws: Pi keeps executing its own tools, and history never executes any.
   assert.equal(pi.tools.size, 0);
-  const f = transcript(0),
-    sm = core.SessionManager.inMemory(process.cwd());
+  const f = transcript(0);
+  const sm = core.SessionManager.inMemory(process.cwd());
   f.host.sessionManager = sm;
   bindTools(f.host, pi.renderers);
   for (let i = 0; i < 30; i++) {
@@ -51,12 +51,12 @@ test("bounded pages share one growing group, preserving loaded rows and global e
   try {
     f.host.renderSessionEntries(sm.buildContextEntries());
     f.layout();
-    assert.match(text(f.document), /Explored 5 files/);
+    assert.match(text(f.document), /Explored 5 files/u);
     assert(!text(f.document).includes("Explored 30 files"));
     f.scroll.scrollToStart();
     await tick();
     f.layout();
-    assert.equal(text(f.document).match(/Explored 10 files/g)?.length, 1);
+    assert.equal(text(f.document).match(/Explored 10 files/gu)?.length, 1);
     assert(!text(f.document).includes("Explored 5 files"));
     for (const padding of [1, 0, 1]) {
       f.setOutputPad(padding); // The merged group's header is drawn by an archived row.
@@ -64,7 +64,9 @@ test("bounded pages share one growing group, preserving loaded rows and global e
         .split("\n")
         .filter((line) => line.includes("Explored 10 files"));
       assert.equal(headers.length, 1);
-      for (const header of headers) assert.equal(header.indexOf("✓"), padding);
+      for (const header of headers) {
+        assert.equal(header.indexOf("✓"), padding);
+      }
     }
     f.host.loadedResourcesContainer = new tui.Container();
     f.host.pendingMessagesContainer = new tui.Container();
@@ -79,22 +81,24 @@ test("bounded pages share one growing group, preserving loaded rows and global e
         .split("\n")
         .filter((line) => line.includes("BODY_"));
       assert.equal(bodies.length, 10);
-      for (const body of bodies) assert.equal(body.indexOf("BODY_"), padding + 4);
+      for (const body of bodies) {
+        assert.equal(body.indexOf("BODY_"), padding + 4);
+      }
     }
     // Every explicit trip loads one bounded page, even inside an arbitrarily long run.
     for (const count of [15, 20, 25, 30]) {
       f.scroll.scrollToStart();
       await tick();
       f.layout();
-      assert.equal(text(f.document).match(new RegExp(`Explored ${count} files`, "g"))?.length, 1);
-      assert.equal(text(f.document).match(/BODY_/g)?.length, count);
+      assert.equal(text(f.document).match(new RegExp(`Explored ${count} files`, "gu"))?.length, 1);
+      assert.equal(text(f.document).match(/BODY_/gu)?.length, count);
     }
     f.chat.clear();
     f.host.renderSessionEntries(sm.buildContextEntries());
     f.layout();
-    assert.match(text(f.document), /Explored 30 files/);
+    assert.match(text(f.document), /Explored 30 files/u);
     assert.equal(
-      text(f.document).match(/BODY_/g)?.length,
+      text(f.document).match(/BODY_/gu)?.length,
       30,
       "reconstruction retains loaded pages",
     );
@@ -106,18 +110,20 @@ test("bounded pages share one growing group, preserving loaded rows and global e
 });
 
 test("a merge across pages keeps its header at the viewport top through expansion and rebuilds", async () => {
-  const pi = fakePi(),
-    errors: unknown[] = [];
+  const pi = fakePi();
+  const errors: unknown[] = [];
   installDisplay(pi.api);
-  const f = transcript(0),
-    sm = core.SessionManager.inMemory(process.cwd());
+  const f = transcript(0);
+  const sm = core.SessionManager.inMemory(process.cwd());
   f.host.sessionManager = sm;
   bindTools(f.host, pi.renderers);
-  for (let i = 0; i < 12; i++) sm.appendMessage(assistant(`BEFORE_${i}`));
+  for (let i = 0; i < 12; i++) {
+    sm.appendMessage(assistant(`BEFORE_${i}`));
+  }
   // One run of 8 calls; pages of 10 split it 4 | 4.
   for (let i = 0; i < 8; i++) {
-    const name = i % 2 ? "bash" : "read",
-      id = `run-${i}`;
+    const name = i % 2 ? "bash" : "read";
+    const id = `run-${i}`;
     sm.appendMessage(
       assistant("", [
         { type: "toolCall", id, name, arguments: { path: `run-${i}.txt`, command: `echo ${i}` } },
@@ -132,7 +138,9 @@ test("a merge across pages keeps its header at the viewport top through expansio
       timestamp: 1,
     });
   }
-  for (let i = 0; i < 12; i++) sm.appendMessage(assistant(`AFTER_${i}`));
+  for (let i = 0; i < 12; i++) {
+    sm.appendMessage(assistant(`AFTER_${i}`));
+  }
   const adapter = installHistoryAdapter(
     (error) => errors.push(error),
     10,
@@ -153,13 +161,13 @@ test("a merge across pages keeps its header at the viewport top through expansio
     f.host.renderSessionEntries(sm.buildContextEntries());
     f.layout(height);
     await load();
-    assert.match(text(f.document), /Read 2 files, ran 2 commands/);
+    assert.match(text(f.document), /Read 2 files, ran 2 commands/u);
     f.scroll.scrollToStart();
-    assert.match(viewport().join("\n"), /^\n?✓ Read 2 files, ran 2 commands ▸/, "page top");
+    assert.match(viewport().join("\n"), /^\n?✓ Read 2 files, ran 2 commands ▸/u, "page top");
     await tick();
     f.layout(height);
     const header = "✓ Read 4 files, ran 4 commands ▸";
-    assert.equal(text(f.document).match(/Read \d files, ran \d commands/g)?.length, 1);
+    assert.equal(text(f.document).match(/Read \d files, ran \d commands/gu)?.length, 1);
     assert(viewport().slice(0, 2).includes(header), "the merged header replaces the old top");
     assert(!viewport().includes("BEFORE_11"), "older rows remain above the viewport");
     // Expanding the merged group must not scroll its header away.
@@ -176,7 +184,7 @@ test("a merge across pages keeps its header at the viewport top through expansio
     f.host.renderSessionEntries(sm.buildContextEntries());
     f.layout(height);
     assert(viewport().slice(0, 2).includes(header.replace("▸", "▾")), "rebuild keeps the anchor");
-    assert.equal(text(f.document).match(/RUN_BODY_/g)?.length, 8);
+    assert.equal(text(f.document).match(/RUN_BODY_/gu)?.length, 8);
     assert.deepEqual(errors, []);
   } finally {
     adapter.dispose();
@@ -185,18 +193,22 @@ test("a merge across pages keeps its header at the viewport top through expansio
 });
 
 test("a failed page construction rolls back its staged rows and leaves mounted groups intact", async () => {
-  const pi = fakePi(),
-    errors: unknown[] = [];
+  const pi = fakePi();
+  const errors: unknown[] = [];
   installDisplay(pi.api);
-  const f = transcript(0),
-    sm = core.SessionManager.inMemory(process.cwd());
+  const f = transcript(0);
+  const sm = core.SessionManager.inMemory(process.cwd());
   f.host.sessionManager = sm;
   let fail = false;
   bindTools(f.host, (name, base) => {
-    if (fail) throw new Error("PAGE_CONSTRUCTION_FAILED");
+    if (fail) {
+      throw new Error("PAGE_CONSTRUCTION_FAILED");
+    }
     return pi.renderers(name, base);
   });
-  for (let i = 0; i < 12; i++) sm.appendMessage(assistant(`BEFORE_${i}`));
+  for (let i = 0; i < 12; i++) {
+    sm.appendMessage(assistant(`BEFORE_${i}`));
+  }
   for (let i = 0; i < 8; i++) {
     const id = `run-${i}`;
     sm.appendMessage(
@@ -211,7 +223,9 @@ test("a failed page construction rolls back its staged rows and leaves mounted g
       timestamp: 1,
     });
   }
-  for (let i = 0; i < 12; i++) sm.appendMessage(assistant(`AFTER_${i}`));
+  for (let i = 0; i < 12; i++) {
+    sm.appendMessage(assistant(`AFTER_${i}`));
+  }
   const adapter = installHistoryAdapter(
     (error) => errors.push(error),
     10,
@@ -223,21 +237,21 @@ test("a failed page construction rolls back its staged rows and leaves mounted g
     f.scroll.scrollToStart();
     await tick();
     f.layout();
-    assert.match(text(f.document), /Explored 4 files/);
+    assert.match(text(f.document), /Explored 4 files/u);
     const before = text(f.document);
     fail = true;
     f.scroll.scrollToStart();
     await tick();
     f.layout();
     assert.equal(errors.length, 1);
-    assert.match(String(errors[0]), /PAGE_CONSTRUCTION_FAILED/);
+    assert.match(String(errors[0]), /PAGE_CONSTRUCTION_FAILED/u);
     // Committing rows without their page would hide this header behind a missing leader.
     assert.equal(text(f.document), before, "mounted groups are unchanged");
     fail = false;
     f.chat.clear();
     f.host.renderSessionEntries(sm.buildContextEntries());
     f.layout();
-    assert.match(text(f.document), /Explored 4 files/, "a rebuild sees only loaded pages");
+    assert.match(text(f.document), /Explored 4 files/u, "a rebuild sees only loaded pages");
     assert(!text(f.document).includes("Explored 8 files"));
   } finally {
     adapter.dispose();
@@ -279,14 +293,16 @@ test("archived mixed groups follow thinking visibility without moving commentary
       entries,
       nativeRenderEntries as NativeRender,
     );
-    assert.match(text(page), /Read 1 file, wrote 1 file/);
+    assert.match(text(page), /Read 1 file, wrote 1 file/u);
     assert(!text(page).includes("ARCHIVED_REASONING") && !text(page).includes("Thinking"));
     assert(text(page).indexOf("COMMENTARY_BOUNDARY") > text(page).indexOf("wrote 1 file"));
     // The command after the commentary, on its own: counted, as a group of one.
     assert(text(page).indexOf("Ran 1 command") > text(page).indexOf("COMMENTARY_BOUNDARY"));
     for (const hidden of [false, true, false, true]) {
       for (const child of page.children) {
-        if (child instanceof core.AssistantMessageComponent) child.setHideThinkingBlock(hidden);
+        if (child instanceof core.AssistantMessageComponent) {
+          child.setHideThinkingBlock(hidden);
+        }
       }
       const output = text(page);
       assert.equal(output.includes("Read 1 file, wrote 1 file"), hidden);
@@ -318,9 +334,9 @@ for (const name of ["read", "edit"]) {
       process.cwd(),
     );
     live.updateResult({ content: [{ type: "text", text: "LIVE_RESULT" }], isError: false });
-    const before = text(live),
-      pending = f.host.pendingTools,
-      context = JSON.stringify(f.sm.buildSessionContext());
+    const before = text(live);
+    const pending = f.host.pendingTools;
+    const context = JSON.stringify(f.sm.buildSessionContext());
     const archive = core.SessionManager.inMemory(process.cwd());
     for (const id of ["old-a", "old-b"]) {
       archive.appendMessage(
@@ -342,7 +358,10 @@ for (const name of ["read", "edit"]) {
         archive.getEntries(),
         nativeRenderEntries as NativeRender,
       );
-      assert.match(text(page), name === "edit" ? /Edited 2 files \(\+2 −2\)/ : /Explored 2 files/);
+      assert.match(
+        text(page),
+        name === "edit" ? /Edited 2 files \(\+2 −2\)/u : /Explored 2 files/u,
+      );
       assert.equal(text(live), before);
       assert.equal(f.host.pendingTools, pending);
       assert.equal(f.host.pendingTools.size, 1);
@@ -407,7 +426,7 @@ test("archived scripts list their saved calls and keep their run across store() 
       entries,
       nativeRenderEntries as NativeRender,
     );
-    assert.match(text(page), /✓ Read 2 files, ran 1 command ▸/);
+    assert.match(text(page), /✓ Read 2 files, ran 1 command ▸/u);
     assert(!text(page).includes("ARCHIVED_SCRIPT_OUTPUT"), "archived scripts start collapsed");
     assert.equal(JSON.stringify(entries), snapshot, "history pages never edit entries");
   } finally {

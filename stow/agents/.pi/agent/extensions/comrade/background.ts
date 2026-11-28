@@ -68,10 +68,10 @@ export interface BackgroundDeps {
   pi: ExtensionAPI;
   session: Session;
   /** The Pi to run, resolved again for each run. */
-  resolve(): Invocation;
+  resolve: () => Invocation;
   outbox: Outbox;
   transcripts: Transcripts;
-  refreshWidget(): void;
+  refreshWidget: () => void;
 }
 
 export type Background = ReturnType<typeof createBackground>;
@@ -125,7 +125,7 @@ export function createBackground(deps: BackgroundDeps) {
     }
     // Runs that have ended, whose answers the session does not hold yet. An agent told only of
     // runs in progress would take such an answer for lost, and ask for it again.
-    for (const run of outbox.answered.values())
+    for (const run of outbox.answered.values()) {
       lines.push(
         [
           `#${run.id}`,
@@ -135,6 +135,7 @@ export function createBackground(deps: BackgroundDeps) {
           formatDuration(run.elapsedMs),
         ].join(" · "),
       );
+    }
     return lines.join("\n");
   };
 
@@ -183,17 +184,23 @@ export function createBackground(deps: BackgroundDeps) {
     // Left with its session, or ending only once another session has started: its answer is not
     // this one's. It stays in its run record, which its own session reads when it next starts.
     const away = !session.ui || job.sessionId !== session.id;
-    if (jobs.get(job.id) === job) jobs.delete(job.id);
+    if (jobs.get(job.id) === job) {
+      jobs.delete(job.id);
+    }
     const conversation = job.request.session;
     const run = job.run;
     // The agent's own comrades call reports the stop, and the session records it there.
     if (job.stoppedBy === "agent") {
-      if (run) quietly(() => dropRuns(conversation, new Set([run])));
+      if (run) {
+        quietly(() => dropRuns(conversation, new Set([run])));
+      }
       return refreshWidget();
     }
     // Leaving the session interrupted it: the session resumes it from its run record when it
     // next starts.
-    if (away && outcome.aborted && !job.stoppedBy && !outcome.timedOut) return refreshWidget();
+    if (away && outcome.aborted && !job.stoppedBy && !outcome.timedOut) {
+      return refreshWidget();
+    }
     const base = {
       ...summary(job.request, outcome),
       stopReason: outcome.stopReason,
@@ -210,8 +217,11 @@ export function createBackground(deps: BackgroundDeps) {
       ...(job.toolCallId && job.toolCallId !== run ? { row: job.toolCallId } : {}),
     };
     // A resumed run's answer reads both runs from its conversation; memory holds only its own.
-    if (run && job.from === undefined) transcripts.track(run, outcome.messages, false);
-    else if (run) transcripts.forget(run);
+    if (run && job.from === undefined) {
+      transcripts.track(run, outcome.messages, false);
+    } else if (run) {
+      transcripts.forget(run);
+    }
     const reason = job.stoppedBy ? undefined : reasonOf(outcome, job.request);
     let delivery: Delivery;
     let body: string;
@@ -234,15 +244,20 @@ export function createBackground(deps: BackgroundDeps) {
     // Saved before it is sent: Pi holds a message that arrives while the agent works in memory
     // until its current calls end, so the session's next start delivers one Pi exits with first
     // from here.
-    if (run)
+    if (run) {
       quietly(() =>
         updateRun<Delivery>(conversation, run, { phase: "done", answer: { delivery, body } }),
       );
-    if (away) return refreshWidget();
-    if (run) outbox.sent(run, conversation);
+    }
+    if (away) {
+      return refreshWidget();
+    }
+    if (run) {
+      outbox.sent(run, conversation);
+    }
     outbox.deliver(delivery, body, wake);
     // Until the session holds its answer, its line stays in the widget, saying so.
-    if (run && job.stoppedBy !== "user")
+    if (run && job.stoppedBy !== "user") {
       outbox.answered.set(run, {
         id: job.id,
         title: job.request.face?.title ?? job.task,
@@ -251,6 +266,7 @@ export function createBackground(deps: BackgroundDeps) {
         elapsedMs: base.durationMs,
         ended: delivery.status === "failed" ? "failed" : "finished",
       });
+    }
     outbox.confirm();
     refreshWidget();
   }
@@ -324,14 +340,20 @@ export function createBackground(deps: BackgroundDeps) {
   /** Leaves the jobs running across a /reload, for the reloaded extension to adopt. */
   const park = (sessionId: string) => {
     const left = [...jobs.values()];
-    for (const job of left) job.owner = undefined;
+    for (const job of left) {
+      job.owner = undefined;
+    }
     parked.set(sessionId, left);
     // If the reloaded extension never adopts them, for example because it failed to load,
     // stop them rather than let them run unseen.
     setTimeout(() => {
-      if (parked.get(sessionId) !== left) return;
+      if (parked.get(sessionId) !== left) {
+        return;
+      }
       parked.delete(sessionId);
-      for (const job of left) job.controller.abort();
+      for (const job of left) {
+        job.controller.abort();
+      }
     }, ADOPT_MS).unref();
     jobs.clear();
   };
@@ -343,7 +365,9 @@ export function createBackground(deps: BackgroundDeps) {
    */
   const stop = async () => {
     const stopping = [...jobs.values()];
-    for (const job of stopping) job.controller.abort();
+    for (const job of stopping) {
+      job.controller.abort();
+    }
     jobs.clear();
     await Promise.race([
       Promise.all(stopping.map((job) => job.done)),

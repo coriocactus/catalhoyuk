@@ -10,8 +10,8 @@ const { installHistoryAdapter } = await load<typeof import("../native.ts")>(
 
 /** What Pi draws in regular mode when a compaction ends, with or without Rearview. */
 function compacted(adapted: boolean): string {
-  const f = transcript(0),
-    sm = core.SessionManager.inMemory(process.cwd());
+  const f = transcript(0);
+  const sm = core.SessionManager.inMemory(process.cwd());
   f.host.sessionManager = sm;
   f.host.ui.mode = "regular";
   for (let i = 0; i < 6; i++) {

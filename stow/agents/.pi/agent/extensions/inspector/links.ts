@@ -21,9 +21,11 @@ export function fileLink(url: string): FileLink | undefined {
   } catch {
     return undefined;
   }
-  if (parsed.protocol !== "file:" || (parsed.host && parsed.host !== "localhost")) return undefined;
+  if (parsed.protocol !== "file:" || (parsed.host && parsed.host !== "localhost")) {
+    return undefined;
+  }
   // `#L120`, `#120`, and ranges such as `#L120-L130`, which open at their first line.
-  const line = Number(/^#L?(\d+)/i.exec(parsed.hash)?.[1] ?? 0);
+  const line = Number(/^#L?(?<line>\d+)/iu.exec(parsed.hash)?.groups?.line ?? 0);
   parsed.hash = "";
   parsed.search = "";
   try {
@@ -46,7 +48,9 @@ export async function isTextFile(path: string): Promise<boolean> {
     const buffer = Buffer.alloc(SNIFF_BYTES);
     const { bytesRead } = await handle.read(buffer, 0, SNIFF_BYTES, 0);
     const bytes = buffer.subarray(0, bytesRead);
-    if (bytes.includes(0)) return false;
+    if (bytes.includes(0)) {
+      return false;
+    }
     try {
       new TextDecoder("utf-8", { fatal: true }).decode(bytes, {
         stream: bytesRead === SNIFF_BYTES,
@@ -65,8 +69,8 @@ export type Opener = (url: string) => void;
 
 /** Who takes a clicked link: true once it has, false to leave the link to Pi's opener. */
 interface Owner {
-  take(url: string, fallback: Opener): boolean;
-  report(message: string): void;
+  take: (url: string, fallback: Opener) => boolean;
+  report: (message: string) => void;
 }
 
 const KEY = "inspector.links.patch.v1";
@@ -87,7 +91,9 @@ interface Screen {
  * none, every link goes to Pi's opener.
  */
 function wrap(screen: Screen, report: (message: string) => void): void {
-  if (screen[ORIGINAL]) return;
+  if (screen[ORIGINAL]) {
+    return;
+  }
   const original = screen.openUrl;
   if (typeof original !== "function") {
     report("Pi's link opener changed: links open as Pi opens them.");
@@ -99,7 +105,9 @@ function wrap(screen: Screen, report: (message: string) => void): void {
     const owner = [
       ...(patchRecord<Owner, undefined>(KEY, TuiAltScreen.prototype)?.owners ?? []),
     ].at(-1);
-    if (!owner?.take(url, original)) original(url);
+    if (!owner?.take(url, original)) {
+      original(url);
+    }
   };
 }
 
@@ -111,13 +119,15 @@ function wrap(screen: Screen, report: (message: string) => void): void {
 export function installLinkOpener(
   take: Owner["take"],
   report: Owner["report"],
-): { release(): void } {
+): { release: () => void } {
   // Warn once per copy, not once per screen.
   let warned = false;
   const owner: Owner = {
     take,
     report(message) {
-      if (warned) return;
+      if (warned) {
+        return;
+      }
       warned = true;
       report(message);
     },
@@ -131,7 +141,9 @@ export function installLinkOpener(
       methods: [
         function (this: Screen, ...args: unknown[]) {
           const current = [...owners].at(-1);
-          if (current) wrap(this, (message) => current.report(message));
+          if (current) {
+            wrap(this, (message) => current.report(message));
+          }
           return original.apply(this, args);
         },
       ],

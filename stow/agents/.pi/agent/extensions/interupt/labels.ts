@@ -22,7 +22,7 @@ export interface Labels {
   /** The model and its thinking level. */
   model: string;
   /** One statistic, styled as Pi's footer styles it: only the one shown is worked out. */
-  stat(which: Stat): string;
+  stat: (which: Stat) => string;
   /** Extensions' statuses, set with ctx.ui.setStatus(), by key, each on one line. */
   statuses: string[];
 }
@@ -32,8 +32,12 @@ export function footerPath(
   cwd: string,
   home = process.env.HOME || process.env.USERPROFILE,
 ): string {
-  if (!home) return cwd;
-  if (cwd === home) return "~";
+  if (!home) {
+    return cwd;
+  }
+  if (cwd === home) {
+    return "~";
+  }
   return cwd.startsWith(`${home}/`) ? `~${cwd.slice(home.length)}` : cwd;
 }
 
@@ -51,7 +55,9 @@ interface Totals {
 function totals(entries: readonly SessionEntry[]): Totals {
   const sum: Totals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 };
   const add = (usage: Usage | undefined) => {
-    if (!usage) return;
+    if (!usage) {
+      return;
+    }
     sum.input += usage.input;
     sum.output += usage.output;
     sum.cacheRead += usage.cacheRead;
@@ -59,15 +65,18 @@ function totals(entries: readonly SessionEntry[]): Totals {
     sum.cost += usage.cost.total;
   };
   for (const entry of entries) {
-    if (entry.type === "usage") add(entry.usage);
-    else if (entry.type === "message" && entry.message.role === "assistant") {
+    if (entry.type === "usage") {
+      add(entry.usage);
+    } else if (entry.type === "message" && entry.message.role === "assistant") {
       const usage = entry.message.usage;
       add(usage);
       const prompt = usage.input + usage.cacheRead + usage.cacheWrite;
       sum.cacheHit = prompt > 0 ? (usage.cacheRead / prompt) * 100 : undefined;
-    } else if (entry.type === "message" && entry.message.role === "toolResult")
+    } else if (entry.type === "message" && entry.message.role === "toolResult") {
       add(entry.message.usage);
-    else if (entry.type === "branch_summary" || entry.type === "compaction") add(entry.usage);
+    } else if (entry.type === "branch_summary" || entry.type === "compaction") {
+      add(entry.usage);
+    }
   }
   return sum;
 }
@@ -93,8 +102,9 @@ export function createLabels(pi: ExtensionAPI) {
   let compacts: { at: number; on: boolean } | undefined;
   const autoCompacts = () => {
     const now = Date.now();
-    if (!compacts || now - compacts.at >= 1000)
+    if (!compacts || now - compacts.at >= 1000) {
       compacts = { at: now, on: pi.getSettings().compaction?.enabled !== false };
+    }
     return compacts.on;
   };
   return (ctx: ExtensionContext, footer: ReadonlyFooterDataProvider | undefined): Labels => {
@@ -102,7 +112,7 @@ export function createLabels(pi: ExtensionAPI) {
     const theme = ctx.ui.theme;
     const session = sessionManager.getSessionId();
     const leaf = sessionManager.getLeafId();
-    if (kept?.session !== session || kept.leaf !== leaf || kept.model !== model)
+    if (kept?.session !== session || kept.leaf !== leaf || kept.model !== model) {
       kept = {
         session,
         leaf,
@@ -111,20 +121,26 @@ export function createLabels(pi: ExtensionAPI) {
         context: ctx.getContextUsage(),
         name: sessionManager.getSessionName(),
       };
+    }
     const { totals: sum, context, name } = kept;
 
     let pwd = footerPath(sessionManager.getCwd());
     const branch = footer?.getGitBranch();
-    if (branch) pwd += ` (${branch})`;
-    if (name) pwd += ` • ${name}`;
+    if (branch) {
+      pwd += ` (${branch})`;
+    }
+    if (name) {
+      pwd += ` • ${name}`;
+    }
 
     let modelLabel = model?.id ?? "no-model";
     if (model?.reasoning) {
       const level = pi.getThinkingLevel();
       modelLabel += level === "off" ? " • thinking off" : ` • ${level}`;
     }
-    if (model && (footer?.getAvailableProviderCount() ?? 0) > 1)
+    if (model && (footer?.getAvailableProviderCount() ?? 0) > 1) {
       modelLabel = `(${model.provider}) ${modelLabel}`;
+    }
 
     const parts = (...items: (string | false)[]) => items.filter(Boolean).join(" ");
     const stat = (which: Stat): string => {
@@ -178,8 +194,8 @@ export function createLabels(pi: ExtensionAPI) {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([, text]) =>
         text
-          .replace(/[\r\n\t]/g, " ")
-          .replace(/ +/g, " ")
+          .replace(/[\r\n\t]/gu, " ")
+          .replace(/ +/gu, " ")
           .trim(),
       )
       .filter(Boolean);

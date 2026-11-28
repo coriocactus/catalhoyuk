@@ -14,7 +14,9 @@ type Details = import("../index.ts").Details;
 
 /** Resolves once `ready` holds, and fails if it does not within five seconds. */
 export const until = async (ready: () => boolean) => {
-  for (let i = 0; i < 500 && !ready(); i++) await new Promise((wake) => setTimeout(wake, 10));
+  for (let i = 0; i < 500 && !ready(); i++) {
+    await new Promise((wake) => setTimeout(wake, 10));
+  }
   assert(ready(), "in time");
 };
 
@@ -37,6 +39,6 @@ export async function cutMidCall(t: TestContext, params: Record<string, unknown>
   // Leaving the session waits for its comrades to stop, and Pi records, as each stops, the
   // aborted call and the reply it would have requested.
   await first.pi.event("session_shutdown", { reason: "quit" }, first.ctx);
-  assert.match(readFileSync(session, "utf8"), /"stopReason":"aborted"/);
+  assert.match(readFileSync(session, "utf8"), /"stopReason":"aborted"/u);
   return { started, session };
 }

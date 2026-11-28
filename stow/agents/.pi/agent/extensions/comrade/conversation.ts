@@ -26,7 +26,9 @@ export function claim(file: string): boolean {
     writeFileSync(file, "", { flag: "wx" });
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+      return false;
+    }
     throw error;
   }
 }
@@ -60,13 +62,17 @@ export function conversationCwd(file: string): string | undefined {
         id?: unknown;
         cwd?: unknown;
       };
-      if (header.type !== "session" || typeof header.id !== "string") return undefined;
+      if (header.type !== "session" || typeof header.id !== "string") {
+        return undefined;
+      }
       return typeof header.cwd === "string" && header.cwd ? header.cwd : undefined;
     }
   } catch {
     return undefined;
   } finally {
-    if (fd !== undefined) closeSync(fd);
+    if (fd !== undefined) {
+      closeSync(fd);
+    }
   }
 }
 
@@ -76,21 +82,29 @@ export function conversation(id: number, ctx: ExtensionContext): Previous & { se
   let found: Partial<Details> | undefined;
   for (const entry of ctx.sessionManager.getBranch()) {
     const details = record(entry);
-    if (details?.id !== id) continue;
+    if (details?.id !== id) {
+      continue;
+    }
     seen = true;
-    if (details.session && details.requested) found = details;
+    if (details.session && details.requested) {
+      found = details;
+    }
   }
-  if (!seen) throw new Error(`No comrade #${id} on this branch of the conversation.`);
+  if (!seen) {
+    throw new Error(`No comrade #${id} on this branch of the conversation.`);
+  }
   const session = found?.session;
   const requested = found?.requested;
-  if (!session || !requested)
+  if (!session || !requested) {
     throw new Error(
       `Comrade #${id} cannot continue: it ran before comrades kept their conversations. Start a new comrade.`,
     );
-  if (!saved(session))
+  }
+  if (!saved(session)) {
     throw new Error(
       `Comrade #${id} cannot continue: its conversation was never saved, or was deleted (${session}). Start a new comrade.`,
     );
+  }
   return {
     id,
     session,
@@ -114,7 +128,9 @@ export function createNumbers() {
     /** The next comrade number whose conversation file is free, claimed. */
     reserve(ctx: ExtensionContext): number {
       let id = next++;
-      while (!claim(sessionFile(ctx, id))) id = next++;
+      while (!claim(sessionFile(ctx, id))) {
+        id = next++;
+      }
       return id;
     },
     /** Numbers new comrades past every one of these. */

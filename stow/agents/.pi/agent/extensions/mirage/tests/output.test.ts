@@ -18,7 +18,7 @@ test("a failed command whose lines left part of it out repeats it whole above it
   row.result(result("boom\n\nCommand exited with code 3"), true);
   assert.match(
     plain(row.view),
-    /^ {2}\$ python3 - <<'EOF' … 3 lines \(exit code: 3\)\n {2}\$ python3 - <<'EOF'\n {2}import sys\n {2}print\('boom'\)\n {2}sys\.exit\(3\)\n {2}EOF\n {2}boom$/m,
+    /^ {2}\$ python3 - <<'EOF' … 3 lines \(exit code: 3\)\n {2}\$ python3 - <<'EOF'\n {2}import sys\n {2}print\('boom'\)\n {2}sys\.exit\(3\)\n {2}EOF\n {2}boom$/mu,
   );
   assert.deepEqual(chunks(), [], "the chunks it grew in are forgotten once it has failed");
 });
@@ -27,7 +27,7 @@ test("another tool's JSON is bounded as it is drawn, laid out", async () => {
   const f = await fixture();
   const row = f.call("some_tool", "json", { query: "q" });
   // One line of 48KB, within Pi's bounds as it comes, and 24,002 lines once laid out.
-  row.result(result(JSON.stringify(Array.from({ length: 24000 }, () => 0))));
+  row.result(result(JSON.stringify(Array.from({ length: 24_000 }, () => 0))));
   plain(row.view);
   row.view.handleMouse(mouse(0));
   const lines = plain(row.view).split("\n");

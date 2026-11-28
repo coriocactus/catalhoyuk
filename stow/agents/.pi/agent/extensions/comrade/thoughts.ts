@@ -6,7 +6,7 @@
 import { oneLine } from "./work.ts";
 
 /** A line that is wholly bold: `**Title**`, with nothing else on it. */
-const TITLE = /^[ \t]*\*\*((?:(?!\*\*)[^\n])+)\*\*[ \t]*$/gm;
+const TITLE = /^[ \t]*\*\*(?<title>(?:(?!\*\*)[^\n])+)\*\*[ \t]*$/gmu;
 /** The longest title shown, in characters: a model may bold a sentence. */
 const TITLE_MAX = 200;
 
@@ -27,7 +27,7 @@ function titleOf(marked: string): string {
 export function thoughts(thinking: string): Thought[] {
   const found = [...thinking.matchAll(TITLE)];
   return found.flatMap((match, i) => {
-    const title = titleOf(match[1]);
+    const title = titleOf(match.groups?.title ?? "");
     const end = found[i + 1]?.index ?? thinking.length;
     const body = thinking.slice(match.index + match[0].length, end).trim();
     return title ? [{ title, body }] : [];

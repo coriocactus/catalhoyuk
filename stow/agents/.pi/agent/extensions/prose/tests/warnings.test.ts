@@ -16,7 +16,7 @@ const tick = () => new Promise((resolve) => setImmediate(resolve));
  * holds what reaches the transcript, in order.
  */
 function warned(t: TestContext) {
-  const prototype = tui.Markdown.prototype as unknown as { render(width: number): string[] };
+  const prototype = tui.Markdown.prototype as unknown as { render: (width: number) => string[] };
   const original = prototype.render;
   prototype.render = () => ["something else"];
   const pi = fakePi();
@@ -61,7 +61,7 @@ test("at startup the warning waits for the first key, so it lands below the tran
   assert.deepEqual(f.chat, ["TRANSCRIPT"], "not while Pi handles the key");
   await tick();
   assert.equal(f.chat.length, 2);
-  assert.match(f.chat[1], /Markdown code blocks changed\. prose left Pi's own Markdown\./);
+  assert.match(f.chat[1], /Markdown code blocks changed\. prose left Pi's own Markdown\./u);
   assert(!f.listening, "the first key is the last one it reads");
   f.key();
   await tick();
@@ -75,7 +75,7 @@ for (const reason of ["reload", "new", "resume", "fork"] as const) {
     f.start(reason);
     await tick();
     assert.equal(f.chat.length, 2);
-    assert.match(f.chat[1], /Markdown code blocks changed/);
+    assert.match(f.chat[1], /Markdown code blocks changed/u);
     assert(!f.listening);
   });
 }

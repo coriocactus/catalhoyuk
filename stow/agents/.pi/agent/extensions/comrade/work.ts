@@ -84,11 +84,11 @@ const toolTitle = (name: string) => {
 export const emptyWork = (): Work => ({ tallies: [], rows: [], omitted: 0 });
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: strip control bytes from a comrade's text.
-const CONTROLS = /[\x00-\x1f\x7f]+/g;
+const CONTROLS = /[\x00-\x1f\x7f]+/gu;
 const clip = (value: string, length: number) =>
   value.length > length ? `${value.slice(0, length - 1)}…` : value;
 /** Text on one line: control bytes and runs of whitespace become single spaces. */
-export const oneLine = (value: string) => value.replace(CONTROLS, " ").replace(/\s+/g, " ").trim();
+export const oneLine = (value: string) => value.replace(CONTROLS, " ").replace(/\s+/gu, " ").trim();
 const firstLine = (value: string) => oneLine(value.split("\n").find((line) => line.trim()) ?? "");
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 /** A path as Pi's tools take it: from the working directory, with `~` as the home directory. */
@@ -112,17 +112,24 @@ export function summary(tallies: readonly Tally[]): string {
         .filter(Boolean)
         .join(" ");
       let phrase: string;
-      if (tally.kind === "read")
+      if (tally.kind === "read") {
         phrase = `${exploring ? "explored" : "read"} ${plural(tally.files, "file")}`;
-      else if (tally.kind === "edit")
+      } else if (tally.kind === "edit") {
         phrase = `${allFailed ? "edit" : "edited"} ${plural(tally.files, "file")}`;
-      else if (tally.kind === "write")
+      } else if (tally.kind === "write") {
         phrase = `${allFailed ? "write" : "wrote"} ${plural(tally.files, "file")}`;
-      else if (tally.kind === "search") phrase = `ran ${plural(tally.calls, "search")}`;
-      else if (tally.kind === "command") phrase = `ran ${plural(tally.calls, "command")}`;
-      else if (tally.kind === "script") phrase = `ran ${plural(tally.calls, "script")}`;
-      else phrase = `called ${plural(tally.calls, "tool")}`;
-      if (changes) phrase += ` (${changes})`;
+      } else if (tally.kind === "search") {
+        phrase = `ran ${plural(tally.calls, "search")}`;
+      } else if (tally.kind === "command") {
+        phrase = `ran ${plural(tally.calls, "command")}`;
+      } else if (tally.kind === "script") {
+        phrase = `ran ${plural(tally.calls, "script")}`;
+      } else {
+        phrase = `called ${plural(tally.calls, "tool")}`;
+      }
+      if (changes) {
+        phrase += ` (${changes})`;
+      }
       return index ? phrase : phrase[0].toUpperCase() + phrase.slice(1);
     })
     .join(", ");
@@ -144,21 +151,24 @@ interface Call {
 function callOf(tool: string, args: unknown, cwd: string): Call {
   const record = typeof args === "object" && args !== null ? (args as Record<string, unknown>) : {};
   const kind = KINDS[tool] ?? "tool";
-  const rawPath = text(record.path).replace(/^@/, "");
+  const rawPath = text(record.path).replace(/^@/u, "");
   const path = rawPath ? clip(absolute(rawPath, cwd), 300) : undefined;
   let detail: string;
   // A command's first line, marked when more follow: joined, its lines could read as one.
   if (kind === "command") {
     const command = text(record.command).trim();
-    const more = firstLine(command) !== oneLine(command) ? " …" : "";
+    const more = firstLine(command) === oneLine(command) ? "" : " …";
     detail = clip(firstLine(command), 120 - more.length) + more;
-  } else if (tool === "grep" || tool === "find") detail = clip(oneLine(text(record.pattern)), 80);
-  else if (kind === "tool" || kind === "script") {
+  } else if (tool === "grep" || tool === "find") {
+    detail = clip(oneLine(text(record.pattern)), 80);
+  } else if (kind === "tool" || kind === "script") {
     const key = ["command", "path", "pattern", "url", "query"].find(
       (name) => typeof record[name] === "string",
     );
     detail = clip(oneLine(key ? text(record[key]) : JSON.stringify(args ?? {})), 80);
-  } else detail = "";
+  } else {
+    detail = "";
+  }
   return {
     kind,
     tool,
@@ -187,9 +197,11 @@ export function callRow(
   const ledger = new Ledger(cwd);
   // What an edit or write that went through changed, as mirage counts it.
   let changes = { added: 0, removed: 0 };
-  if (status === "success" && call.kind === "edit")
+  if (status === "success" && call.kind === "edit") {
     changes = diffCounts(text((details as { diff?: unknown } | undefined)?.diff));
-  else if (status === "success" && call.kind === "write") changes.added = call.written;
+  } else if (status === "success" && call.kind === "write") {
+    changes.added = call.written;
+  }
   const code = call.kind === "command" && error ? exitCode(error) : undefined;
   return {
     kind: call.kind,
@@ -221,7 +233,9 @@ export class Ledger {
     this.calls.set(id, call);
     this.latest = call;
     this.recent.push(call);
-    if (this.recent.length > RECENT) this.recent.shift();
+    if (this.recent.length > RECENT) {
+      this.recent.shift();
+    }
     const tally = this.tallies.get(kind) ?? {
       kind,
       calls: 0,
@@ -232,14 +246,18 @@ export class Ledger {
       paths: new Set<string>(),
     };
     tally.calls++;
-    if (path && FILE_KINDS.has(kind)) tally.paths.add(path);
+    if (path && FILE_KINDS.has(kind)) {
+      tally.paths.add(path);
+    }
     tally.files = tally.paths.size;
     this.tallies.set(kind, tally);
   }
 
   end(id: string, isError: boolean, result: unknown): void {
     const call = this.calls.get(id);
-    if (!call) return;
+    if (!call) {
+      return;
+    }
     this.calls.delete(id);
     const value =
       typeof result === "object" && result !== null ? (result as Record<string, unknown>) : {};
@@ -258,7 +276,9 @@ export class Ledger {
     if (call.kind === "edit") {
       const details = value.details as { diff?: unknown } | undefined;
       ({ added: call.added, removed: call.removed } = diffCounts(text(details?.diff)));
-    } else if (call.kind === "write") call.added = call.written;
+    } else if (call.kind === "write") {
+      call.added = call.written;
+    }
     if ((call.kind === "edit" || call.kind === "write") && call.path) {
       if (tally) {
         tally.added += call.added;
@@ -291,7 +311,9 @@ export class Ledger {
 
   /** Calls still running when the comrade exits were cancelled. */
   close(): void {
-    for (const call of this.calls.values()) this.fail(call, "cancelled");
+    for (const call of this.calls.values()) {
+      this.fail(call, "cancelled");
+    }
     this.calls.clear();
   }
 
@@ -302,8 +324,10 @@ export class Ledger {
       rows: rows.slice(0, KEPT_ROWS).map((row) => ({ ...row })),
       omitted: Math.max(0, rows.length - KEPT_ROWS),
     };
-    if (running && this.latest) work.current = this.label(this.latest);
-    if (running && this.recent.length)
+    if (running && this.latest) {
+      work.current = this.label(this.latest);
+    }
+    if (running && this.recent.length) {
       work.recent = this.recent.map((call) => ({
         kind: call.kind,
         status: call.status ?? "running",
@@ -312,6 +336,7 @@ export class Ledger {
         ...(call.removed ? { removed: call.removed } : {}),
         ...(call.error ? { error: call.error } : {}),
       }));
+    }
     return work;
   }
 
@@ -319,7 +344,9 @@ export class Ledger {
     call.status = status;
     call.error = error || undefined;
     const tally = this.tallies.get(call.kind);
-    if (tally) tally.failed++;
+    if (tally) {
+      tally.failed++;
+    }
     this.failures.push({
       kind: call.kind,
       status,
@@ -341,11 +368,11 @@ export class Ledger {
     const path = call.path ? homePath(call.path) : "";
     if (call.kind === "read" || call.kind === "edit" || call.kind === "write") {
       const verbs = VERBS[call.kind];
-      const verb = !call.status
-        ? verbs.running
-        : call.status === "success"
+      const verb = call.status
+        ? call.status === "success"
           ? verbs.success
-          : verbs.failed;
+          : verbs.failed
+        : verbs.running;
       const changes = counts
         ? [call.added ? `+${call.added}` : "", call.removed ? `−${call.removed}` : ""]
             .filter(Boolean)
@@ -353,15 +380,19 @@ export class Ledger {
         : "";
       return [verb, path, changes].filter(Boolean).join(" ");
     }
-    if (call.kind === "command") return `$ ${call.detail}`;
+    if (call.kind === "command") {
+      return `$ ${call.detail}`;
+    }
     const search = SEARCH_VERBS[call.tool];
     if (call.kind === "search" && search) {
-      const verb = !call.status
-        ? search.running
-        : call.status === "success"
+      const verb = call.status
+        ? call.status === "success"
           ? search.success
-          : search.failed;
-      if (call.tool === "ls") return `${verb} ${path || "."}`;
+          : search.failed
+        : search.running;
+      if (call.tool === "ls") {
+        return `${verb} ${path || "."}`;
+      }
       return [verb, call.detail ? `"${call.detail}"` : "", path ? `in ${path}` : ""]
         .filter(Boolean)
         .join(" ");

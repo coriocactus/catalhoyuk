@@ -40,8 +40,8 @@ interface Internals {
 interface Indicator {
   /** `working`, or what else Pi waits on: a retry, compaction, a branch summary. */
   kind?: string;
-  renderInBorder(width: number): string;
-  renderSpinnerInBorder(width: number): string;
+  renderInBorder: (width: number) => string;
+  renderSpinnerInBorder: (width: number) => string;
 }
 
 const isIndicator = (value: unknown): value is Indicator =>
@@ -60,22 +60,22 @@ export interface Status {
 
 export interface BoxOptions {
   tui: TUI;
-  theme(): Theme;
-  labels(): Labels;
+  theme: () => Theme;
+  labels: () => Labels;
   /** What Pi is doing while it works, for the status: Pi's own indicator says only `Working`. */
-  status(): Status | undefined;
+  status: () => Status | undefined;
   /** Told once, when the box can no longer draw: the editor is then drawn as Pi draws it. */
-  report(message: string): void;
+  report: (message: string) => void;
   /** The box no longer draws, for good: Pi's footer, whose labels it carried, comes back. */
-  unboxed(): void;
+  unboxed: () => void;
 }
 
 /** The box as the footer it hides sees it. */
 export interface Boxed {
   /** Whether the box drew since this was last asked: not while a dialog holds the editor's place. */
-  drew(): boolean;
+  drew: () => boolean;
   /** The statistic the box shows. */
-  stat(): Stat;
+  stat: () => Stat;
 }
 
 /**
@@ -87,7 +87,9 @@ export function labelLine(labels: Labels, stat: Stat, width: number): string {
   const left = [labels.pwd, ...labels.statuses].join(" ");
   for (const right of [`${labels.stat(stat)}  ${labels.model}`, labels.model]) {
     const room = width - visibleWidth(right) - 2;
-    if (room < Math.min(12, visibleWidth(left))) continue;
+    if (room < Math.min(12, visibleWidth(left))) {
+      continue;
+    }
     const cut = truncateToWidth(left, room, "…");
     return `${cut}${" ".repeat(width - visibleWidth(cut) - visibleWidth(right))}${right}`;
   }
@@ -96,7 +98,7 @@ export function labelLine(labels: Labels, stat: Stat, width: number): string {
 
 /** Pi's `↑ 3 more` or `↓ 3 more`, from a border Pi drew. */
 function scrolled(border: string | undefined): string | undefined {
-  return /[↑↓] \d+ more/.exec(stripTerminalSequences(border ?? ""))?.[0];
+  return /[↑↓] \d+ more/u.exec(stripTerminalSequences(border ?? ""))?.[0];
 }
 
 /**
@@ -121,12 +123,15 @@ export function boxEditor(editor: EditorComponent, options: BoxOptions): Boxed |
   let given: unknown;
   let indicator: Indicator | undefined;
   let failed = false;
-  if (setIndicator)
+  if (setIndicator) {
     internals.setWorkingStatusIndicator = (value) => {
       given = value;
       indicator = isIndicator(value) ? value : undefined;
-      if (failed) setIndicator(value);
+      if (failed) {
+        setIndicator(value);
+      }
     };
+  }
 
   // The box's rows of text, which dragging its top border changes: reset with each editor, as
   // is the statistic shown.
@@ -148,8 +153,9 @@ export function boxEditor(editor: EditorComponent, options: BoxOptions): Boxed |
     // Pi forgets the press when the terminal loses focus, and then sends no release. A terminal
     // multiplexer sends no move without a button either, so the focus going is the only sign.
     unlisten = options.tui.addInputListener?.((data) => {
-      if (data === FOCUS_OUT) endDrag();
-      return undefined;
+      if (data === FOCUS_OUT) {
+        endDrag();
+      }
     });
   };
   /** Whether the box drew since the footer last asked. */
@@ -190,7 +196,9 @@ export function boxEditor(editor: EditorComponent, options: BoxOptions): Boxed |
     shownHeld = held;
     const spinner = frame ? paint(theme, "sky", frame) : "";
     const full = [spinner, shown].filter(Boolean).join(" ");
-    if (visibleWidth(full) <= room) return full;
+    if (visibleWidth(full) <= room) {
+      return full;
+    }
     // Too long, as Pi's own words can be: cut to fit, as Pi's border cuts them.
     const fits = room - (spinner ? visibleWidth(spinner) + 1 : 0);
     return fits > 1
@@ -207,7 +215,9 @@ export function boxEditor(editor: EditorComponent, options: BoxOptions): Boxed |
     endDrag();
     options.report(`${why}: the editor is drawn as Pi draws it, without its box.`);
     options.unboxed();
-    if (setIndicator && given !== undefined) setIndicator(given);
+    if (setIndicator && given !== undefined) {
+      setIndicator(given);
+    }
     return render(width);
   };
 
@@ -252,12 +262,13 @@ export function boxEditor(editor: EditorComponent, options: BoxOptions): Boxed |
     // row marks where its text starts and ends, so prose's selection leaves the borders, and the
     // spaces Pi pads the text with, out.
     const body = lines.slice(1, 1 + text).map((row) => {
-      const content = row.replace(/ +$/, "");
+      const content = row.replace(/ +$/u, "");
       const pad = Math.max(0, inner - visibleWidth(content));
       return `${line("│")}${CONTENT_START}${content}${CONTENT_END}${" ".repeat(pad)}${line("│")}`;
     });
-    while (body.length < height)
+    while (body.length < height) {
       body.push(`${line("│")}${CONTENT_START}${CONTENT_END}${" ".repeat(inner)}${line("│")}`);
+    }
 
     // Bottom: what Pi is doing on the left, with Pi's `↓ N more` and extensions' statuses; the
     // directory on the right.
@@ -267,14 +278,17 @@ export function boxEditor(editor: EditorComponent, options: BoxOptions): Boxed |
     const now = statusLine(theme, Math.max(1, leftRoom - 2));
     const extras = [below && theme.fg("dim", below), ...labels.statuses].filter(Boolean).join(" ");
     let bottomLeft = [now, extras].filter(Boolean).join(" ");
-    if (bottomLeft) bottomLeft = ` ${bottomLeft} `;
+    if (bottomLeft) {
+      bottomLeft = ` ${bottomLeft} `;
+    }
     let bottomRight = ` ${pwd} `;
     if (visibleWidth(bottomLeft) + visibleWidth(bottomRight) > width - 4) {
       const pwdRoom = width - 4 - visibleWidth(bottomLeft) - 2;
       bottomRight = pwdRoom > 4 ? ` ${truncateToWidth(pwd, pwdRoom, "…")} ` : "";
     }
-    if (visibleWidth(bottomLeft) > width - 4)
+    if (visibleWidth(bottomLeft) > width - 4) {
       bottomLeft = truncateToWidth(bottomLeft, width - 4, "…");
+    }
     const bottomFill = Math.max(
       0,
       width - 4 - visibleWidth(bottomLeft) - visibleWidth(bottomRight),
@@ -290,11 +304,15 @@ export function boxEditor(editor: EditorComponent, options: BoxOptions): Boxed |
   };
 
   editor.render = (width) => {
-    if (failed) return render(width);
+    if (failed) {
+      return render(width);
+    }
     if (width < NARROWEST) {
       // Too narrow for the box, for now: Pi draws its editor, with the status on its top border.
       drawn = undefined;
-      if (!setIndicator) return render(width);
+      if (!setIndicator) {
+        return render(width);
+      }
       setIndicator(given);
       try {
         return render(width);
@@ -305,9 +323,12 @@ export function boxEditor(editor: EditorComponent, options: BoxOptions): Boxed |
     const lines = render(width - 2);
     const text = internals.renderedVisibleLineCount;
     const menu = internals.renderedAutocompleteHeight;
-    if (typeof text !== "number" || typeof menu !== "number" || lines.length !== text + 2 + menu)
+    if (typeof text !== "number" || typeof menu !== "number" || lines.length !== text + 2 + menu) {
       return fail(width, "Pi's editor changed");
-    if (given !== undefined && !indicator) return fail(width, "Pi's working status changed");
+    }
+    if (given !== undefined && !indicator) {
+      return fail(width, "Pi's working status changed");
+    }
     // What the box reads from Pi, such as the labels, may have changed with Pi: a throw in a
     // frame would end Pi, so it leaves the editor to Pi.
     try {
@@ -320,8 +341,12 @@ export function boxEditor(editor: EditorComponent, options: BoxOptions): Boxed |
   editor.handleMouse = (event) => {
     // Pi forgets a capture when the terminal loses focus, without a release: any other press, or
     // a move without a button, ends a drag.
-    if (event.type === "press" || event.type === "move" || !drawn) endDrag();
-    if (!drawn) return handleMouse?.(event);
+    if (event.type === "press" || event.type === "move" || !drawn) {
+      endDrag();
+    }
+    if (!drawn) {
+      return handleMouse?.(event);
+    }
     if (drag && event.type === "drag") {
       const next = Math.min(
         tallest(),
@@ -352,13 +377,16 @@ export function boxEditor(editor: EditorComponent, options: BoxOptions): Boxed |
         }
         return { handled: true };
       }
-      return undefined;
+      return;
     }
     // Below it, Pi's editor, its rows where Pi drew them: blank rows are below its text.
     const { text, height } = drawn;
     let y = event.y;
-    if (y > text && y <= height) y = text + 1;
-    else if (y > height) y -= height - text;
+    if (y > text && y <= height) {
+      y = text + 1;
+    } else if (y > height) {
+      y -= height - text;
+    }
     return handleMouse?.({
       ...event,
       x: Math.max(0, event.x - 1),

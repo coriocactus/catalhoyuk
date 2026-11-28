@@ -92,9 +92,9 @@ export interface RowsDeps {
   /** Rows at work: by tool call, and by listing and comrade. */
   spinner: Spinner<string>;
   /** Asks Pi for a frame, for rows Pi gives no way to redraw: a listing in a session entry. */
-  requestRender(): void;
+  requestRender: () => void;
   /** Pi's output padding, for rows Pi does not tell it: a listing in a session entry. */
-  outputPad(): number;
+  outputPad: () => number;
 }
 
 export type Rows = ReturnType<typeof createRows>;
@@ -107,7 +107,11 @@ export function createRows(deps: RowsDeps) {
   const startRows = new Map<number, Map<string, () => void>>();
   const redrawStartRows = (id?: number) => {
     const rows = id === undefined ? [...startRows.values()] : [startRows.get(id)];
-    for (const redraws of rows) for (const redraw of redraws?.values() ?? []) redraw();
+    for (const redraws of rows) {
+      for (const redraw of redraws?.values() ?? []) {
+        redraw();
+      }
+    }
   };
 
   /** The row's one component, drawing its latest state: Pi keeps it between renderer calls. */
@@ -119,20 +123,26 @@ export function createRows(deps: RowsDeps) {
    * or for a resumed run, the comrade's latest start row before the message.
    */
   const taskFor = (delivery: Partial<Delivery>): string | undefined => {
-    if (!session.branch) return undefined;
+    if (!session.branch) {
+      return undefined;
+    }
     const tasks = new Map<string, string>();
     let latest: string | undefined;
     for (const entry of session.branch()) {
       if (entry.type === "message" && entry.message.role === "assistant") {
-        for (const part of entry.message.content)
+        for (const part of entry.message.content) {
           if (part.type === "toolCall" && part.name === "comrade") {
             const task = (part.arguments as { task?: unknown }).task;
-            if (typeof task === "string") tasks.set(part.id, task);
+            if (typeof task === "string") {
+              tasks.set(part.id, task);
+            }
           }
+        }
       } else if (entry.type === "message" && entry.message.role === "toolResult") {
         const details = record(entry);
-        if (details && details.id === delivery.id && !details.steered)
+        if (details && details.id === delivery.id && !details.steered) {
           latest = tasks.get(entry.message.toolCallId) ?? latest;
+        }
       } else if (entry.type === "custom_message" && entry.customType === MESSAGE) {
         const details = entry.details as Partial<Delivery> | undefined;
         if (
@@ -140,15 +150,18 @@ export function createRows(deps: RowsDeps) {
           details.id === delivery.id &&
           details.run === delivery.run &&
           details.status === delivery.status
-        )
+        ) {
           break;
+        }
       }
     }
     return (delivery.run && tasks.get(delivery.run)) || latest;
   };
   /** How a background start row's run ended: the comrade's first ending after the row. */
   const endingOf = (toolCallId: string, id: number): Ending | undefined => {
-    if (!session.branch) return undefined;
+    if (!session.branch) {
+      return undefined;
+    }
     let after = false;
     for (const entry of session.branch()) {
       if (!after) {
@@ -163,13 +176,20 @@ export function createRows(deps: RowsDeps) {
         entry.message.role === "toolResult" &&
         entry.message.toolName === "comrades" &&
         (entry.message.details as { stopped?: number[] } | undefined)?.stopped?.includes(id)
-      )
+      ) {
         return "stopped";
-      if (entry.type !== "custom_message" || entry.customType !== MESSAGE) continue;
+      }
+      if (entry.type !== "custom_message" || entry.customType !== MESSAGE) {
+        continue;
+      }
       const details = entry.details as Partial<Delivery> | undefined;
-      if (details?.id !== id || details.status === "resumed" || !details.status) continue;
+      if (details?.id !== id || details.status === "resumed" || !details.status) {
+        continue;
+      }
       // Its own run's answer, or a run that resumed it: not a later run's of the same comrade.
-      if (details.run && details.run !== toolCallId && details.row !== toolCallId) continue;
+      if (details.run && details.run !== toolCallId && details.row !== toolCallId) {
+        continue;
+      }
       return details.status;
     }
   };
@@ -178,21 +198,25 @@ export function createRows(deps: RowsDeps) {
   // slot draws it with the ending and the call slot stays empty.
   const renderCall = (args: Args, theme: Theme, context: RenderContext): Component => {
     // The spinner asked Pi to draw the row again: what changed, the row reads as it is drawn.
-    if (spinner.animating && context.lastComponent) return context.lastComponent;
+    if (spinner.animating && context.lastComponent) {
+      return context.lastComponent;
+    }
     const state = context.state as RowState;
-    if (state.resulted)
+    if (state.resulted) {
       return context.lastComponent instanceof Container ? context.lastComponent : new Container();
+    }
     // The task is still arriving or the call running: spin until a result takes the header
     // over. Pi draws a call left without a result, in a session opened again, as if its task
     // were still arriving, and never tells it otherwise: only while Pi works is a call at work.
     const working = () => session.working?.() === true;
     const atWork = (!context.argsComplete || context.executionStarted) && working();
-    if (atWork)
+    if (atWork) {
       spinner.add(context.toolCallId, {
         redraw: context.invalidate,
         spinning: () => !state.resulted && working(),
         settle: true,
       });
+    }
     const to = args.to;
     const sent = to !== undefined && (foreground.has(to) || jobs.has(to));
     const look: Look = {
@@ -205,11 +229,12 @@ export function createRows(deps: RowsDeps) {
       expanded: false,
       ...(atWork ? { spinner: spinnerFrame() } : {}),
     };
-    if (atWork)
+    if (atWork) {
       look.refresh = () => {
         spinner.drew(context.toolCallId);
         look.spinner = spinnerFrame();
       };
+    }
     return draw(context.lastComponent, look, undefined, "", theme, context.outputPad);
   };
 
@@ -219,7 +244,9 @@ export function createRows(deps: RowsDeps) {
     theme: Theme,
     context: RenderContext,
   ): Component => {
-    if (spinner.animating && context.lastComponent) return context.lastComponent;
+    if (spinner.animating && context.lastComponent) {
+      return context.lastComponent;
+    }
     const state = context.state as RowState;
     if (!state.resulted) {
       state.resulted = true;
@@ -244,7 +271,7 @@ export function createRows(deps: RowsDeps) {
       },
     };
     // A steer: its message, sent.
-    if (details?.steered)
+    if (details?.steered) {
       return draw(
         context.lastComponent,
         { phase: "sent", task, message: task, id: details.id, title: details.title, expanded },
@@ -254,8 +281,9 @@ export function createRows(deps: RowsDeps) {
         pad,
         toggles,
       );
+    }
     // Refused before it started, or details that are not a run's: the reason is all there is.
-    if (!hasRunDetails(details))
+    if (!hasRunDetails(details)) {
       return draw(
         context.lastComponent,
         {
@@ -271,6 +299,7 @@ export function createRows(deps: RowsDeps) {
         pad,
         toggles,
       );
+    }
     const inBackground = !isPartial && backgroundStart(details);
     const phase: Phase = isPartial
       ? "running"
@@ -288,20 +317,20 @@ export function createRows(deps: RowsDeps) {
       job !== undefined && (job.toolCallId ?? context.toolCallId) === context.toolCallId;
     const job = inBackground && id !== undefined ? jobs.get(id) : undefined;
     const running = phase === "running" || ours(job);
-    if (phase === "running")
+    if (phase === "running") {
       spinner.add(context.toolCallId, {
         redraw: context.invalidate,
         spinning: () => !returned.has(context.toolCallId),
         settle: true,
         forgotten: () => returned.delete(context.toolCallId),
       });
-    else if (running)
+    } else if (running) {
       spinner.add(context.toolCallId, {
         redraw: context.invalidate,
         spinning: () => ours(jobs.get(id as number)),
         settle: true,
       });
-    else {
+    } else {
       spinner.delete(context.toolCallId);
       returned.delete(context.toolCallId);
     }
@@ -363,7 +392,9 @@ export function createRows(deps: RowsDeps) {
       ? () => {
           spinner.drew(context.toolCallId);
           look.spinner = spinnerFrame();
-          if (started !== undefined) look.durationMs = Date.now() - started;
+          if (started !== undefined) {
+            look.durationMs = Date.now() - started;
+          }
           follow();
           return current();
         }
@@ -390,7 +421,9 @@ export function createRows(deps: RowsDeps) {
     // Expanded, the task its start row was given and what it did, looked up only then: a row drawn
     // before the session has started knows neither yet.
     const expand = () => {
-      if (!details) return;
+      if (!details) {
+        return;
+      }
       look.task = taskFor(details) ?? look.task;
       look.refresh = transcripts.keepCurrent(
         look,
@@ -407,12 +440,16 @@ export function createRows(deps: RowsDeps) {
         false,
       );
     };
-    if (expanded) expand();
+    if (expanded) {
+      expand();
+    }
     // Its own clicks expand and collapse it, until Ctrl+O, which draws it afresh.
     return new RowView(look, details, phase === "resumed" ? "" : body, theme, outputPad, {
       row: () => {
         look.expanded = !look.expanded;
-        if (look.expanded) expand();
+        if (look.expanded) {
+          expand();
+        }
       },
       task: () => {
         look.taskExpanded = !look.taskExpanded;
@@ -432,7 +469,9 @@ export function createRows(deps: RowsDeps) {
   /** When the newest listing was made: in this session, or before it, as its branch shows. */
   let newest = 0;
   const noteListing = (at: number) => {
-    if (at <= newest) return;
+    if (at <= newest) {
+      return;
+    }
     newest = at;
     requestRender();
   };
@@ -524,13 +563,17 @@ export function createRows(deps: RowsDeps) {
           }
           return card;
         };
-      } else look.refresh = follow;
+      } else {
+        look.refresh = follow;
+      }
       // Its own clicks expand and collapse it: a listing holds several rows, each its own.
       const toggles: Toggles = {
         row: () => {
           look.expanded = !look.expanded;
           shown.expanded = look.expanded;
-          if (look.expanded) look.task = fullTask();
+          if (look.expanded) {
+            look.task = fullTask();
+          }
         },
         task: () => {
           look.taskExpanded = !look.taskExpanded;
@@ -569,7 +612,9 @@ export function createRows(deps: RowsDeps) {
     theme: Theme,
     pad: number,
   ): StackView => {
-    if (at !== undefined) noteListing(at);
+    if (at !== undefined) {
+      noteListing(at);
+    }
     const kept = listings.get(key);
     const state: ListingState =
       kept?.expanded === expanded ? kept : { expanded, rows: new Map<number, Shown>() };
@@ -592,10 +637,16 @@ export function createRows(deps: RowsDeps) {
       },
     );
     return new StackView(() => {
-      if (current()) return rows.map((each) => each(true));
-      if (listed.length === 1) return [rows[0](false)];
+      if (current()) {
+        return rows.map((each) => each(true));
+      }
+      if (listed.length === 1) {
+        return [rows[0](false)];
+      }
       const stood: Stacked[] = [{ component: line, expanded: false }];
-      if (state.line) stood.push(...frozen.map((each) => ({ ...each(false), expanded: false })));
+      if (state.line) {
+        stood.push(...frozen.map((each) => ({ ...each(false), expanded: false })));
+      }
       return stood;
     });
   };
@@ -622,8 +673,9 @@ export function createRows(deps: RowsDeps) {
     context: RenderContext,
   ): Component => {
     const state = context.state as RowState;
-    if (state.resulted)
+    if (state.resulted) {
       return context.lastComponent instanceof Container ? context.lastComponent : new Container();
+    }
     const stopping = args.stop?.length
       ? `Stopping comrade ${args.stop.map((id) => `#${id}`).join(", ")}`
       : "";
@@ -656,7 +708,9 @@ export function createRows(deps: RowsDeps) {
     const rows = listingView(`call\0${context.toolCallId}`, at, listed, expanded, theme, pad);
     // Numbers it asked to stop that no comrade had: said under the rows, as the agent read it.
     const missing = missingIn(result.details);
-    if (!missing.length) return rows;
+    if (!missing.length) {
+      return rows;
+    }
     const both = new Container();
     both.addChild(rows);
     both.addChild(new Text(theme.fg("muted", notRunning(missing)), pad, 0));
@@ -673,7 +727,9 @@ export function createRows(deps: RowsDeps) {
   /** Whether the last entry on the branch is a listing, so another would repeat it. */
   const listingLast = (): boolean => {
     const last = session.branch?.().at(-1);
-    if (last?.type === "custom") return last.customType === LISTING;
+    if (last?.type === "custom") {
+      return last.customType === LISTING;
+    }
     return (
       last?.type === "message" &&
       last.message.role === "toolResult" &&
@@ -689,16 +745,18 @@ export function createRows(deps: RowsDeps) {
     /** A session started: its newest listing, before any drawn here, is the one that follows. */
     started() {
       newest = 0;
-      for (const entry of session.branch?.() ?? [])
-        if (entry.type === "custom" && entry.customType === LISTING)
+      for (const entry of session.branch?.() ?? []) {
+        if (entry.type === "custom" && entry.customType === LISTING) {
           newest = Math.max(newest, atIn(entry.data));
-        else if (
+        } else if (
           entry.type === "message" &&
           entry.message.role === "toolResult" &&
           entry.message.toolName === "comrades" &&
           !isStop(entry.message.details)
-        )
+        ) {
           newest = Math.max(newest, atIn(entry.message.details));
+        }
+      }
     },
     renderCall,
     renderResult,

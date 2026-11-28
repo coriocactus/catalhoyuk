@@ -52,7 +52,7 @@ const compaction = {
   timestamp,
   summary: "Earlier work",
   firstKeptEntryId: "a-call",
-  tokensBefore: 150000,
+  tokensBefore: 150_000,
 };
 
 /** The next assistant turn while Pi works: a call alone, as with hidden thinking. */
@@ -85,7 +85,7 @@ test("after a compaction while Pi works, the next call starts a group below its 
   const next = await nextTurn(f, "b");
   assert.notEqual(next.view.row.group, read.view.row.group);
   assert.equal(plain(read.view), "✓ Read a.ts ▸");
-  assert.match(plain(next.view), /Running 1 command ▸$/);
+  assert.match(plain(next.view), /Running 1 command ▸$/u);
 });
 
 test("so it does when rearview announces the transcript Pi draws after the compaction", async () => {

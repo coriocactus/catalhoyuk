@@ -29,8 +29,8 @@ test("an anchor captured on any line of an expanded group locates that line agai
   });
   const lines = plain(read.view).split("\n");
   // The script's own lines are its header, its source, and its output after its nested calls.
-  assert.match(lines.join("\n"), /JavaScript, 3 lines ▾\n {6}const a = 1;/);
-  assert.match(lines.join("\n"), /Read f2\.ts ▾\n {6}x\n {6}y\n {4}out 1\n {4}out 2\n {4}out 3$/);
+  assert.match(lines.join("\n"), /JavaScript, 3 lines ▾\n {6}const a = 1;/u);
+  assert.match(lines.join("\n"), /Read f2\.ts ▾\n {6}x\n {6}y\n {4}out 1\n {4}out 2\n {4}out 3$/u);
   for (const [line, text] of lines.entries()) {
     const anchor = read.view.capture(line, 160);
     assert(anchor, `line ${line} has an anchor`);

@@ -80,7 +80,7 @@ test("a saved write whose content Pi did not keep is named by its path", async (
   script.view.handleMouse(mouse(0));
   // Pi reports the script's saved result too, which carries the preview.
   script.result(scriptResult);
-  assert.match(plain(script.view), /^ {2}✓ Wrote big\.txt ▸$/m);
+  assert.match(plain(script.view), /^ {2}✓ Wrote big\.txt ▸$/mu);
   f.expand(true);
-  assert.match(plain(script.view), /Wrote big\.txt ▾\n {4}Content not kept in session\./);
+  assert.match(plain(script.view), /Wrote big\.txt ▾\n {4}Content not kept in session\./u);
 });

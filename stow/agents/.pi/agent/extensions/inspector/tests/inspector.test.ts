@@ -31,13 +31,13 @@ type Notice = Parameters<ExtensionContext["ui"]["notify"]>;
 interface DialogHost {
   editor: EditorComponent;
   readonly editorContainer: Container;
-  showExtensionCustom(factory: CustomFactory): Promise<unknown>;
+  showExtensionCustom: (factory: CustomFactory) => Promise<unknown>;
 }
 interface Dialogs {
   host: DialogHost;
-  focus(): unknown;
+  focus: () => unknown;
   /** The editor slot shows the current editor, focused, and no dialog status remains. */
-  assertEditorRestored(): void;
+  assertEditorRestored: () => void;
 }
 
 /**
@@ -45,7 +45,10 @@ interface Dialogs {
  * built on the real prototype, so it supplies only state. Dialog code reading state the
  * stand-in lacks fails by name rather than as a TypeError inside Pi.
  */
-function dialogHost(editor: EditorComponent, terminal: { stop(): void; start(): void }): Dialogs {
+function dialogHost(
+  editor: EditorComponent,
+  terminal: { stop: () => void; start: () => void },
+): Dialogs {
   let focused: unknown = editor;
   const blocked = new Map<string, unknown>();
   const editorContainer = new tui.Container();
@@ -74,8 +77,9 @@ function dialogHost(editor: EditorComponent, terminal: { stop(): void; start(): 
   );
   const host = new Proxy(target, {
     get(object, key, receiver) {
-      if (typeof key === "string" && !(key in object))
+      if (typeof key === "string" && !(key in object)) {
         throw new Error(`Pi's dialog code reads InteractiveMode.${key}, which the stand-in lacks.`);
+      }
       return Reflect.get(object, key, receiver);
     },
   }) as DialogHost;
@@ -96,7 +100,9 @@ after(() => rmSync(root, { recursive: true, force: true }));
 
 const waitFor = async (predicate: () => boolean) => {
   for (let i = 0; i < 400; i++) {
-    if (predicate()) return;
+    if (predicate()) {
+      return;
+    }
     await delay(5);
   }
   throw new Error("Timed out waiting for editor lifecycle");
@@ -196,9 +202,9 @@ test("real Pi dialog code returns the editor with newer drafts on Vim success, f
     ]) {
       await t.test(scenario, async () => {
         const dir = mkdtempSync(join(root, "draft-"));
-        const path = join(dir, "literal.txt"),
-          ready = join(dir, "ready"),
-          gate = join(dir, "exit");
+        const path = join(dir, "literal.txt");
+        const ready = join(dir, "ready");
+        const gate = join(dir, "exit");
         writeFileSync(path, "safe\n");
         const editor = join(dir, "editor.mjs");
         writeFileSync(
@@ -213,11 +219,11 @@ setInterval(() => { if (existsSync(${JSON.stringify(gate)})) {
           { mode: 0o700 },
         );
         process.env.VISUAL = scenario === "spawn-error" ? join(dir, "missing") : editor;
-        let alive = true,
-          finished = 0,
-          starts = 0,
-          stops = 0,
-          staleAccesses = 0;
+        let alive = true;
+        let finished = 0;
+        let starts = 0;
+        let stops = 0;
+        let staleAccesses = 0;
         const notices: Notice[] = [];
         const latest =
           scenario === "cleared-draft"
@@ -226,8 +232,9 @@ setInterval(() => { if (existsSync(${JSON.stringify(gate)})) {
               ? "LATEST_DRAFT\n日本語\n"
               : "LATEST_DRAFT";
         const failed = ["spawn-error", "exit-error", "signal"].includes(scenario);
-        const makeEditor = (text: string) =>
-          fake<EditorComponent>({
+        const makeEditor = (initial: string) => {
+          let text = initial;
+          return fake<EditorComponent>({
             getText: () => text,
             setText: (value) => {
               text = value;
@@ -235,6 +242,7 @@ setInterval(() => { if (existsSync(${JSON.stringify(gate)})) {
             render: () => [],
             invalidate() {},
           });
+        };
         const { host, assertEditorRestored } = dialogHost(makeEditor("ORIGINAL_DRAFT"), {
           stop() {
             stops++;
@@ -305,11 +313,12 @@ setInterval(() => { if (existsSync(${JSON.stringify(gate)})) {
             assert.equal(staleAccesses, 0);
             assert.throws(() => process.kill(pid ?? 0, 0), { code: "ESRCH" });
           } else {
-            if (scenario !== "spawn-error")
+            if (scenario !== "spawn-error") {
               writeFileSync(
                 gate,
                 scenario === "signal" ? "signal" : scenario === "exit-error" ? "7" : "0",
               );
+            }
             await waitFor(() => finished === 1 && (!failed || notices.length === 1));
             assert.equal(host.editor.getText(), latest);
             assertEditorRestored();
@@ -328,16 +337,19 @@ setInterval(() => { if (existsSync(${JSON.stringify(gate)})) {
       });
     }
   } finally {
-    if (oldVisual === undefined) delete process.env.VISUAL;
-    else process.env.VISUAL = oldVisual;
+    if (oldVisual === undefined) {
+      delete process.env.VISUAL;
+    } else {
+      process.env.VISUAL = oldVisual;
+    }
   }
 });
 
 test("Vim works while busy, keeps literal filenames safe, and handles cancellation/errors/shutdown", async () => {
   const dir = mkdtempSync(join(root, "busy-"));
-  const pi = fakePi(),
-    terminal: string[] = [],
-    notices: Notice[] = [];
+  const pi = fakePi();
+  const terminal: string[] = [];
+  const notices: Notice[] = [];
   let finished = 0;
   installInspector(pi.api);
   assert.equal(pi.tools.size, 0);
@@ -375,14 +387,14 @@ test("Vim works while busy, keeps literal filenames safe, and handles cancellati
   });
   const path = join(dir, "-file space 日本語;$(echo unsafe).txt");
   writeFileSync(path, "safe\n");
-  const editor = join(dir, "fake-editor"),
-    log = join(dir, "editor.log");
+  const editor = join(dir, "fake-editor");
+  const log = join(dir, "editor.log");
   writeFileSync(editor, '#!/bin/sh\nprintf "%s\\n" "$PWD" "$@" > "$VIM_TEST_LOG"\n', {
     mode: 0o700,
   });
-  const oldVisual = process.env.VISUAL,
-    oldLog = process.env.VIM_TEST_LOG,
-    oldWrite = process.stdout.write;
+  const oldVisual = process.env.VISUAL;
+  const oldLog = process.env.VIM_TEST_LOG;
+  const oldWrite = process.stdout.write;
   const open = () => {
     const value = request(path, dir);
     pi.events.emit(OPEN_FILE_EVENT, value);
@@ -411,7 +423,7 @@ test("Vim works while busy, keeps literal filenames safe, and handles cancellati
     assert.equal(notices[0][1], "error");
     pi.events.emit(OPEN_FILE_EVENT, request(dir, dir));
     await waitFor(() => notices.length === 2);
-    assert.match(notices[1][0], /regular files/);
+    assert.match(notices[1][0], /regular files/u);
     writeFileSync(editor, "#!/bin/sh\nexec sleep 30\n", { mode: 0o700 });
     process.env.VISUAL = editor;
     terminal.length = 0;
@@ -437,9 +449,15 @@ test("Vim works while busy, keeps literal filenames safe, and handles cancellati
   } finally {
     await pi.event("session_shutdown");
     process.stdout.write = oldWrite;
-    if (oldVisual === undefined) delete process.env.VISUAL;
-    else process.env.VISUAL = oldVisual;
-    if (oldLog === undefined) delete process.env.VIM_TEST_LOG;
-    else process.env.VIM_TEST_LOG = oldLog;
+    if (oldVisual === undefined) {
+      delete process.env.VISUAL;
+    } else {
+      process.env.VISUAL = oldVisual;
+    }
+    if (oldLog === undefined) {
+      delete process.env.VIM_TEST_LOG;
+    } else {
+      process.env.VIM_TEST_LOG = oldLog;
+    }
   }
 });

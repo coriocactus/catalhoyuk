@@ -32,7 +32,7 @@ export interface Patch<Owner, State> {
   /** Whether this owner installed the replacements, rather than joined them. */
   first: boolean;
   /** Lets go. A second call does nothing. */
-  release(): void;
+  release: () => void;
 }
 
 export interface PatchSpec<Owner, State> {
@@ -47,7 +47,7 @@ export interface PatchSpec<Owner, State> {
    * methods they replace. `owners` is the live set, for a replacement to read when it runs.
    * Throws to refuse the patch, which then changes nothing.
    */
-  build(originals: Method[], owners: ReadonlySet<Owner>): { methods: Method[]; state: State };
+  build: (originals: Method[], owners: ReadonlySet<Owner>) => { methods: Method[]; state: State };
   owner: Owner;
 }
 
@@ -83,12 +83,15 @@ export function installPatch<Owner, State>(spec: PatchSpec<Owner, State>): Patch
   let record = home[symbol];
   const first = !record;
   if (record) {
-    if (record.methods.some((site) => method(site) !== site.installed))
+    if (record.methods.some((site) => method(site) !== site.installed)) {
       throw new Error(`Another extension replaced ${spec.name}.`);
+    }
   } else {
     const originals = spec.sites.map(method);
     const missing = spec.sites.find((_, index) => typeof originals[index] !== "function");
-    if (missing) throw new Error(`Pi's ${missing.name} is unavailable to ${spec.name}.`);
+    if (missing) {
+      throw new Error(`Pi's ${missing.name} is unavailable to ${spec.name}.`);
+    }
     const owners = new Set<Owner>();
     const built = spec.build(originals as Method[], owners);
     record = {
@@ -100,7 +103,9 @@ export function installPatch<Owner, State>(spec: PatchSpec<Owner, State>): Patch
         installed: built.methods[index],
       })),
     };
-    for (const site of record.methods) assign(site, site.installed);
+    for (const site of record.methods) {
+      assign(site, site.installed);
+    }
     home[symbol] = record;
   }
   const current = record;
@@ -110,14 +115,22 @@ export function installPatch<Owner, State>(spec: PatchSpec<Owner, State>): Patch
     record: current,
     first,
     release() {
-      if (released) return;
+      if (released) {
+        return;
+      }
       released = true;
       current.owners.delete(spec.owner);
-      if (current.owners.size) return;
+      if (current.owners.size) {
+        return;
+      }
       // A method someone else replaced since stays theirs, and so does the record: it refuses
       // new owners until Pi restarts, rather than patch over a stranger's patch.
-      if (current.methods.some((site) => method(site) !== site.installed)) return;
-      for (const site of current.methods) assign(site, site.original);
+      if (current.methods.some((site) => method(site) !== site.installed)) {
+        return;
+      }
+      for (const site of current.methods) {
+        assign(site, site.original);
+      }
       delete home[symbol];
     },
   };

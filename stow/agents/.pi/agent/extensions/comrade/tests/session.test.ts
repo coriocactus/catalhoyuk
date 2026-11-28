@@ -68,16 +68,16 @@ test("a codemode script reads a comrade's run as fields, and its failure too", a
     },
   );
   // A call Comrade refuses before any run rejects, with the refusal.
-  assert.match(String(refused.rejected), /nowhere\/none/);
+  assert.match(String(refused.rejected), /nowhere\/none/u);
   assert.deepEqual(stop, { stopped: [], missing: [9] });
   // What a script's author reads of what the call resolves to.
   const declaration = String(described.declaration);
   assert.match(
     declaration,
-    /\n {2}ending: "finished" \| "partial" \| "timed out" \| "failed" \| "stopped";\n/,
+    /\n {2}ending: "finished" \| "partial" \| "timed out" \| "failed" \| "stopped";\n/u,
   );
-  assert.match(declaration, /\n {2}background: true;\n/);
-  assert.match(declaration, /\n {2}steered: true;\n/);
+  assert.match(declaration, /\n {2}background: true;\n/u);
+  assert.match(declaration, /\n {2}steered: true;\n/u);
   // The hints Pi reports to an extension that confirms calls before they run.
   const hints = (name: string) =>
     api?.getAllTools().find((tool) => tool.name === name)?.annotations;
@@ -119,8 +119,8 @@ test("a background answer arrives after the caller settles, starts a turn, and a
   await until(() => requests.length === 2, "the answer starts a turn");
   await session.waitForIdle();
   const delivery = userTexts(requests[1]).at(-1) ?? "";
-  assert.match(delivery, /^\[comrade #1 finished\] /);
-  assert.match(delivery, /Opened\./);
+  assert.match(delivery, /^\[comrade #1 finished\] /u);
+  assert.match(delivery, /Opened\./u);
   // Past the second the terminal waits before sending again an answer the session lacks.
   await sleep(1500);
   const deliveries = session.sessionManager
@@ -129,7 +129,7 @@ test("a background answer arrives after the caller settles, starts a turn, and a
   assert.equal(deliveries.length, 1);
   // The session holds the answer, so its run record has gone.
   const file = session.sessionManager.getSessionFile() ?? "";
-  assert.deepEqual(readdirSync(file.replace(/\.jsonl$/, ".comrades")), ["comrade-1.jsonl"]);
+  assert.deepEqual(readdirSync(file.replace(/\.jsonl$/u, ".comrades")), ["comrade-1.jsonl"]);
 });
 
 test("a background answer reaches a caller still at work, before its next model request", async (t) => {
@@ -144,7 +144,7 @@ test("a background answer reaches a caller still at work, before its next model 
       parameters: { type: "object", properties: {} } as unknown as ToolDefinition["parameters"],
       async execute(_id, _params, _signal, _update, ctx) {
         writeFileSync(gate, "");
-        const conversation = (ctx.sessionManager.getSessionFile() ?? "").replace(/\.jsonl$/, "");
+        const conversation = (ctx.sessionManager.getSessionFile() ?? "").replace(/\.jsonl$/u, "");
         const record = join(`${conversation}.comrades`, "comrade-1.runs.json");
         // Saved, then sent at once.
         await until(
@@ -175,7 +175,7 @@ test("a background answer reaches a caller still at work, before its next model 
   const [after] = requests;
   assert.equal(after.at(-2)?.role, "toolResult");
   const delivery = userTexts(after).at(-1) ?? "";
-  assert.match(delivery, /^\[comrade #1 finished\] /);
-  assert.match(delivery, /Opened\./);
+  assert.match(delivery, /^\[comrade #1 finished\] /u);
+  assert.match(delivery, /Opened\./u);
   assert.equal(model.state.callCount, 3);
 });

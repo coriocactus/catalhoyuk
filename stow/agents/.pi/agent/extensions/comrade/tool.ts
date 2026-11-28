@@ -107,7 +107,7 @@ const parameters = (models: string, tools: string) =>
 export interface ToolDeps {
   pi: ExtensionAPI;
   /** The Pi to run, resolved again for each run. */
-  resolve(): Invocation;
+  resolve: () => Invocation;
   background: Background;
   /** Foreground comrades running now, and what sends them a message. */
   foreground: Map<number, { channel: Channel; title?: string }>;
@@ -151,28 +151,35 @@ export function registerComrade(deps: ToolDeps): void {
     params: { task: string } & Partial<Record<string, unknown>>,
     signal?: AbortSignal,
   ) {
-    if (!params.task.trim()) throw new Error("comrade needs a task.");
+    if (!params.task.trim()) {
+      throw new Error("comrade needs a task.");
+    }
     const given = ["model", "thinking", "tools", "files", "output", "cwd", "timeout"].filter(
       (key) => params[key] !== undefined,
     );
-    if (given.length)
+    if (given.length) {
       throw new Error(
         `Comrade #${id} is running, so a steer to it can carry only task. Wait for its answer to change its ${given.join(", ")}.`,
       );
+    }
     const job = background.jobs.get(id);
     const channel = foreground.get(id)?.channel ?? job?.channel;
     const title = foreground.get(id)?.title ?? job?.request.face?.title;
-    if (!channel)
+    if (!channel) {
       throw new Error(
         `Comrade #${id} cannot be steered: it started before comrades could be. Wait for its answer.`,
       );
-    if (!channel.open)
+    }
+    if (!channel.open) {
       throw new Error(
         `Comrade #${id} has just finished, so your message did not reach it. Its answer is on its way: continue it with to: ${id} once it arrives.`,
       );
+    }
     // Esc ends the wait, not the message: it may still reach the comrade.
     const stopped = new Promise<"stopped">((wake) => {
-      if (signal?.aborted) wake("stopped");
+      if (signal?.aborted) {
+        wake("stopped");
+      }
       signal?.addEventListener("abort", () => wake("stopped"), { once: true });
     });
     let outcome: "stopped" | undefined;
@@ -184,10 +191,11 @@ export function registerComrade(deps: ToolDeps): void {
         { cause: error },
       );
     }
-    if (outcome === "stopped")
+    if (outcome === "stopped") {
       throw new Error(
         `Stopped waiting for comrade #${id} to take your message. It may still reach it.`,
       );
+    }
     const arrives = job
       ? `Its answer will arrive as a [comrade #${id} …] message, as before.`
       : "Its answer returns from the call that started it.";
@@ -246,8 +254,9 @@ export function registerComrade(deps: ToolDeps): void {
 
     async execute(toolCallId, params, signal, onUpdate, ctx) {
       const to = params.to;
-      if (to !== undefined && (foreground.has(to) || background.jobs.has(to)))
+      if (to !== undefined && (foreground.has(to) || background.jobs.has(to))) {
         return steer(to, params, signal);
+      }
       const previous = to === undefined ? undefined : conversation(to, ctx);
       // A new comrade is named by its caller; one continued keeps its name unless given another.
       const title = cleanTitle(params.title) ?? previous?.title;
@@ -255,25 +264,30 @@ export function registerComrade(deps: ToolDeps): void {
       if (previous) {
         const runs = readRuns(previous.session);
         const busy = runs.find(elsewhere);
-        if (busy)
+        if (busy) {
           throw new Error(
             `Comrade #${to} is running in another Pi (process ${busy.owner}). Wait for its answer there, or start a new comrade.`,
           );
+        }
         // Runs of it interrupted and never resumed end here: this run continues its conversation.
         const stale = runs.filter((saved) => saved.phase !== "done");
-        if (stale.length)
+        if (stale.length) {
           quietly(() => dropRuns(previous.session, new Set(stale.map((saved) => saved.run))));
+        }
       }
       // A comrade whose last run was interrupted first reads which calls may or may not have run.
       const cut = previous ? interruption(previous.session) : undefined;
-      if (cut) prepared.task = `${interruptionNote(cut)}\n\n${prepared.task}`;
+      if (cut) {
+        prepared.task = `${interruptionNote(cut)}\n\n${prepared.task}`;
+      }
       // Print and JSON modes exit when the agent settles, before a later message could arrive.
       const detached = ctx.mode === "tui" || ctx.mode === "rpc";
       const inBackground = Boolean(params.background && detached);
-      if (inBackground && background.jobs.size >= MAX_BACKGROUND)
+      if (inBackground && background.jobs.size >= MAX_BACKGROUND) {
         throw new Error(
           `${MAX_BACKGROUND} background comrades are already running. Wait for one to finish, or stop one with the comrades tool.`,
         );
+      }
       const id = to ?? numbers.reserve(ctx);
       const request: Request = {
         ...prepared,
@@ -338,11 +352,13 @@ export function registerComrade(deps: ToolDeps): void {
         ...(outcome.timedOut ? { timedOut: true } : {}),
       };
       const reason = reasonOf(outcome, request);
-      if (reason) details.reason = reason;
+      if (reason) {
+        details.reason = reason;
+      }
       const durationMs = Date.now() - began;
       const reply = respond(request, outcome, details, durationMs, id);
       const structuredContent = scripted(id, outcome, reply, reason, durationMs);
-      if (reply.isError)
+      if (reply.isError) {
         return {
           content: [{ type: "text", text: reply.text }],
           details: { ...details, answer: reply.file },
@@ -350,6 +366,7 @@ export function registerComrade(deps: ToolDeps): void {
           usage: outcome.usage,
           isError: true,
         };
+      }
       const note = params.background
         ? "(Ran in the foreground: background comrades need an interactive session.)\n\n"
         : "";
@@ -368,7 +385,9 @@ export function registerComrade(deps: ToolDeps): void {
   const describe = (_event: unknown, ctx: ExtensionContext) => {
     const nextModels = modelDescription(ctx);
     const nextTools = toolsDescription(pi.getActiveTools());
-    if (nextModels === models && nextTools === tools) return;
+    if (nextModels === models && nextTools === tools) {
+      return;
+    }
     models = nextModels;
     tools = nextTools;
     pi.registerTool({ ...tool, parameters: parameters(models, tools) });

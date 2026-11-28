@@ -52,7 +52,9 @@ let replies = 0;
 
 export default function (pi: ExtensionAPI) {
   const directory = process.env.PERF_DIR;
-  if (!directory) throw new Error("PERF_DIR must point to the perf suite's directory.");
+  if (!directory) {
+    throw new Error("PERF_DIR must point to the perf suite's directory.");
+  }
   pi.registerProvider("perf", {
     baseUrl: "http://127.0.0.1:1",
     apiKey: "unused-offline-fixture",
@@ -126,8 +128,9 @@ export default function (pi: ExtensionAPI) {
         stream.push({ type: "toolcall_end", contentIndex, toolCall: block, partial: output });
       };
       const reads = async (prefix: string) => {
-        for (let i = 0; i < 3; i++)
+        for (let i = 0; i < 3; i++) {
           await call(`${prefix}-${i}`, "read", [{ path: join(directory, `src/file-${i}.ts`) }]);
+        }
       };
       const reply = async (): Promise<"stop" | "toolUse"> => {
         if (process.env.PI_COMRADE !== undefined) {

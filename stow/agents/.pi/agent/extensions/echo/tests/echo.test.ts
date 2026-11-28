@@ -27,8 +27,11 @@ function fixture(t: TestContext) {
     process.env.PI_CODING_AGENT_DIR = root;
     install(pi.api);
   } finally {
-    if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
-    else process.env.PI_CODING_AGENT_DIR = previous;
+    if (previous === undefined) {
+      delete process.env.PI_CODING_AGENT_DIR;
+    } else {
+      process.env.PI_CODING_AGENT_DIR = previous;
+    }
   }
   const notifications: Array<{ message: string; type: string | undefined }> = [];
   const ctx = fake<ExtensionContext>({

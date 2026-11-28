@@ -38,6 +38,6 @@ test("a job that ends after its session was left keeps its answer for that sessi
   assert.equal(back.sent.length, 1);
   assert.match(
     String(back.sent[0][0].content),
-    /^\[comrade #1 finished\] Survey the parser\n\nAll done\./,
+    /^\[comrade #1 finished\] Survey the parser\n\nAll done\./u,
   );
 });

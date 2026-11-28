@@ -15,7 +15,9 @@ export function captureViewportAnchor(
   const lead = (list: readonly Component[], at: number) => {
     let lines = 0;
     for (const component of list) {
-      if (anchorable(component)) break;
+      if (anchorable(component)) {
+        break;
+      }
       lines += component.render(at).length;
     }
     return lines;

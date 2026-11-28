@@ -28,7 +28,9 @@ const TURNS: { after?: string; text?: string; calls: number[] }[] = [
 
 export default function (pi: ExtensionAPI) {
   const root = process.env.DISPLAY_FIXTURE_DIR;
-  if (!root) throw new Error("DISPLAY_FIXTURE_DIR must point to the isolated test directory.");
+  if (!root) {
+    throw new Error("DISPLAY_FIXTURE_DIR must point to the isolated test directory.");
+  }
   pi.on("session_start", (event, ctx) => {
     writeFileSync(
       join(root, "runtime-ready.json"),
@@ -40,7 +42,9 @@ export default function (pi: ExtensionAPI) {
     );
   });
   pi.on("agent_end", (_event, ctx) => {
-    if (!existsSync(join(root, "update-draft"))) return;
+    if (!existsSync(join(root, "update-draft"))) {
+      return;
+    }
     ctx.ui.setEditorText("BUSY_DRAFT_UPDATED_WHILE_VIM_OPEN");
     writeFileSync(join(root, "draft-updated"), "done");
   });
@@ -83,7 +87,9 @@ export default function (pi: ExtensionAPI) {
     description: "Exercise real fork replacement",
     handler: async (_args, ctx) => {
       const leaf = ctx.sessionManager.getLeafId();
-      if (!leaf) throw new Error("Expected a saved fixture leaf.");
+      if (!leaf) {
+        throw new Error("Expected a saved fixture leaf.");
+      }
       await ctx.fork(leaf, { position: "at" });
     },
   });
@@ -93,7 +99,9 @@ export default function (pi: ExtensionAPI) {
       ctx.ui.setEditorText("OUTGOING_DRAFT");
       ctx.ui.notify("REPLACEMENT_ARMED", "info");
       for (let i = 0; !existsSync(join(root, "replace-now")); i++) {
-        if (i === 400) throw new Error("Timed out waiting for replacement gate.");
+        if (i === 400) {
+          throw new Error("Timed out waiting for replacement gate.");
+        }
         await delay(50);
       }
       await ctx.newSession({
@@ -104,14 +112,18 @@ export default function (pi: ExtensionAPI) {
     },
   });
   pi.registerMarkdownTransformer((markdown) => {
-    const marker = markdown.match(/\bARCHIVE_\d{3}\b/)?.[0];
-    if (marker) appendFileSync(join(root, "history-rendered"), `${marker}\n`);
+    const marker = markdown.match(/\bARCHIVE_\d{3}\b/u)?.[0];
+    if (marker) {
+      appendFileSync(join(root, "history-rendered"), `${marker}\n`);
+    }
     return markdown;
   });
   pi.registerCommand("fixture-state", {
     description: "Record read-only test session state",
     handler: async (args, ctx) => {
-      if (args !== "before" && args !== "after") throw new Error("Expected before or after.");
+      if (args !== "before" && args !== "after") {
+        throw new Error("Expected before or after.");
+      }
       writeFileSync(
         join(root, `${args}.state.json`),
         JSON.stringify({
@@ -134,7 +146,7 @@ export default function (pi: ExtensionAPI) {
         reasoning: false,
         input: ["text", "image"],
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-        contextWindow: 100000,
+        contextWindow: 100_000,
         maxTokens: 4096,
       },
     ],
@@ -270,7 +282,9 @@ export default function (pi: ExtensionAPI) {
             await delay(80);
             // Hold one call's arguments open, so the test sees a loading call.
             for (let i = 0; index === 1 && !existsSync(join(root, "release-pending")); i++) {
-              if (i === 400) throw new Error("Timed out waiting for the pending-call gate.");
+              if (i === 400) {
+                throw new Error("Timed out waiting for the pending-call gate.");
+              }
               await delay(25);
             }
             block.arguments = call.arguments;

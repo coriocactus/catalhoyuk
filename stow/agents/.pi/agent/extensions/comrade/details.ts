@@ -96,7 +96,9 @@ const NUMBERS = ["id", "files", "started", "ended"];
  * takes Pi down.
  */
 export function hasRunDetails(saved: unknown): saved is Saved & RunDetails {
-  if (typeof saved !== "object" || saved === null) return false;
+  if (typeof saved !== "object" || saved === null) {
+    return false;
+  }
   if (
     !("model" in saved) ||
     !("thinking" in saved) ||
@@ -104,8 +106,9 @@ export function hasRunDetails(saved: unknown): saved is Saved & RunDetails {
     !("turns" in saved) ||
     !("calls" in saved) ||
     !("usage" in saved)
-  )
+  ) {
     return false;
+  }
   const { model, thinking, tools, turns, calls, usage } = saved;
   const work = "work" in saved ? saved.work : undefined;
   return (
@@ -167,7 +170,9 @@ export function isStop(saved: unknown): boolean {
 }
 
 const isListed = (value: unknown): value is Listed => {
-  if (typeof value !== "object" || value === null || !("details" in value)) return false;
+  if (typeof value !== "object" || value === null || !("details" in value)) {
+    return false;
+  }
   const { details } = value;
   return (
     hasRunDetails(details) &&
@@ -183,7 +188,9 @@ export const notRunning = (ids: readonly (number | string)[]) =>
 
 /** The numbers a saved `comrades` call asked to stop that no comrade had. */
 export function missingIn(saved: unknown): number[] {
-  if (typeof saved !== "object" || saved === null || !("missing" in saved)) return [];
+  if (typeof saved !== "object" || saved === null || !("missing" in saved)) {
+    return [];
+  }
   return Array.isArray(saved.missing)
     ? saved.missing.filter((id): id is number => typeof id === "number")
     : [];
@@ -191,7 +198,9 @@ export function missingIn(saved: unknown): number[] {
 
 /** The runs a saved listing names. Each is checked: a session file may hold anything. */
 export function listedIn(saved: unknown): Listed[] {
-  if (typeof saved !== "object" || saved === null || !("listed" in saved)) return [];
+  if (typeof saved !== "object" || saved === null || !("listed" in saved)) {
+    return [];
+  }
   return Array.isArray(saved.listed) ? saved.listed.filter(isListed) : [];
 }
 
@@ -290,12 +299,14 @@ export const emptyProgress = (): Progress => ({
 
 /** A comrade's details in a session entry: its call's row or its delivered message. */
 export function record(entry: SessionEntry): Saved | undefined {
-  if (entry.type === "message" && entry.message.role === "toolResult")
+  if (entry.type === "message" && entry.message.role === "toolResult") {
     return entry.message.toolName === "comrade"
       ? (entry.message.details as Saved | undefined)
       : undefined;
-  if (entry.type === "custom_message" && entry.customType === MESSAGE)
+  }
+  if (entry.type === "custom_message" && entry.customType === MESSAGE) {
     return entry.details as Saved | undefined;
+  }
 }
 
 /** A background comrade's start row. Older versions numbered only those, and saved no session. */

@@ -7,8 +7,8 @@ interface NativeComponent {
   lastMessage?: Parameters<Update>[0];
 }
 interface Owner {
-  report(error: Error): void;
-  visibility(hidden: boolean): void;
+  report: (error: Error) => void;
+  visibility: (hidden: boolean) => void;
 }
 // Pi declares these fields private, so its type shares none with this view of them. The patched
 // method checks both before it reads either.
@@ -38,7 +38,9 @@ export function installNativeThinking(
       const update: Update = function (this: AssistantMessageComponent, message, streaming) {
         const component = internals(this);
         if (typeof component.hideThinkingBlock !== "boolean" || !("lastMessage" in component)) {
-          for (const owner of owners) owner.visibility(false); // Native placeholders are boundaries.
+          for (const owner of owners) {
+            owner.visibility(false); // Native placeholders are boundaries.
+          }
           if (!warned) {
             warned = true;
             [...owners]
@@ -51,12 +53,15 @@ export function installNativeThinking(
           }
           return original.call(this, message, streaming);
         }
-        for (const owner of owners) owner.visibility(component.hideThinkingBlock);
+        for (const owner of owners) {
+          owner.visibility(component.hideThinkingBlock);
+        }
         if (
           !component.hideThinkingBlock ||
           !message.content.some((part) => part.type === "thinking")
-        )
+        ) {
           return original.call(this, message, streaming);
+        }
         try {
           return original.call(
             this,

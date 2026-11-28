@@ -98,11 +98,12 @@ async function measure(name: "alone" | "extended", attempt: number): Promise<Map
     join(agent, "extensions", "perf-provider.ts"),
     `export { default } from ${JSON.stringify(join(here, "perf-provider.ts"))};\n`,
   );
-  for (let file = 0; file < 3; file++)
+  for (let file = 0; file < 3; file++) {
     writeFileSync(
       join(directory, `src/file-${file}.ts`),
       `${Array.from({ length: 400 }, (_, i) => `export const line${i} = ${i};`).join("\n")}\n`,
     );
+  }
   const env: Record<string, string | undefined> = {
     ...process.env,
     PI_CODING_AGENT_DIR: agent,
@@ -155,7 +156,9 @@ async function measure(name: "alone" | "extended", attempt: number): Promise<Map
     let last = terminal.mark();
     for (let since = performance.now(); performance.now() - since < ms; ) {
       await delay(15);
-      if (terminal.mark() === last) continue;
+      if (terminal.mark() === last) {
+        continue;
+      }
       last = terminal.mark();
       since = performance.now();
     }
@@ -185,7 +188,9 @@ async function measure(name: "alone" | "extended", attempt: number): Promise<Map
     await mark("end");
     terminal.save();
     terminal.send("/quit\r");
-    for (let i = 0; i < 400 && !existsSync(join(directory, "probe.json")); i++) await delay(25);
+    for (let i = 0; i < 400 && !existsSync(join(directory, "probe.json")); i++) {
+      await delay(25);
+    }
   } catch (error) {
     terminal.save();
     throw error;
@@ -196,7 +201,9 @@ async function measure(name: "alone" | "extended", attempt: number): Promise<Map
   const phases = new Map<string, Phase>();
   for (const [index, from] of probe.marks.entries()) {
     const to = probe.marks[index + 1];
-    if (!to) break;
+    if (!to) {
+      break;
+    }
     const frames = probe.frames.slice(from.frames, to.frames).sort((a, b) => a - b);
     const at = (share: number) =>
       frames[Math.min(frames.length - 1, Math.floor(frames.length * share))] ?? 0;
@@ -221,11 +228,14 @@ try {
     const stalled = [alone, extended].some((phases) =>
       ["write", "tools"].some((name) => (phases.get(name)?.max ?? 0) > STALL_MS),
     );
-    if (!stalled) break;
-    if (attempt < ATTEMPTS)
+    if (!stalled) {
+      break;
+    }
+    if (attempt < ATTEMPTS) {
       console.log(
         `A frame took over ${STALL_MS} ms, Pi blocked on this suite's terminal: measuring again.`,
       );
+    }
   }
   const phase = (phases: Map<string, Phase>, name: string) => {
     const found = phases.get(name);
@@ -248,7 +258,7 @@ try {
   for (const [who, phases] of [
     ["Pi alone", alone],
     ["with extensions", extended],
-  ] as const)
+  ] as const) {
     for (const name of ["idle", "rest"]) {
       const { cpuMs, frames } = phase(phases, name);
       assert(
@@ -256,16 +266,18 @@ try {
         `${who}, ${name}: ${cpuMs.toFixed(1)} ms CPU and ${frames} frames in ${IDLE_MS} ms; the budget is ${BUDGET.idleCpuMs} ms and ${BUDGET.idleFrames} frame.\n  ${report}`,
       );
     }
+  }
   const ratio = (name: string, of: (phase: Phase) => number) =>
     of(phase(extended, name)) / Math.max(1, of(phase(alone, name)));
   for (const [name, measured, budget, what] of [
     ["write", ratio("write", (p) => p.cpuMs), BUDGET.writeCpu, "CPU while a write streams in"],
     ["tools", ratio("tools", (p) => p.cpuMs), BUDGET.toolsCpu, "CPU while calls are in progress"],
-  ] as const)
+  ] as const) {
     assert(
       measured <= budget,
       `${what} is ${measured.toFixed(2)} times Pi's own; the budget is ${budget}.\n  ${describe(name)}`,
     );
+  }
   console.log(
     `PASS: budgets hold against Pi ${version} alone, tool output expanded. Write streaming ${ratio("write", (p) => p.cpuMs).toFixed(2)}x CPU (budget ${BUDGET.writeCpu}), calls in progress ${ratio("tools", (p) => p.cpuMs).toFixed(2)}x CPU (${BUDGET.toolsCpu}), idle ${phase(extended, "idle").cpuMs.toFixed(1)} ms CPU in ${IDLE_MS} ms (${BUDGET.idleCpuMs}).\n  ${report}\n  Artifacts: ${root}`,
   );

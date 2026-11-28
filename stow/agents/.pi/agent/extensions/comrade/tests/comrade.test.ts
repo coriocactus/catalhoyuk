@@ -61,7 +61,7 @@ const details = (result: Result) => result.details as Details;
 /** What a codemode script's call resolves to in place of the text. */
 const fields = (result: Result) => result.structuredContent as ScriptValue;
 /** The run line that ends the result of every comrade that ran. */
-const RUN = /\n\n\[comrade #\d+: [^\n]*\]$/;
+const RUN = /\n\n\[comrade #\d+: [^\n]*\]$/u;
 /** A result's text without its run line. */
 const answer = (result: Result) => text(result).replace(RUN, "");
 
@@ -148,18 +148,20 @@ test("invalid requests are rejected before anything starts", async (t) => {
   // Starting anything would report this missing command instead of rejecting.
   const { call } = fixture(t, "echo", { command: "/nonexistent/pi" });
   const cases: [Record<string, unknown>, RegExp][] = [
-    [{ task: " \n ", title: "Blank" }, /needs a task/],
-    [{ task: "x", tools: ["read", "comrade"] }, /cannot start comrades/],
-    [{ task: "x", tools: ["comrades"] }, /cannot start comrades/],
+    [{ task: " \n ", title: "Blank" }, /needs a task/u],
+    [{ task: "x", tools: ["read", "comrade"] }, /cannot start comrades/u],
+    [{ task: "x", tools: ["comrades"] }, /cannot start comrades/u],
     [
       { task: "x", tools: ["rgrep"] },
-      /Unknown tool "rgrep" for comrade\. Active: read, bash, edit, write, grep, find, ls, codemode\./,
+      /Unknown tool "rgrep" for comrade\. Active: read, bash, edit, write, grep, find, ls, codemode\./u,
     ],
-    [{ task: "x", tools: ["zz*"] }, /Unknown tool "zz\*"/],
-    [{ task: "x", tools: ["-bash"] }, /Unknown tool "-bash"/],
-    [{ task: "x", tools: ["read,bash"] }, /Unknown tool "read,bash"/],
+    [{ task: "x", tools: ["zz*"] }, /Unknown tool "zz\*"/u],
+    [{ task: "x", tools: ["-bash"] }, /Unknown tool "-bash"/u],
+    [{ task: "x", tools: ["read,bash"] }, /Unknown tool "read,bash"/u],
   ];
-  for (const [params, error] of cases) await assert.rejects(call(params), error);
+  for (const [params, error] of cases) {
+    await assert.rejects(call(params), error);
+  }
 });
 
 test("a long answer is truncated and saved in full beside the comrade's conversation", async (t) => {
@@ -167,10 +169,10 @@ test("a long answer is truncated and saved in full beside the comrade's conversa
   const result = await call({ task: "x" });
   const file = details(result).answer;
   assert.equal(file, join(cwd, "parent.comrades", "comrade-1.answer.md"));
-  assert.match(text(result), /^line 1\n/);
+  assert.match(text(result), /^line 1\n/u);
   assert.match(
     answer(result),
-    /\[Answer truncated: 2000 of 3000 lines .*Full answer: .*comrade-1\.answer\.md\]$/,
+    /\[Answer truncated: 2000 of 3000 lines .*Full answer: .*comrade-1\.answer\.md\]$/u,
   );
   assert.equal(readFileSync(file, "utf8").split("\n").length, 3000);
   // A script reads the whole answer, and where it is saved.
@@ -187,14 +189,14 @@ test("a long answer is truncated and saved in full beside the comrade's conversa
 
 test("failures are errors that say why", async (t) => {
   const outcomes: [string, RegExp, { command?: string }?][] = [
-    ["error", /^Comrade failed: 529 overloaded$/],
-    ["crash", /^pi exited with code 1\nError: Model .* not found$/],
-    ["silent", /^Comrade finished without an answer\.$/],
+    ["error", /^Comrade failed: 529 overloaded$/u],
+    ["crash", /^pi exited with code 1\nError: Model .* not found$/u],
+    ["silent", /^Comrade finished without an answer\.$/u],
     // Pi refuses the prompt before any run, as without credentials.
-    ["rejected", /^Comrade failed: No API key found for anthropic$/],
+    ["rejected", /^Comrade failed: No API key found for anthropic$/u],
     // An extension command took the prompt: nothing ran.
-    ["handled", /^Comrade finished without an answer\.$/],
-    ["echo", /^Could not start pi: .*ENOENT/, { command: "/nonexistent/pi" }],
+    ["handled", /^Comrade finished without an answer\.$/u],
+    ["echo", /^Could not start pi: .*ENOENT/u, { command: "/nonexistent/pi" }],
   ];
   for (const [scenario, message, options] of outcomes) {
     const result = await fixture(t, scenario, options).call({ task: "✓" });
@@ -204,7 +206,7 @@ test("failures are errors that say why", async (t) => {
     const value = fields(result);
     assert("ending" in value);
     assert.equal(value.ending, "failed", scenario);
-    assert.equal(value.error, answer(result).replace(/^Comrade failed: /, ""), scenario);
+    assert.equal(value.error, answer(result).replace(/^Comrade failed: /u, ""), scenario);
   }
 });
 
@@ -309,8 +311,9 @@ test("one line at rest, three while running, and its work behind Ctrl+O or a cli
   let running: string[] = [];
   const result = await call(args, undefined, () => {
     const update = updates.at(-1);
-    if (update && details(update).work?.current === "Editing /tmp/a.ts" && !running.length)
+    if (update && details(update).work?.current === "Editing /tmp/a.ts" && !running.length) {
       running = [result_(lasted(update), true), result_(lasted(update), true, true)];
+    }
   });
   // Running: the call it runs, and with nothing said in this turn, its tokens so far.
   assert.equal(
@@ -395,7 +398,7 @@ test("one line at rest, three while running, and its work behind Ctrl+O or a cli
   };
   // Why, once opened: the header says it failed.
   assert.equal(result_(rejected, false), "✗ Comrade  Review the diff  failed ▸");
-  assert.match(result_(rejected, false, true), /comrade needs a task\.\n {2}Pass one\.\n/);
+  assert.match(result_(rejected, false, true), /comrade needs a task\.\n {2}Pass one\.\n/u);
 });
 
 test("a call Pi never finished, in a session opened again, is still", (t) => {
@@ -441,7 +444,7 @@ test("a row without a title is named by its task's first line, dim", async (t) =
         }),
       ),
     ),
-    /^✓ Comrade #1 {2}Two files are attached\. {2}\$0\.02 · 1\.0s ▸$/,
+    /^✓ Comrade #1 {2}Two files are attached\. {2}\$0\.02 · 1\.0s ▸$/u,
   );
 });
 
@@ -475,12 +478,12 @@ test("the header keeps how it went in view by cutting the title, narrow by dropp
   // Wide, the model the caller did not use is named after the title, which a row keeps short.
   assert.match(
     header(120),
-    /^✓ Comrade #1 {2}(✓ ){29}✓… {2}claude-fable-5-1 {2}\$0\.02 · 1\.5s ▸$/,
+    /^✓ Comrade #1 {2}(?:✓ ){29}✓… {2}claude-fable-5-1 {2}\$0\.02 · 1\.5s ▸$/u,
   );
   // Narrower, the title gives way, then the model, then the cost.
-  assert.match(header(70), /✓… {2}\$0\.02 · 1\.5s ▸$/);
+  assert.match(header(70), /✓… {2}\$0\.02 · 1\.5s ▸$/u);
   assert.equal(tui.visibleWidth(header(70)), 70);
-  assert.match(header(40), /✓… {2}1\.5s ▸$/);
+  assert.match(header(40), /✓… {2}1\.5s ▸$/u);
 });
 
 test("a background comrade returns at once, then its answer arrives and wakes the agent", async (t) => {
@@ -532,7 +535,7 @@ test("a background comrade returns at once, then its answer arrives and wakes th
   assert.equal(render(startRow()), "↗ Comrade #1  ✓ survey the parser  background · finished ▸");
   assert.deepEqual(message[1], { deliverAs: "steer", triggerTurn: true });
   assert.equal(message[0].customType, "comrade");
-  assert.match(body(message), /^\[comrade #1 finished\] ✓ survey the parser\n\n\{"args"/);
+  assert.match(body(message), /^\[comrade #1 finished\] ✓ survey the parser\n\n\{"args"/u);
   assert.equal(delivery(message).status, "finished");
   assert.equal(delivery(message).turns, 2);
 
@@ -546,16 +549,16 @@ test("a background comrade returns at once, then its answer arrives and wakes th
         themes.theme,
       ),
     ).trim();
-  assert.match(shown(false), /^✓ Comrade #1 {2}✓ survey the parser {2}\$0\.02 · \d+\.\ds ▸$/);
+  assert.match(shown(false), /^✓ Comrade #1 {2}✓ survey the parser {2}\$0\.02 · \d+\.\ds ▸$/u);
   assert.match(
     shown(true),
-    /^✓ Comrade #1 .* ▾\n\n {2}│ ✓ survey the parser\n\n {2}✓ Read \/tmp\/notes\.md\n\n {2}\{"args".*\}$/s,
+    /^✓ Comrade #1 .* ▾\n\n {2}│ ✓ survey the parser\n\n {2}✓ Read \/tmp\/notes\.md\n\n {2}\{"args".*\}$/su,
   );
 });
 
 const SPIN = "[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]";
 const noHints = { keyHint: () => "", keyText: () => "" };
-const click = (component: { handleMouse?(event: never): unknown } | undefined, y: number) =>
+const click = (component: { handleMouse?: (event: never) => unknown } | undefined, y: number) =>
   component?.handleMouse?.({
     type: "click",
     button: "left",
@@ -582,29 +585,30 @@ test("/comrades puts background comrades at the end of the thread, live, then as
     render(listing),
     new RegExp(
       `^ ${SPIN} Comrade #1  first  background · \\d+s ▸\n ${SPIN} Comrade #2  second  background · \\d+s ▸$`,
+      "u",
     ),
   );
   // A click expands one row; a blank line keeps its work from the next header.
   click(listing, 0);
   const open = render(listing).split("\n");
-  assert.match(open[0], /Comrade #1 .*▾$/);
+  assert.match(open[0], /Comrade #1 .*▾$/u);
   assert(open.includes("   │ first"), "its task, behind a bar");
   assert.equal(open.at(-2), "");
-  assert.match(open.at(-1) ?? "", /Comrade #2 .*▸$/);
+  assert.match(open.at(-1) ?? "", /Comrade #2 .*▸$/u);
   click(listing, 0);
 
   // Stopped, its row says so once the session holds the stop, as its start row does.
   await slash("stop 1");
   const [stop] = await delivered(1);
-  assert.match(render(listing), /^ ↗ Comrade #1 {2}first {2}background ▸\n/);
+  assert.match(render(listing), /^ ↗ Comrade #1 {2}first {2}background ▸\n/u);
   entries.push(startRow(first, "call-1"), saved(stop));
   pi.emit("message_end", { message: { role: "custom", customType: "comrade" } }, ctx);
   await new Promise((wake) => setTimeout(wake, 20));
-  assert.match(render(listing), /^ ↗ Comrade #1 {2}first {2}background · stopped ▸\n/);
+  assert.match(render(listing), /^ ↗ Comrade #1 {2}first {2}background · stopped ▸\n/u);
   // Drawn again from the session, as after /reload: the same history, and the live row.
   assert.match(
     render(renderer(entry, { expanded: false, ...noHints }, themes.theme)),
-    new RegExp(`^ ↗ Comrade #1  first  background · stopped ▸\n ${SPIN} Comrade #2  second`),
+    new RegExp(`^ ↗ Comrade #1  first  background · stopped ▸\n ${SPIN} Comrade #2  second`, "u"),
   );
   // An entry not in the shape a listing saves draws nothing.
   const broken = { ...entry, data: { listed: [{ details: { id: 1 } }] } };
@@ -643,7 +647,7 @@ test("only the newest listing follows its runs; an older one is a line of how th
   const shown = draw(older);
   assert.match(
     render(shown),
-    new RegExp(`^ ${SPIN} Comrade #1  first  background · \\d+s ▸\n ${SPIN} Comrade #2`),
+    new RegExp(`^ ${SPIN} Comrade #1  first  background · \\d+s ▸\n ${SPIN} Comrade #2`, "u"),
   );
 
   // The agent lists them: its listing is the newest, and follows them.
@@ -666,24 +670,24 @@ test("only the newest listing follows its runs; an older one is a line of how th
         }),
       ),
     );
-  assert.match(agentRow(), new RegExp(`^${SPIN} Comrade #1  first  background · \\d+s ▸\n`));
+  assert.match(agentRow(), new RegExp(`^${SPIN} Comrade #1  first  background · \\d+s ▸\n`, "u"));
   // The older listing is one line now: each run's number and what it was doing, then their cost.
-  assert.match(render(shown), /^ · Comrades #1, #2 {2}#1 .+ · #2 .+ · \$\S+ {2}▸$/);
+  assert.match(render(shown), /^ · Comrades #1, #2 {2}#1 .+ · #2 .+ · \$\S+ {2}▸$/u);
   // Expanded, its rows as they stood when it was made, with their clock then, still.
   click(shown, 0);
   const stood = render(shown).split("\n");
   assert.equal(stood.length, 3);
-  assert.match(stood[1], /^ {3}· Comrade #1 {2}first {2}background(?: · \$\S+)? · \d+\.\ds ▸$/);
-  assert.match(stood[2], /^ {3}· Comrade #2 {2}second {2}background/);
+  assert.match(stood[1], /^ {3}· Comrade #1 {2}first {2}background(?: · \$\S+)? · \d+\.\ds ▸$/u);
+  assert.match(stood[2], /^ {3}· Comrade #2 {2}second {2}background/u);
   // Drawn afresh, as after /reload, it is still the older one.
-  assert.match(render(draw(older)), /^ · Comrades #1, #2 /);
+  assert.match(render(draw(older)), /^ · Comrades #1, #2 /u);
 
   // After anything else in the thread, /comrades adds a listing, which takes over from the agent's.
   entries.push(startRow(first, "call-1"));
   await slash("");
   assert.notEqual(entries.at(-1), older);
-  assert.match(render(draw(entries.at(-1))), new RegExp(`^ ${SPIN} Comrade #1  first`));
-  assert.match(agentRow(), /^· Comrades #1, #2 /);
+  assert.match(render(draw(entries.at(-1))), new RegExp(`^ ${SPIN} Comrade #1  first`, "u"));
+  assert.match(agentRow(), /^· Comrades #1, #2 /u);
 
   await slash("stop all");
   await delivered(2);
@@ -698,7 +702,7 @@ test("/comrades lists background comrades as text outside the terminal", async (
   assert.equal(entries.length, before, "no transcript to put rows in");
   assert.match(
     notices.at(-1) ?? "",
-    /^#1 · first · .*\n#2 · second · .*\n2 running · \$0\.00 so far$/,
+    /^#1 · first · .*\n#2 · second · .*\n2 running · \$0\.00 so far$/u,
   );
 });
 
@@ -730,10 +734,10 @@ test("an agent's comrades call reads text; its row shows the runs as their start
     );
   // The model reads what it always read; the row is drawn from details, which it never reads.
   const listed = await comrades({});
-  assert.match(text(listed), /^#1 · first · anthropic\/claude-opus-5-5:xhigh · turn \d+ · /);
+  assert.match(text(listed), /^#1 · first · anthropic\/claude-opus-5-5:xhigh · turn \d+ · /u);
   assert.match(
     row(listed, "list"),
-    new RegExp(`^${SPIN} Comrade #1  first  background · \\d+s ▸$`),
+    new RegExp(`^${SPIN} Comrade #1  first  background · \\d+s ▸$`, "u"),
   );
 
   // Stopping: what it stops while it waits, then each as its start row says it ended.
@@ -771,8 +775,10 @@ test("an agent's comrades call reads text; its row shows the runs as their start
 
 test("at most four background comrades run; shutdown stops them silently", async (t) => {
   const { call, sent, shutdown } = fixture(t, "hang");
-  for (let i = 0; i < 4; i++) await call({ task: `job ${i}`, background: true });
-  await assert.rejects(call({ task: "one more", background: true }), /4 background comrades/);
+  for (let i = 0; i < 4; i++) {
+    await call({ task: `job ${i}`, background: true });
+  }
+  await assert.rejects(call({ task: "one more", background: true }), /4 background comrades/u);
   shutdown();
   await new Promise((wake) => setTimeout(wake, 300));
   assert.equal(sent.length, 0, "nothing is delivered into a closed session");
@@ -798,7 +804,7 @@ test("comrades lost when Pi exited are reported, and numbering continues past th
 test("background runs in the foreground where no later message could arrive", async (t) => {
   const { call, sent } = fixture(t, "echo", { mode: "print" });
   const result = await call({ task: "✓", background: true });
-  assert.match(text(result), /^\(Ran in the foreground: .*\)\n\n\{"args"/);
+  assert.match(text(result), /^\(Ran in the foreground: .*\)\n\n\{"args"/u);
   assert.equal(sent.length, 0);
 });
 
@@ -848,26 +854,30 @@ test("bare or unknown model names are refused, with the names to use", async (t)
     "gemini-4-argon",
     "anthropic/nope",
     "nope/claude-opus-5-5",
-  ])
+  ]) {
     await assert.rejects(
       call({ task: "x", model }),
       new RegExp(
         `^Error: Unknown model "${model}"\\. Pass comrade's model as provider/id, such as anthropic/claude-opus-5-5, anthropic/claude-fable-5-1\\.$`,
+        "u",
       ),
       model,
     );
+  }
 });
 
 test("only the enabled models are allowed, or with no scope, those with credentials", async (t) => {
   const scopedRun = fixture(t, "echo", { scoped: [models[1], models[3]] });
-  for (const model of ["anthropic/claude-opus-5-5", "openrouter/anthropic/claude-fable-5-1:high"])
+  for (const model of ["anthropic/claude-opus-5-5", "openrouter/anthropic/claude-fable-5-1:high"]) {
     await assert.rejects(
       scopedRun.call({ task: "x", model }),
       new RegExp(
         `^Error: Model "${model}" is not enabled here, so a comrade cannot use it\\. Enabled: anthropic/claude-fable-5-1, openrouter/google/gemini-4-argon\\.$`,
+        "u",
       ),
       model,
     );
+  }
   const run = async (call: typeof scopedRun.call, params: Record<string, unknown>) =>
     JSON.parse(answer(await call({ task: "✓", ...params }))).args.slice(4, 8);
   assert.deepEqual(await run(scopedRun.call, { model: "anthropic/claude-fable-5-1:high" }), [
@@ -887,7 +897,7 @@ test("only the enabled models are allowed, or with no scope, those with credenti
   const unscoped = fixture(t, "echo", { available: models.slice(0, 2) });
   await assert.rejects(
     unscoped.call({ task: "x", model: "openrouter/google/gemini-4-argon" }),
-    /^Error: Model "openrouter\/google\/gemini-4-argon" is not available here, so a comrade cannot use it\. Available: anthropic\/claude-opus-5-5, anthropic\/claude-fable-5-1\.$/,
+    /^Error: Model "openrouter\/google\/gemini-4-argon" is not available here, so a comrade cannot use it\. Available: anthropic\/claude-opus-5-5, anthropic\/claude-fable-5-1\.$/u,
   );
   assert.deepEqual(
     (await run(unscoped.call, { model: "anthropic/claude-fable-5-1" }))[3],
@@ -972,7 +982,7 @@ test("the comrades tool lists and stops background comrades, and a stop sends no
   await call({ task: "first", background: true });
   await call({ task: "second", background: true });
   const listing = await comrades({});
-  assert.match(text(listing), /^#1 · first · .*\n#2 · second · .*\n2 running · \$0\.00 so far$/);
+  assert.match(text(listing), /^#1 · first · .*\n#2 · second · .*\n2 running · \$0\.00 so far$/u);
   // A script reads each run as fields.
   const { running } = listing.structuredContent as {
     running: { number: number; title: string; doing: string; cost: number; seconds: number }[];
@@ -1001,7 +1011,7 @@ test("the comrades tool lists and stops background comrades, and a stop sends no
     ]),
     [[1, "first", "call"]],
   );
-  assert.match(text(await comrades({})), /^#2 · second · /);
+  assert.match(text(await comrades({})), /^#2 · second · /u);
 
   const missing = await comrades({ stop: [9] });
   assert.equal(missing.isError, true);
@@ -1033,7 +1043,7 @@ test("background comrades keep running across /reload and report to the reloaded
     entries: [started(1, "survives")] as unknown as SessionEntry[],
   });
   assert.equal(after.sent.length, 0, "still running, so not lost");
-  assert.match(text(await after.comrades({})), /^#1 · survives · /);
+  assert.match(text(await after.comrades({})), /^#1 · survives · /u);
   assert.equal(details(await after.call({ task: "next", background: true })).id, 2);
   assert.equal(text(await after.comrades({ stop: [1, 2] })), "Stopped comrade #1, #2.");
   assert.equal(before.sent.length, 0);
@@ -1054,7 +1064,7 @@ test("a comrade that finishes during /reload is delivered once the extension is 
     entries: [started(1, "✓ quick")] as unknown as SessionEntry[],
   });
   assert.equal(after.sent.length, 1);
-  assert.match(body(after.sent[0]), /^\[comrade #1 finished\] ✓ quick\n\n\{"args"/);
+  assert.match(body(after.sent[0]), /^\[comrade #1 finished\] ✓ quick\n\n\{"args"/u);
   assert.deepEqual(after.sent[0][1], { deliverAs: "steer", triggerTurn: true });
   assert.equal(before.sent.length, 0, "the outgoing extension delivers nothing");
 });
@@ -1115,14 +1125,14 @@ test("a running comrade spins with Pi's working spinner until its result arrives
     themes.theme,
     context(true),
   );
-  assert.match(render(row), /^⠋ Comrade #1 {2}Spin {2}/);
+  assert.match(render(row), /^⠋ Comrade #1 {2}Spin {2}/u);
   await Promise.resolve(); // the call slot's one-time redraw
   const before = redraws;
   // The row reads its frame from the clock each time Pi draws it. A frame drew it during the
   // interval, as Pi's own working indicator makes one do, so the timer asks for none.
   t.mock.timers.tick(80);
   assert.equal(redraws, before, "frames drawn for anything else turn the spinner");
-  assert.match(render(row), /^⠙ Comrade #1 {2}Spin {2}/, "the frame follows the clock");
+  assert.match(render(row), /^⠙ Comrade #1 {2}Spin {2}/u, "the frame follows the clock");
   // In the terminal's cyan, as mirage's spinner, after the marker of where its content starts.
   const header = row?.render(120)[0] ?? "";
   assert(header.startsWith(`${CONTENT_START}${paint(themes.theme, "sky", "⠙")}`), "in cyan");
@@ -1138,7 +1148,7 @@ test("a running comrade spins with Pi's working spinner until its result arrives
     row,
   );
 
-  assert.match(draw(result, false), /^✓ Comrade #1 {2}Spin {2}\$0\.02 · 1\.0s ▸$/);
+  assert.match(draw(result, false), /^✓ Comrade #1 {2}Spin {2}\$0\.02 · 1\.0s ▸$/u);
   const done = redraws;
   t.mock.timers.tick(800);
   assert.equal(redraws, done, "no redraws once it has finished");
@@ -1201,7 +1211,9 @@ test("rows drawn after their session ended, as on a resume, never ask Pi's stale
   const asked: string[] = [];
   const guard = (name: string) => {
     asked.push(name);
-    if (stale) throw new Error("This extension ctx is stale after session replacement or reload.");
+    if (stale) {
+      throw new Error("This extension ctx is stale after session replacement or reload.");
+    }
   };
   const pi = fakePi();
   const api = {
@@ -1247,7 +1259,7 @@ test("a turn ends while background comrades run, and an answer after it starts a
   assert(Date.now() - started < 100);
   assert.deepEqual(working, [], "no working message: there is no wait to show");
   assert.equal(sent.length, 0);
-  assert.match(text(await comrades({})), /^#1 · slow · /, "it runs on");
+  assert.match(text(await comrades({})), /^#1 · slow · /u, "it runs on");
 });
 
 test("jobs parked for a reload that nothing adopts are stopped", async (t) => {
@@ -1313,13 +1325,13 @@ test("files follow the task as <file> blocks, as Pi's @file arguments build them
     task.slice(0, 200),
   );
   assert.deepEqual(
-    [...task.matchAll(/<file name="([^"]+)">/g)].map((match) => match[1]),
+    [...task.matchAll(/<file name="(?<name>[^"]+)">/gu)].map((match) => match.groups?.name),
     [join(cwd, "notes.md"), standIn, join(cwd, "pixel.png")],
   );
   assert(task.endsWith(`<file name="${join(cwd, "pixel.png")}"></file>`));
   assert.deepEqual(images, ["image/png"]);
   assert.equal(details(result).files, 4);
-  assert.match(row(tool(t), result, "✓", true), /\n\n {2}│ ✓\n {2}4 files attached\n\n/);
+  assert.match(row(tool(t), result, "✓", true), /\n\n {2}│ ✓\n {2}4 files attached\n\n/u);
 });
 
 /** A tool to render with: rendering does not depend on the scenario. */
@@ -1331,19 +1343,21 @@ test("missing files, directories and bad output paths are rejected before anythi
   const cases: [Record<string, unknown>, RegExp][] = [
     [
       { task: "x", files: ["missing.md"] },
-      /^Error: File "missing\.md" for comrade does not exist: .*\/missing\.md\.$/,
+      /^Error: File "missing\.md" for comrade does not exist: .*\/missing\.md\.$/u,
     ],
     [
       { task: "x", files: ["folder"] },
-      /^Error: "folder" is not a file\. Pass comrade files, not directories\.$/,
+      /^Error: "folder" is not a file\. Pass comrade files, not directories\.$/u,
     ],
     [
       { task: "x", output: "folder" },
-      /^Error: comrade's output "folder" is a directory\. Pass a file path\.$/,
+      /^Error: comrade's output "folder" is a directory\. Pass a file path\.$/u,
     ],
-    [{ task: "x", output: " " }, /^Error: comrade's output needs a file path\.$/],
+    [{ task: "x", output: " " }, /^Error: comrade's output needs a file path\.$/u],
   ];
-  for (const [params, error] of cases) await assert.rejects(call(params), error);
+  for (const [params, error] of cases) {
+    await assert.rejects(call(params), error);
+  }
 });
 
 test("a run line ends the result for the calling model, and the row does not repeat it", async (t) => {
@@ -1351,14 +1365,14 @@ test("a run line ends the result for the calling model, and the row does not rep
   const result = await call({ task: "✓" });
   assert.match(
     text(result),
-    /\n\n\[comrade #1: anthropic\/claude-opus-5-5:xhigh · 2 turns · 11 calls · read 3 files, ran 1 search, edited 1 file \(\+2 −1\), wrote 1 file \(\+2\), ran 4 commands · ↑300 ↓20 · \$0\.02 · \d+\.\ds · stop\]$/,
+    /\n\n\[comrade #1: anthropic\/claude-opus-5-5:xhigh · 2 turns · 11 calls · read 3 files, ran 1 search, edited 1 file \(\+2 −1\), wrote 1 file \(\+2\), ran 4 commands · ↑300 ↓20 · \$0\.02 · \d+\.\ds · stop\]$/u,
   );
   const shown = row(tool, result, "✓", true);
-  assert.match(shown, /\n\n {2}Done\.$/);
-  assert.doesNotMatch(shown, /turn|calls|↑/);
+  assert.match(shown, /\n\n {2}Done\.$/u);
+  assert.doesNotMatch(shown, /turn|calls|↑/u);
   // Failures that ran end with it too.
   const failed = await fixture(t, "error").call({ task: "✓" });
-  assert.match(text(failed), /^Comrade failed: 529 overloaded\n\n\[comrade #1: .* · error\]$/);
+  assert.match(text(failed), /^Comrade failed: 529 overloaded\n\n\[comrade #1: .* · error\]$/u);
 });
 
 test("a partial answer at the output limit says so first, and is not an error", async (t) => {
@@ -1367,7 +1381,7 @@ test("a partial answer at the output limit says so first, and is not an error", 
   assert.equal(result.isError, undefined);
   assert.match(
     text(result),
-    /^\[Comrade's answer is partial: its last turn ended with stopReason "length", the model's output token limit\. It is not a final answer\.\]\n\nThe first half of an\n\n\[comrade #1: .* · length\]$/,
+    /^\[Comrade's answer is partial: its last turn ended with stopReason "length", the model's output token limit\. It is not a final answer\.\]\n\nThe first half of an\n\n\[comrade #1: .* · length\]$/u,
   );
   assert.equal(details(result).stopReason, "length");
   assert.deepEqual(
@@ -1383,7 +1397,7 @@ test("a partial answer at the output limit says so first, and is not an error", 
   assert.equal(row(tool, result, "✓"), "! Comrade #1  ✓  partial · $0.01 · 1.0s ▸");
   assert.match(
     row(tool, result, "✓", true),
-    /▾\n {2}Reached its output token limit\. The answer is partial\.\n\n {2}│ ✓\n\n {2}The first half of an$/,
+    /▾\n {2}Reached its output token limit\. The answer is partial\.\n\n {2}│ ✓\n\n {2}The first half of an$/u,
   );
 });
 
@@ -1397,7 +1411,7 @@ test("output writes the whole answer to its file and returns the first lines and
   );
   assert.match(
     answer(result),
-    /^Answer written to .*\/out\/answer\.md \(3000 lines, [^)]+\)\. First 20 lines:\n\nline 1\n[\s\S]*\nline 20$/,
+    /^Answer written to .*\/out\/answer\.md \(3000 lines, [^)]+\)\. First 20 lines:\n\nline 1\n[\s\S]*\nline 20$/u,
   );
   assert.equal(details(result).answer, file, "the row names the file; nothing is saved elsewhere");
   const value = fields(result);
@@ -1422,7 +1436,7 @@ test("a comrade past its timeout is stopped, and its last text is marked as not 
   assert.equal(result.isError, true);
   assert.match(
     text(result),
-    /^\[Comrade timed out after 1\.0s and was stopped\. Its last text follows\. It is not a final answer\.\]\n\nNotes so far\.\n\n\[comrade #1: .* · timed out\]$/,
+    /^\[Comrade timed out after 1\.0s and was stopped\. Its last text follows\. It is not a final answer\.\]\n\nNotes so far\.\n\n\[comrade #1: .* · timed out\]$/u,
   );
   assert.equal(details(result).timedOut, true);
   assert.equal(details(result).stopped, undefined, "a timeout is not an Esc");
@@ -1440,11 +1454,11 @@ test("a comrade past its timeout is stopped, and its last text is marked as not 
   assert.equal(row(slow.tool, result, "x"), "✗ Comrade #1  x  timed out · $0.01 · 1.0s ▸");
   // Why, what it said, and the call it was stopped in.
   const opened = row(slow.tool, result, "x", true);
-  assert.match(opened, /▾\n {2}Stopped at its 1\.0s limit\. Its last text is kept\.\n/);
-  assert.match(opened, /\n\n {2}Notes so far\.\n\n {2}✗ Read \/tmp\/forever\.md$/);
+  assert.match(opened, /▾\n {2}Stopped at its 1\.0s limit\. Its last text is kept\.\n/u);
+  assert.match(opened, /\n\n {2}Notes so far\.\n\n {2}✗ Read \/tmp\/forever\.md$/u);
 
   const silent = await fixture(t, "hang").call({ task: "x", timeout: 1 });
-  assert.match(text(silent), /^Comrade timed out after 1\.0s and was stopped\.\n\n\[comrade #1: /);
+  assert.match(text(silent), /^Comrade timed out after 1\.0s and was stopped\.\n\n\[comrade #1: /u);
 });
 
 test("a background comrade past its timeout is delivered as failed", async (t) => {
@@ -1454,7 +1468,7 @@ test("a background comrade past its timeout is delivered as failed", async (t) =
   assert.deepEqual(message[1], { deliverAs: "steer", triggerTurn: true });
   assert.equal(delivery(message).status, "failed");
   assert.equal(delivery(message).timedOut, true);
-  assert.match(body(message), /^\[comrade #1 failed\] x\n\n\[Comrade timed out after 1\.0s/);
+  assert.match(body(message), /^\[comrade #1 failed\] x\n\n\[Comrade timed out after 1\.0s/u);
 });
 
 /** A running row's progress line, with its clocks as `Ns`. */
@@ -1479,7 +1493,7 @@ const progressOf = (tool: Tool, update: Result) =>
     .slice(1)
     .map((line) => line.trim())
     .join(" | ")
-    .replace(/\b\d+s\b/g, "Ns");
+    .replace(/\b\d+s\b/gu, "Ns");
 
 /**
  * An update as drawn once what it shows the comrade doing has lasted long enough to be named: its
@@ -1487,7 +1501,9 @@ const progressOf = (tool: Tool, update: Result) =>
  */
 const lasted = (update: Result): Result => {
   const { activity } = details(update);
-  if (!activity) return update;
+  if (!activity) {
+    return update;
+  }
   const since = activity.since - 10_000;
   return { ...update, details: { ...details(update), activity: { ...activity, since } } };
 };
@@ -1498,7 +1514,9 @@ test("the progress line says what the comrade is doing, from its event stream", 
   const lines: string[] = [];
   const result = await call({ task: "x" }, undefined, () => {
     const update = updates.at(-1);
-    if (update) lines.push(progressOf(tool, lasted(update)).replace(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/g, "⠋"));
+    if (update) {
+      lines.push(progressOf(tool, lasted(update)).replace(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/gu, "⠋"));
+    }
   });
   assert.equal(answer(result), "Done.");
   const shown = lines.filter((line, index) => line !== lines[index - 1]);
@@ -1564,9 +1582,9 @@ test("a running comrade's clock ticks in whole seconds beside its cost", async (
     );
   assert.equal(draw(), "⠋ Comrade #1  x  $0.02 · 0s ▸\n  waiting 10s\n  ↑300 ↓20");
   t.mock.timers.tick(12_500);
-  assert.match(draw(), / {2}\$0\.02 · 12s ▸\n {2}waiting 22s\n/);
+  assert.match(draw(), / {2}\$0\.02 · 12s ▸\n {2}waiting 22s\n/u);
   t.mock.timers.tick(62_500);
-  assert.match(draw(), / {2}\$0\.02 · 1m 15s ▸\n/);
+  assert.match(draw(), / {2}\$0\.02 · 1m 15s ▸\n/u);
 });
 
 test("to: N continues a comrade's conversation, with its own model, thinking and tools", async (t) => {
@@ -1599,17 +1617,17 @@ test("to: N continues a comrade's conversation, with its own model, thinking and
   ]);
   assert.equal(details(second).id, 1);
   assert.equal(details(second).followUp, true);
-  assert.match(text(second), /\n\n\[comrade #1: anthropic\/claude-fable-5-1:low · /);
+  assert.match(text(second), /\n\n\[comrade #1: anthropic\/claude-fable-5-1:low · /u);
   // It keeps its title, and says what it ran with that is not the caller's.
   assert.equal(details(second).title, "Read the parser");
   assert.match(
     row(tool, second, "Now the lexer"),
-    /^✓ Comrade #1 {2}Read the parser {2}claude-fable-5-1:low {2}\$/,
+    /^✓ Comrade #1 {2}Read the parser {2}claude-fable-5-1:low {2}\$/u,
   );
   // Opened, the follow-up's task and what it did then, not its earlier runs.
   assert.match(
     row(tool, second, "Now the lexer", true),
-    /▾\n\n {2}│ Now the lexer\n\n {2}✓ Read \/tmp\/notes\.md\n\n {2}\{"args"/,
+    /▾\n\n {2}│ Now the lexer\n\n {2}✓ Read \/tmp\/notes\.md\n\n {2}\{"args"/u,
   );
 
   // Settings passed with the follow-up still win, and the conversation keeps growing.
@@ -1643,14 +1661,14 @@ test("a follow-up needs a comrade on this branch that kept its conversation", as
     },
   ] as unknown as SessionEntry[];
   const { call, comrades } = fixture(t, "hang", { entries });
-  await assert.rejects(call({ task: "x", to: 5 }), /^Error: No comrade #5 on this branch/);
+  await assert.rejects(call({ task: "x", to: 5 }), /^Error: No comrade #5 on this branch/u);
   await assert.rejects(
     call({ task: "x", to: 7 }),
-    /^Error: Comrade #7 cannot continue: it ran before comrades kept their conversations\./,
+    /^Error: Comrade #7 cannot continue: it ran before comrades kept their conversations\./u,
   );
   await assert.rejects(
     call({ task: "x", to: 8 }),
-    /^Error: Comrade #8 cannot continue: its conversation was never saved, or was deleted \(\/nonexistent\/comrade-8\.jsonl\)\./,
+    /^Error: Comrade #8 cannot continue: its conversation was never saved, or was deleted \(\/nonexistent\/comrade-8\.jsonl\)\./u,
   );
   const running = await call({ task: "slow", background: true });
   assert.equal(details(running).id, 9, "numbered past every comrade the session has seen");
@@ -1723,14 +1741,15 @@ test("the comrades listing says what each background comrade is doing", async (t
   await call({ task: "slow", background: true });
   assert.match(
     text(await comrades({})),
-    /^#1 · slow · anthropic\/claude-opus-5-5:xhigh · turn 1 · starting · /,
+    /^#1 · slow · anthropic\/claude-opus-5-5:xhigh · turn 1 · starting · /u,
   );
   // The hang scenario starts a read and never finishes it.
-  for (let i = 0; i < 50 && !text(await comrades({})).includes("Reading"); i++)
+  for (let i = 0; i < 50 && !text(await comrades({})).includes("Reading"); i++) {
     await new Promise((wake) => setTimeout(wake, 20));
+  }
   assert.match(
     text(await comrades({})),
-    /^#1 · slow · [^·]+ · turn 1 · Reading \/tmp\/forever\.md · /,
+    /^#1 · slow · [^·]+ · turn 1 · Reading \/tmp\/forever\.md · /u,
   );
   await comrades({ stop: [1] });
 });
@@ -1751,18 +1770,18 @@ test("a message to a running comrade reaches it, and its answer comes as it woul
     row(tool, told, "Only the lexer"),
     '→ Comrade #1  Survey the parser  "Only the lexer"  sent ▸',
   );
-  assert.match(row(tool, told, "Only the lexer", true), /sent ▾\n\n {2}│ Only the lexer$/);
+  assert.match(row(tool, told, "Only the lexer", true), /sent ▾\n\n {2}│ Only the lexer$/u);
   // Asked to cover its task and the message in its answer, which may be all that comes back.
   assert.equal(answer(await running), `Heard: ${steering("Only the lexer")}`);
 
   // Background: its answer arrives as its message.
   await call({ task: "Survey the tests", background: true });
   const later = await call({ task: "Only the slow ones", to: 2 });
-  assert.match(text(later), /Its answer will arrive as a \[comrade #2 …\] message, as before\.$/);
+  assert.match(text(later), /Its answer will arrive as a \[comrade #2 …\] message, as before\.$/u);
   const [message] = await delivered(1);
   assert.match(
     body(message),
-    /^\[comrade #2 finished\] Survey the tests\n\nHeard: \[A message from the agent that started you, .*\]\n\nOnly the slow ones\n\n/,
+    /^\[comrade #2 finished\] Survey the tests\n\nHeard: \[A message from the agent that started you, .*\]\n\nOnly the slow ones\n\n/u,
   );
   assert.equal(sent.length, 1);
 });
@@ -1772,9 +1791,9 @@ test("a message to a running comrade carries only its task, and needs a comrade 
   await call({ task: "slow", background: true });
   await assert.rejects(
     call({ task: "x", to: 1, model: "anthropic/claude-fable-5-1", tools: [] }),
-    /^Error: Comrade #1 is running, so a steer to it can carry only task\. Wait for its answer to change its model, tools\.$/,
+    /^Error: Comrade #1 is running, so a steer to it can carry only task\. Wait for its answer to change its model, tools\.$/u,
   );
-  await assert.rejects(call({ task: " ", to: 1 }), /needs a task/);
+  await assert.rejects(call({ task: " ", to: 1 }), /needs a task/u);
   await comrades({ stop: [1] });
 });
 
@@ -1804,7 +1823,7 @@ test("a message an extension in the comrade takes instead is not reported as sen
   await call({ task: "Survey the parser", background: true });
   await assert.rejects(
     call({ task: "Then the lexer", to: 1 }),
-    /^Error: Comrade #1 did not take your message: an extension in its Pi took it instead\.$/,
+    /^Error: Comrade #1 did not take your message: an extension in its Pi took it instead\.$/u,
   );
   await comrades({ stop: [1] });
 });
@@ -1816,9 +1835,9 @@ test("Esc ends the wait for a message to be taken, not the comrade", async (t) =
   controller.abort();
   await assert.rejects(
     call({ task: "x", to: 1 }, controller.signal),
-    /^Error: Stopped waiting for comrade #1 to take your message\. It may still reach it\.$/,
+    /^Error: Stopped waiting for comrade #1 to take your message\. It may still reach it\.$/u,
   );
-  assert.match(text(await comrades({})), /^#1 /);
+  assert.match(text(await comrades({})), /^#1 /u);
   await comrades({ stop: [1] });
 });
 
@@ -1854,7 +1873,7 @@ test("comrades are numbered across branches, but continued only on the current o
     },
   } as unknown as SessionEntry;
   const { call } = fixture(t, "echo", { entries: [elsewhere], branch: [] });
-  await assert.rejects(call({ task: "x", to: 5 }), /^Error: No comrade #5 on this branch/);
+  await assert.rejects(call({ task: "x", to: 5 }), /^Error: No comrade #5 on this branch/u);
   assert.equal(details(await call({ task: "✓" })).id, 6);
 });
 
@@ -1900,7 +1919,7 @@ test("only the latest background run of a comrade shows live progress", async (t
 test("nothing is reported after the result, even with streamed text pending", async (t) => {
   const { call, updates } = fixture(t, "unfinished");
   const result = await call({ task: "x" });
-  assert.match(text(result), /^Comrade finished without an answer\.\n\n\[comrade #1: /);
+  assert.match(text(result), /^Comrade finished without an answer\.\n\n\[comrade #1: /u);
   const count = updates.length;
   await new Promise((wake) => setTimeout(wake, 400));
   assert.equal(updates.length, count);
@@ -1913,23 +1932,23 @@ test("a running job adopted from an older version shows its calls", async (t) =>
   assert.equal(details(result).activity, undefined);
   const running = { ...result, details: { ...details(result), started: Date.now() } };
   // The last call it ran, and its tokens.
-  assert.equal(progressOf(tool, running).replace(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/g, "⠋"), "⠋ sleep 9 | ↑300 ↓20");
+  assert.equal(progressOf(tool, running).replace(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/gu, "⠋"), "⠋ sleep 9 | ↑300 ↓20");
 });
 
 test("a comrade can have only the tools active here, and the default shrinks to them", async (t) => {
   const { call } = fixture(t, "echo", { inactive: ["bash", "ls"] });
   await assert.rejects(
     call({ task: "x", tools: ["read", "bash"] }),
-    /^Error: Tool "bash" is not active here, so a comrade cannot have it\. Active: read, edit, write, grep, find, codemode\.$/,
+    /^Error: Tool "bash" is not active here, so a comrade cannot have it\. Active: read, edit, write, grep, find, codemode\.$/u,
   );
-  await assert.rejects(call({ task: "x", tools: ["b*"] }), /Tool "b\*" is not active here/);
+  await assert.rejects(call({ task: "x", tools: ["b*"] }), /Tool "b\*" is not active here/u);
   const { args } = JSON.parse(answer(await call({ task: "x" })));
   assert.equal(args[args.indexOf("--tools") + 1], "read,grep,find");
   // With nothing active, the default is no tools.
   const none = fixture(t, "echo", { inactive: toolNames });
   const bare = JSON.parse(answer(await none.call({ task: "x" })));
   assert(bare.args.includes("--no-tools"));
-  await assert.rejects(none.call({ task: "x", tools: ["read"] }), /Active: none\.$/);
+  await assert.rejects(none.call({ task: "x", tools: ["read"] }), /Active: none\.$/u);
 });
 
 test("a comrade's number is claimed with its empty conversation file, which Pi then starts", async (t) => {
@@ -1947,7 +1966,7 @@ test("a comrade's number is claimed with its empty conversation file, which Pi t
   rejected.remember(failed);
   await assert.rejects(
     rejected.call({ task: "x", to: 1 }),
-    /cannot continue: its conversation was never saved/,
+    /cannot continue: its conversation was never saved/u,
   );
   // One that ran can be.
   remember(await first);
@@ -1966,7 +1985,7 @@ test("cwd runs the comrade elsewhere, trusted only inside the caller's project",
   assert(ran.args.includes("--approve"), "the caller's trust covers its own project");
   assert.equal(details(inside).cwd, join(cwd, "packages", "a"));
   // Named from the caller's directory, in its header.
-  assert.match(row(tool, inside, "x"), /^✓ Comrade #1 {2}x {2}in packages\/a {2}\$/);
+  assert.match(row(tool, inside, "x"), /^✓ Comrade #1 {2}x {2}in packages\/a {2}\$/u);
 
   const outside = await call({ task: "x", cwd: elsewhere });
   const away = JSON.parse(answer(outside));
@@ -1979,13 +1998,13 @@ test("cwd runs the comrade elsewhere, trusted only inside the caller's project",
   assert.equal(JSON.parse(answer(followUp)).cwd, elsewhere);
   const home = await call({ task: "x" });
   assert.equal(details(home).cwd, undefined);
-  assert.doesNotMatch(row(tool, home, "x", true), / in /);
+  assert.doesNotMatch(row(tool, home, "x", true), / in /u);
 
-  await assert.rejects(call({ task: "x", cwd: "missing" }), /cwd "missing" is not a directory/);
-  await assert.rejects(call({ task: "x", cwd: "  " }), /cwd needs a directory path/);
+  await assert.rejects(call({ task: "x", cwd: "missing" }), /cwd "missing" is not a directory/u);
+  await assert.rejects(call({ task: "x", cwd: "  " }), /cwd needs a directory path/u);
   const file = join(cwd, "file.txt");
   writeFileSync(file, "");
-  await assert.rejects(call({ task: "x", cwd: file }), /is not a directory/);
+  await assert.rejects(call({ task: "x", cwd: file }), /is not a directory/u);
 });
 
 test("a comrade stops once its parent is gone", async (t) => {
@@ -1999,11 +2018,14 @@ test("a comrade stops once its parent is gone", async (t) => {
   await stopped;
   // A living parent keeps it running; a missing or unusable pid is ignored.
   let stops = 0;
-  const cancel = watchHost(process.pid, 5, () => stops++, process.pid);
+  const stop = () => stops++;
+  const cancel = watchHost(process.pid, 5, stop, process.pid);
   await new Promise((wake) => setTimeout(wake, 30));
   cancel();
   assert.equal(stops, 0);
-  for (const pid of [Number.NaN, 0, 1, 1.5]) watchHost(pid, 5, () => stops++);
+  for (const pid of [Number.NaN, 0, 1, 1.5]) {
+    watchHost(pid, 5, stop);
+  }
   await new Promise((wake) => setTimeout(wake, 30));
   assert.equal(stops, 0);
 });
@@ -2034,7 +2056,7 @@ test("comrades run this Pi's script, under a runtime of the same name on PATH on
 test("the command that starts Pi is resolved again for each run", async (t) => {
   const commands = ["/nonexistent/node", process.execPath];
   const { call } = fixture(t, "echo", { command: () => commands.shift() ?? process.execPath });
-  assert.match(answer(await call({ task: "✓" })), /^Could not start pi: .*ENOENT/);
+  assert.match(answer(await call({ task: "✓" })), /^Could not start pi: .*ENOENT/u);
   const second = await call({ task: "✓" });
   assert.notEqual(second.isError, true, answer(second));
 });
@@ -2046,7 +2068,7 @@ test("a row never prints its conversation's path, nor the settings it shares wit
   assert(!expanded.includes("comrade-1.jsonl"), expanded);
   assert(!expanded.includes("claude-opus-5-5"), "the caller's own model");
   assert(!expanded.includes("read, grep"), "the read-only default");
-  assert.match(expanded, /\n\n {2}Done\.$/);
+  assert.match(expanded, /\n\n {2}Done\.$/u);
 });
 
 /** A comrade's start row as Pi saves it: the call's details, under its tool call id. */
@@ -2065,7 +2087,9 @@ const saved = (message: Sent) =>
     details: message[0].details,
   }) as unknown as SessionEntry;
 const until = async (ready: () => boolean) => {
-  for (let i = 0; i < 500 && !ready(); i++) await new Promise((wake) => setTimeout(wake, 10));
+  for (let i = 0; i < 500 && !ready(); i++) {
+    await new Promise((wake) => setTimeout(wake, 10));
+  }
   assert(ready(), "in time");
 };
 /** The comrade's run records, beside its conversation. */
@@ -2078,7 +2102,7 @@ async function cutMidCall(t: TestContext, task = "Survey the parser") {
   // Leaving the session waits for its comrades to stop, and Pi records, as each stops, the
   // aborted call and the reply it would have requested.
   await first.pi.event("session_shutdown", { reason: "quit" }, first.ctx);
-  assert.match(readFileSync(details(started).session ?? "", "utf8"), /"stopReason":"aborted"/);
+  assert.match(readFileSync(details(started).session ?? "", "utf8"), /"stopReason":"aborted"/u);
   return { first, started, session: details(started).session ?? "" };
 }
 
@@ -2191,7 +2215,7 @@ test("a background comrade Pi exited during is resumed, told which calls may not
   assert.equal(shown(resumed, false), "↻ Comrade #1  Survey the parser  resumed ▸");
   assert.match(
     shown(resumed, true),
-    /^↻ Comrade #1 {2}Survey the parser {2}resumed ▾\n {2}Pi exited while this comrade ran, so it resumes from where it stopped\. Its answer will arrive as another \[comrade #1\n {2}…\] message\.$/,
+    /^↻ Comrade #1 {2}Survey the parser {2}resumed ▾\n {2}Pi exited while this comrade ran, so it resumes from where it stopped\. Its answer will arrive as another \[comrade #1\n {2}…\] message\.$/u,
   );
   const [, finished] = await again.delivered(2);
   assert.deepEqual(finished[1], { deliverAs: "steer", triggerTurn: true });
@@ -2203,14 +2227,17 @@ test("a background comrade Pi exited during is resumed, told which calls may not
     "[Your previous run was interrupted before it finished: the Pi that started you exited. These calls had not finished cleanly when it stopped, so each may or may not have taken effect: `Read /tmp/forever.md`. Check what they did before repeating any that change files or run commands.]\n\nResume your task from where you stopped, and end with your final answer as before.",
   );
   assert.deepEqual(echoed.history, ["Survey the parser"], "the same conversation");
-  assert.match(echoed.args.join(" "), /--model claude-opus-5-5 --thinking xhigh --tools read,grep/);
+  assert.match(
+    echoed.args.join(" "),
+    /--model claude-opus-5-5 --thinking xhigh --tools read,grep/u,
+  );
   assert.equal(delivery(finished).run, delivery(resumed).run);
   assert.equal(delivery(finished).resumed, true);
   // Expanded, its answer shows what both runs did: the call it was interrupted in, the note it was
   // sent, and what it did then.
   const both = shown(finished, true);
-  assert.match(both, /\n {2}✗ Read \/tmp\/forever\.md {2}Operation aborted\n/);
-  assert.match(both, /\n {2}│ \[Your previous run was interrupted before it finished/);
+  assert.match(both, /\n {2}✗ Read \/tmp\/forever\.md {2}Operation aborted\n/u);
+  assert.match(both, /\n {2}│ \[Your previous run was interrupted before it finished/u);
 
   // Its answer is saved for a session that never held it, which delivers it.
   const later = fixture(t, "hang", { entries: [startRow(started), saved(resumed)] });
@@ -2276,7 +2303,7 @@ test("a run its conversation shows answered is delivered from there, without run
   assert.equal(delivery(again.sent[0]).status, "finished");
   assert.match(
     body(again.sent[0]),
-    /^\[comrade #1 finished\] Survey the parser\n\nThe parser is fine\.\n\n\[comrade #1: anthropic\/claude-opus-5-5:xhigh · 2 turns · /,
+    /^\[comrade #1 finished\] Survey the parser\n\nThe parser is fine\.\n\n\[comrade #1: anthropic\/claude-opus-5-5:xhigh · 2 turns · /u,
   );
   assert.deepEqual(again.sent[0][1], { deliverAs: "steer", triggerTurn: false });
   assert.equal(text(await again.comrades({})), "No background comrades are running.");
@@ -2301,13 +2328,13 @@ test("a run interrupted while Pi retried a failed request is resumed", async (t)
   const [, finished] = await again.delivered(2);
   assert.match(
     JSON.parse(body(finished).split("\n\n")[1]).task,
-    /^\[Your previous run was interrupted before it finished: the Pi that started you exited\. These calls had not finished cleanly .*`Read \/tmp\/forever\.md`.*\]\n\nResume your task from where you stopped/,
+    /^\[Your previous run was interrupted before it finished: the Pi that started you exited\. These calls had not finished cleanly .*`Read \/tmp\/forever\.md`.*\]\n\nResume your task from where you stopped/u,
   );
 });
 
 test("a run interrupted more than a day ago is reported, not resumed", async (t) => {
   const { started, session } = await cutMidCall(t);
-  const old = Date.now() - 25 * 3600_000;
+  const old = Date.now() - 25 * 3_600_000;
   runs.saveRun(session, { ...runs.readRuns(session)[0], started: old });
   // Its record and its conversation last changed a day ago.
   const file = runs.runsFile(session);
@@ -2318,7 +2345,7 @@ test("a run interrupted more than a day ago is reported, not resumed", async (t)
   const again = fixture(t, "echo", { entries: [startRow(started)] });
   assert.match(
     body(again.sent[0]),
-    /^\[comrade #1 lost\] Survey the parser\n\nPi exited or switched sessions while this comrade ran, and it was not resumed: it stopped 25h 0m \d+s ago\. Its conversation is saved: continue it with to: 1\.$/,
+    /^\[comrade #1 lost\] Survey the parser\n\nPi exited or switched sessions while this comrade ran, and it was not resumed: it stopped 25h 0m \d+s ago\. Its conversation is saved: continue it with to: 1\.$/u,
   );
   assert.deepEqual(runs.readRuns(session), [], "reported once");
 });
@@ -2331,14 +2358,14 @@ test("a run another Pi is running is left to it, and cannot be continued meanwhi
   assert.equal(again.sent.length, 0);
   assert.match(
     again.notices.at(-1) ?? "",
-    /^Comrade #1 is still running in another Pi \(process \d+\)\.$/,
+    /^Comrade #1 is still running in another Pi \(process \d+\)\.$/u,
   );
   await assert.rejects(
     again.call({ task: "x", to: 1 }),
-    /^Error: Comrade #1 is running in another Pi \(process \d+\)\. Wait for its answer there, or start a new comrade\.$/,
+    /^Error: Comrade #1 is running in another Pi \(process \d+\)\. Wait for its answer there, or start a new comrade\.$/u,
   );
   // Once that Pi is gone, it is this one's to resume.
-  runs.saveRun(session, { ...runs.readRuns(session)[0], owner: 2 ** 22 + 12345 });
+  runs.saveRun(session, { ...runs.readRuns(session)[0], owner: 2 ** 22 + 12_345 });
   assert.equal(
     delivery(fixture(t, "echo", { entries: [startRow(started)] }).sent[0]).status,
     "resumed",
@@ -2444,6 +2471,7 @@ test("a comrade continued after an interrupted run first reads what may or may n
     echoed.task,
     new RegExp(
       `^\\[Your previous run was interrupted before it finished\\. These calls had not finished cleanly when it stopped, so each may or may not have taken effect: \`\\$ npm run deploy\`, \`Edit ${join(cwd, "src/a.ts").replaceAll("/", "\\/")}\`\\. Check what they did before repeating any that change files or run commands\\. That was 2h 0m \\d+s ago, so files may have changed since\\.\\]\\n\\nCarry on$`,
+      "u",
     ),
   );
 });
@@ -2606,20 +2634,21 @@ test("a background comrade has a line in the widget above the editor until its a
   const widget = factory({ requestRender: () => requested++ }, themes.theme);
   const first = render(widget, 80);
   // One column in, as Pi's own lines are.
-  assert.match(first, /^ • #1 {2}Survey the parser {2}starting {2,}\$0\.00 · 0s$/);
+  assert.match(first, /^ • #1 {2}Survey the parser {2}starting {2,}\$0\.00 · 0s$/u);
   assert.equal(tui.visibleWidth(first), 79, "its cost and clock at the right");
   // Its clock ticks once a second.
   t.mock.timers.tick(1000);
   assert.equal(requested, 1);
-  assert.match(render(widget, 80), / {2}\$0\.00 · 1s$/);
+  assert.match(render(widget, 80), / {2}\$0\.00 · 1s$/u);
   // Narrow, what it is doing goes first, then the title shrinks; the clock stays.
-  assert.match(render(widget, 50), /^ • #1 {2}Survey the parser {2,}\$0\.00 · 1s$/);
-  assert.match(render(widget, 30), /^ • #1 {2}Survey th… {2}\$0\.00 · 1s$/);
+  assert.match(render(widget, 50), /^ • #1 {2}Survey the parser {2,}\$0\.00 · 1s$/u);
+  assert.match(render(widget, 30), /^ • #1 {2}Survey th… {2}\$0\.00 · 1s$/u);
   // Narrower, the title goes, then the cost; the clock stays.
-  assert.match(render(widget, 20), /^ • #1 {2,}\$0\.00 · 1s$/);
-  assert.match(render(widget, 12), /^ • #1 {2,}1s$/);
-  for (const width of [80, 50, 30, 20, 12])
+  assert.match(render(widget, 20), /^ • #1 {2,}\$0\.00 · 1s$/u);
+  assert.match(render(widget, 12), /^ • #1 {2,}1s$/u);
+  for (const width of [80, 50, 30, 20, 12]) {
     assert(tui.visibleWidth(render(widget, width)) < width, `fits ${width} columns`);
+  }
   t.mock.timers.reset();
   await comrades({ stop: [1] });
   assert.equal(widgets.at(-1), undefined, "gone once none runs");
@@ -2629,7 +2658,10 @@ test("a background comrade has a line in the widget above the editor until its a
   await finished.call({ task: "Quick", background: true });
   const [message] = await finished.delivered(1);
   const line = finished.widgets.at(-1)?.({ requestRender() {} }, themes.theme);
-  assert.match(render(line, 80), /^ ✓ #1 {2}Quick {2}finished · answer queued {2,}\$0\.02 · \d+s$/);
+  assert.match(
+    render(line, 80),
+    /^ ✓ #1 {2}Quick {2}finished · answer queued {2,}\$0\.02 · \d+s$/u,
+  );
   finished.entries.push(saved(message));
   await finished.pi.event("agent_settled", { aborted: false }, finished.ctx);
   assert.equal(finished.widgets.at(-1), undefined);
@@ -2648,7 +2680,7 @@ test("the comrades tool lists runs whose answers are on their way, so none seems
   const listing = await comrades({});
   assert.match(
     text(listing),
-    /^#1 · Quick · finished, its answer on its way as a \[comrade #1 …\] message · \$0\.02 · \d/,
+    /^#1 · Quick · finished, its answer on its way as a \[comrade #1 …\] message · \$0\.02 · \d/u,
   );
   const value = listing.structuredContent as {
     running: unknown[];
@@ -2667,7 +2699,7 @@ test("the comrades tool lists runs whose answers are on their way, so none seems
   const failed = fixture(t, "error");
   await failed.call({ task: "Doomed", background: true });
   await failed.delivered(1);
-  assert.match(text(await failed.comrades({})), /^#1 · Doomed · failed, its answer on its way /);
+  assert.match(text(await failed.comrades({})), /^#1 · Doomed · failed, its answer on its way /u);
 });
 
 test("no widget where no one could see it", async (t) => {
@@ -2700,10 +2732,10 @@ test("a delivered answer's row shows the task its start row was given, and opens
     themes.theme,
   );
   assert(component?.handleMouse);
-  assert.match(render(component), /^✓ Comrade #1 {2}Many steps {2}\$0\.02 · [\d.]+s ▸$/);
+  assert.match(render(component), /^✓ Comrade #1 {2}Many steps {2}\$0\.02 · [\d.]+s ▸$/u);
   component.handleMouse({ type: "click", button: "left", x: 0, y: 0 } as never);
   const opened = render(component).split("\n");
-  assert.match(opened[0], /▾$/);
+  assert.match(opened[0], /▾$/u);
   // Its first six lines, then a toggle for the rest.
   const toggle = opened.indexOf("  … 3 more lines ▸");
   assert.deepEqual(opened.slice(toggle - 6, toggle), [
@@ -2715,7 +2747,7 @@ test("a delivered answer's row shows the task its start row was given, and opens
     "  │ step 6",
   ]);
   component.handleMouse({ type: "click", button: "left", x: 2, y: toggle } as never);
-  assert.match(render(component), /│ step 9\n {2}show fewer lines ▴/);
+  assert.match(render(component), /│ step 9\n {2}show fewer lines ▴/u);
 });
 
 test("a running row says the call it runs and the last complete thing its comrade said", () => {
@@ -2766,7 +2798,7 @@ test("a running row says the call it runs and the last complete thing its comrad
   const { said: _said, ...quiet } = card;
   assert.match(
     render(new view.RowView(look, quiet, "", theme, 1)),
-    /\n {3}⠋ Reading \/src\/b\.ts\n {3}↑1\.0k ↓100$/,
+    /\n {3}⠋ Reading \/src\/b\.ts\n {3}↑1\.0k ↓100$/u,
   );
   // Between calls, what it waits on, over what it said, kept from an earlier turn, dimmer.
   const ended = {
@@ -2792,7 +2824,7 @@ test("a running row says the call it runs and the last complete thing its comrad
   };
   assert.match(
     render(new view.RowView(look, retrying, "", theme, 0)),
-    /\n {2}retrying · 1\/3 · 529\n {2}parseList/,
+    /\n {2}retrying · 1\/3 · 529\n {2}parseList/u,
   );
   // While the words it is writing show below, the line above sums up its calls, not "writing".
   const writing = {
@@ -2800,7 +2832,10 @@ test("a running row says the call it runs and the last complete thing its comrad
     saidBefore: false,
     activity: { state: "writing" as const, since: 0, turn: 5 },
   };
-  assert.match(render(new view.RowView(look, writing, "", theme, 0)), /\n {2}✓ Explored 5 files\n/);
+  assert.match(
+    render(new view.RowView(look, writing, "", theme, 0)),
+    /\n {2}✓ Explored 5 files\n/u,
+  );
 });
 
 test("a running row names only what lasts, and changes at most once a second", (t) => {
@@ -3082,7 +3117,7 @@ test("an opened row shows its comrade's thinking as the thread shows thinking, b
   await Promise.resolve();
   assert.match(
     render(row),
-    /\n {2}Notes first\n\n {2}The notes come first\.\n\n {2}Reading the notes\.\n\n {2}✓ Read \/tmp\/notes\.md\n\n {2}The listing is untitled musing\.\n\n {2}\$ cd \/tmp && …\n/,
+    /\n {2}Notes first\n\n {2}The notes come first\.\n\n {2}Reading the notes\.\n\n {2}✓ Read \/tmp\/notes\.md\n\n {2}The listing is untitled musing\.\n\n {2}\$ cd \/tmp && …\n/u,
   );
   settings.hideThinkingBlock = true;
   await Promise.resolve();
@@ -3094,7 +3129,7 @@ test("without mirage, a comrade's calls are a row each, in mirage's words", asyn
   const result = await call({ task: "Check the notes", title: "Check notes" });
   assert.match(
     render(opened(tool, result, "Check the notes")),
-    /\n\n {2}✓ Read \/tmp\/notes\.md\n {2}\$ cd \/tmp && …\n {2}\$ false \(exit code: 1\)\n\n {2}All good/,
+    /\n\n {2}✓ Read \/tmp\/notes\.md\n {2}\$ cd \/tmp && …\n {2}\$ false \(exit code: 1\)\n\n {2}All good/u,
   );
 });
 
@@ -3118,7 +3153,7 @@ test("after a restart, an opened row reads what its comrade did from its convers
   );
   assert.match(
     answer,
-    /▾\n\n {2}│ Check the notes\n\n {2}Notes first\n\n {2}The notes come first\.\n\n {2}Reading the notes\.\n\n {2}✓ Read \/tmp\/notes\.md\n/,
+    /▾\n\n {2}│ Check the notes\n\n {2}Notes first\n\n {2}The notes come first\.\n\n {2}Reading the notes\.\n\n {2}✓ Read \/tmp\/notes\.md\n/u,
   );
   // A foreground row, its run alone, though its comrade's conversation holds others.
   const row = render(
@@ -3138,8 +3173,8 @@ test("after a restart, an opened row reads what its comrade did from its convers
       }),
     ),
   );
-  assert.match(row, /▾\n\n {2}│ Check again\n\n {2}Notes first\n/);
-  assert.equal(row.match(/Reading the notes/g)?.length, 1);
+  assert.match(row, /▾\n\n {2}│ Check again\n\n {2}Notes first\n/u);
+  assert.equal(row.match(/Reading the notes/gu)?.length, 1);
 });
 
 test("a running row says its comrade's latest thought title, never its thinking's words", async (t) => {
@@ -3148,7 +3183,9 @@ test("a running row says its comrade's latest thought title, never its thinking'
     const lines: string[] = [];
     await call({ task: "Plan it" }, undefined, () => {
       const update = updates.at(-1);
-      if (update) lines.push(progressOf(tool, update));
+      if (update) {
+        lines.push(progressOf(tool, update));
+      }
     });
     const hidden = `thinking hidden: ${hide}`;
     assert(
@@ -3168,7 +3205,7 @@ test("a row that did not succeed says why once opened, its header alone until th
     "✗ Comrade  Review  failed ▸",
   );
   const open = render(new view.RowView({ ...look, expanded: true }, undefined, "", theme, 0), 60);
-  assert.match(open, /▾\n {2}Tool "grep" is not active here, so a comrade cannot have/);
+  assert.match(open, /▾\n {2}Tool "grep" is not active here, so a comrade cannot have/u);
   assert(open.includes("tool29."), "whole once opened");
   // A lost run's row never opens: it says why at once.
   const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: { total: 0 } };
@@ -3232,7 +3269,7 @@ test("a running group of one call is named as that call, not as mirage's group",
     blocks: [{ kind: "rows" as const, component: rows, calls: 1, running: 0, last }],
   };
   const row = new view.RowView(look, card, "", theme, 0);
-  assert.match(render(row), /\n {2}\$ cd \/src && … \(exit code: 2\)\n/);
+  assert.match(render(row), /\n {2}\$ cd \/src && … \(exit code: 2\)\n/u);
   // A command's dollar is bold, as mirage draws it, red as it failed.
   assert(row.render(120)[1]?.includes(paint(theme, "red", theme.bold("$"))));
 });
@@ -3244,8 +3281,9 @@ test("control bytes in what a comrade thought, or in a title, never reach the te
   const look = { phase: "finished" as const, task: "x", expanded: true, blocks: [block] };
   const lines = new view.RowView(look, undefined, "", theme, 0).render(80);
   for (const line of lines) {
-    for (const bad of ["\x1b[2J", "\x07", "\t", "\x1b]0;"])
+    for (const bad of ["\x1b[2J", "\x07", "\t", "\x1b]0;"]) {
       assert(!line.includes(bad), JSON.stringify(line));
+    }
   }
   const { tool } = fixture(t, "echo");
   const args = { title: "Bad\x1b[2J\ntitle", task: "x" };
@@ -3276,21 +3314,21 @@ test("an opened row shows its own run of a conversation, not the run next to it"
     file,
     [
       JSON.stringify({ type: "session", version: 3, id: "s" }),
-      message("user", "one", 1_000),
-      message("assistant", "ANSWER ONE.", 1_500),
+      message("user", "one", 1000),
+      message("assistant", "ANSWER ONE.", 1500),
       // A follow-up started half a second after the first ended.
-      message("user", "two", 2_000),
-      message("assistant", "ANSWER TWO.", 2_500),
+      message("user", "two", 2000),
+      message("assistant", "ANSWER TWO.", 2500),
     ].join("\n"),
   );
   const texts = (since: number, until?: number) =>
     resume
       .runMessages(file, since, until)
       ?.map((m) => ((m as { content: { text: string }[] }).content[0] ?? { text: "" }).text);
-  assert.deepEqual(texts(900, 1_600), ["one", "ANSWER ONE."]);
-  assert.deepEqual(texts(1_900, 2_600), ["two", "ANSWER TWO."]);
+  assert.deepEqual(texts(900, 1600), ["one", "ANSWER ONE."]);
+  assert.deepEqual(texts(1900, 2600), ["two", "ANSWER TWO."]);
   // A run refused before its prompt was saved has nothing of its own.
-  assert.equal(texts(2_700, 2_800), undefined);
+  assert.equal(texts(2700, 2800), undefined);
 });
 
 test("a running background comrade's open start row shows its work after /reload", async (t) => {
@@ -3327,7 +3365,7 @@ test("a running background comrade's open start row shows its work after /reload
       ),
     );
     return (
-      /\n {2}⠋ Reading \/tmp\/forever\.md|\n {2}… Read/.test(row) || row.includes("forever.md")
+      /\n {2}⠋ Reading \/tmp\/forever\.md|\n {2}… Read/u.test(row) || row.includes("forever.md")
     );
   });
 });
@@ -3350,10 +3388,12 @@ test("a resumed run reported lost tells its start row so", async (t) => {
   const run = delivery(resumed).run ?? "";
   await until(() => runs.readRuns(session).some((r) => r.run === run && r.phase === "asked"));
   await again.pi.event("session_shutdown", { reason: "quit" }, again.ctx);
-  const old = Date.now() - 25 * 3600_000;
+  const old = Date.now() - 25 * 3_600_000;
   const file = runs.runsFile(session);
   const records = JSON.parse(readFileSync(file, "utf8")) as { started: number; at: number }[];
-  for (const record of records) Object.assign(record, { started: old, at: old });
+  for (const record of records) {
+    Object.assign(record, { started: old, at: old });
+  }
   writeFileSync(file, JSON.stringify(records));
   utimesSync(session, old / 1000, old / 1000);
   const entries = [startRow(started), saved(resumed)];
@@ -3378,7 +3418,7 @@ test("a resumed run reported lost tells its start row so", async (t) => {
       }),
     ),
   );
-  assert.match(row, /background · lost/);
+  assert.match(row, /background · lost/u);
 });
 
 test("a run keeps its comrade's messages lean: no images, and long results cut", () => {
@@ -3416,8 +3456,9 @@ test("a comrade's message is read only when it is in the shape its row draws", (
     { role: "assistant", content: [{ type: "thinking", thinking: "Hm." }, text, call] },
     { role: "assistant", content: [] },
     { role: "toolResult", toolCallId: "c", content: [text] },
-  ])
+  ]) {
     assert(isConversationMessage(message), JSON.stringify(message));
+  }
   for (const message of [
     null,
     "a message",
@@ -3433,8 +3474,9 @@ test("a comrade's message is read only when it is in the shape its row draws", (
     { role: "toolResult", content: [text] },
     // Pi's other messages are not a comrade's conversation.
     { role: "custom", content: [text] },
-  ])
+  ]) {
     assert(!isConversationMessage(message), JSON.stringify(message));
+  }
   // A part of a type Pi does not declare is kept whole: nothing reads it.
   const novel = { role: "toolResult", toolCallId: "c", content: [{ type: "novel", size: 1 }] };
   assert(isConversationMessage(novel));
@@ -3481,8 +3523,9 @@ test("a row whose saved record is not a run's shows its result's text, not a run
     { ...whole, turns: "1" },
     { ...whole, usage: { ...usage, cost: {} } },
     { ...whole, usage: null },
-  ])
+  ]) {
     assert.equal(row(details), "✗ Comrade  Check the notes  failed ▸", JSON.stringify(details));
+  }
 });
 
 test("without mirage, rows ask for it once, not on every draw", async (t) => {

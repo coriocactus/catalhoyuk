@@ -35,7 +35,7 @@ const renderedEntries = () =>
   (core.InteractiveMode.prototype as unknown as { renderSessionEntries: unknown })
     .renderSessionEntries;
 const page = (lines: number, fill = "older"): Component => ({
-  render: () => Array(lines).fill(fill),
+  render: () => new Array(lines).fill(fill),
   invalidate() {},
 });
 const messageText = (entry: SessionEntry | undefined) => {
@@ -47,8 +47,8 @@ const messageText = (entry: SessionEntry | undefined) => {
 const count = (value: string, pattern: RegExp) => value.match(pattern)?.length ?? 0;
 
 test("ancestor pages are demand-driven, bounded, chronological, and transactional", () => {
-  const f = transcript(1000),
-    entries = f.sm.buildContextEntries();
+  const f = transcript(1000);
+  const entries = f.sm.buildContextEntries();
   let reads = 0;
   const cursor = new HistoryCursor(
     historyBoundary(entries),
@@ -69,7 +69,7 @@ test("ancestor pages are demand-driven, bounded, chronological, and transactiona
   cursor.commit(first);
   const next = cursor.prepare(10);
   assert.equal(messageText(next?.entries.at(-1)), "OLD_989");
-  assert.throws(() => cursor.commit(first), /Stale/);
+  assert.throws(() => cursor.commit(first), /Stale/u);
   assert.equal(JSON.stringify(f.sm.getEntries()), before);
   assert.equal(historyBoundary([]), null);
   assert.equal(historyBoundary([entries[0]]), entries[0].parentId);
@@ -83,7 +83,7 @@ test("tool calls are not split from their results, and corrupt parent chains fai
       { type: "toolCall", id: "b", name: "read", arguments: { path: "b" } },
     ]),
   );
-  for (const id of ["a", "b"])
+  for (const id of ["a", "b"]) {
     sm.appendMessage({
       role: "toolResult",
       toolCallId: id,
@@ -92,6 +92,7 @@ test("tool calls are not split from their results, and corrupt parent chains fai
       isError: false,
       timestamp: 1,
     });
+  }
   const cursor = new HistoryCursor(sm.getLeafId(), (id) => sm.getEntry(id), new Set());
   const batch = cursor.prepare(1);
   assert(batch);
@@ -100,19 +101,19 @@ test("tool calls are not split from their results, and corrupt parent chains fai
   assert.equal(cursor.prepare(1), undefined);
   assert.throws(
     () => new HistoryCursor("missing", () => undefined, new Set()).prepare(),
-    /Missing/,
+    /Missing/u,
   );
   const cycle = { id: "cycle", parentId: "cycle", type: "model_change" } as SessionEntry;
-  assert.throws(() => new HistoryCursor("cycle", () => cycle, new Set()).prepare(), /Cycle/);
+  assert.throws(() => new HistoryCursor("cycle", () => cycle, new Set()).prepare(), /Cycle/u);
 });
 
 test("top-scroll hooks ignore paints, preserve anchors across resize/appends, and restore methods", () => {
   const scroll = new tui.ScrollView(new tui.Container(), { follow: "end" });
   scroll.updateLayout(100, 20, () => {});
   const original = scroll.scrollBy;
-  let loads = 0,
-    width = 100,
-    active = true;
+  let loads = 0;
+  let width = 100;
+  let active = true;
   const hook = attachTopPaging(scroll, {
     active: () => active,
     width: () => width,
@@ -124,7 +125,7 @@ test("top-scroll hooks ignore paints, preserve anchors across resize/appends, an
   assert.equal(loads, 0);
   scroll.scrollToStart();
   assert.equal(loads, 1);
-  hook.anchor({ render: () => Array(width < 100 ? 12 : 6).fill("older"), invalidate() {} });
+  hook.anchor({ render: () => new Array(width < 100 ? 12 : 6).fill("older"), invalidate() {} });
   scroll.updateLayout(300, 20, () => {}); // Tail grew too, but only the prepend counts.
   assert.equal(scroll.scrollTop, 6);
   width = 80;
@@ -143,9 +144,9 @@ test("top-scroll hooks ignore paints, preserve anchors across resize/appends, an
 });
 
 test("viewport anchors skip Pi's header, measure chat-relative, and survive chat rebuilds", () => {
-  let headerLines = 3,
-    chat = [page(2, "a"), page(4, "b")];
-  const header = { render: () => Array(headerLines).fill("header"), invalidate() {} };
+  let headerLines = 3;
+  let chat = [page(2, "a"), page(4, "b")];
+  const header = { render: () => new Array(headerLines).fill("header"), invalidate() {} };
   const components = () => [header, ...chat];
   const anchorable = (component: Component) => component !== header;
   // The top line is inside the header: anchor the first chat row, not the header.
@@ -211,8 +212,8 @@ test("scroll input between prepend construction and layout is rebased, ordered a
   for (const [name, inputs, expected] of cases) {
     const scroll = new tui.ScrollView(new tui.Container(), { follow: "end" });
     scroll.updateLayout(100, 20, () => {});
-    let loads = 0,
-      settled = 0;
+    let loads = 0;
+    let settled = 0;
     const hook = attachTopPaging(scroll, {
       active: () => true,
       width: () => 100,
@@ -246,7 +247,10 @@ test("scroll input between prepend construction and layout is rebased, ordered a
   });
   try {
     scroll.scrollToStart();
-    hook.anchor({ render: () => Array(width === 100 ? 30 : 44).fill("older"), invalidate() {} });
+    hook.anchor({
+      render: () => new Array(width === 100 ? 30 : 44).fill("older"),
+      invalidate() {},
+    });
     scroll.scrollBy(-1);
     width = 80;
     scroll.updateLayout(900, 20, () => {}); // Resize AND streaming tail growth.
@@ -262,10 +266,12 @@ test("scroll input between prepend construction and layout is rebased, ordered a
 });
 
 test("an incompatible history API falls back to the full native transcript with one warning", () => {
-  const f = transcript(0),
-    notices: string[] = [];
+  const f = transcript(0);
+  const notices: string[] = [];
   f.host.sessionManager = core.SessionManager.inMemory(process.cwd());
-  for (let i = 0; i < 70; i++) f.host.sessionManager.appendMessage(assistant(`FALLBACK_${i}`));
+  for (let i = 0; i < 70; i++) {
+    f.host.sessionManager.appendMessage(assistant(`FALLBACK_${i}`));
+  }
   const entries = f.host.sessionManager.buildContextEntries();
   const before = JSON.stringify(entries);
   (f.scroll as { getContentWidth?: unknown }).getContentWidth = undefined;
@@ -274,12 +280,12 @@ test("an incompatible history API falls back to the full native transcript with 
     for (let i = 0; i < 2; i++) {
       f.chat.clear();
       f.host.renderSessionEntries(entries);
-      assert.equal(count(text(f.chat), /FALLBACK_/g), 70);
+      assert.equal(count(text(f.chat), /FALLBACK_/gu), 70);
     }
     assert.equal(notices.length, 1);
     assert.match(
       notices[0],
-      /history paging disabled; using the native transcript.*scroll API changed/,
+      /history paging disabled; using the native transcript.*scroll API changed/u,
     );
     assert.equal(JSON.stringify(f.host.sessionManager.buildContextEntries()), before);
     assert(!Object.hasOwn(f.scroll, "scrollBy"), "failed capability checks leave no partial hooks");
@@ -301,10 +307,10 @@ test("every outgoing history runtime releases its owner, pending input and scrol
   for (const reason of ["new", "new", "resume", "fork", "reload", "quit"]) {
     const pi = fakePi();
     installHistory(pi.api);
-    const f = transcript(70),
-      originalScroll = f.scroll.scrollBy;
-    let onInput: ((data: string) => unknown) | undefined,
-      unsubscribed = 0;
+    const f = transcript(70);
+    const originalScroll = f.scroll.scrollBy;
+    let onInput: ((data: string) => unknown) | undefined;
+    let unsubscribed = 0;
     const ctx = fake<ExtensionContext>({
       mode: "tui",
       ui: {
@@ -342,8 +348,8 @@ test("every outgoing history runtime releases its owner, pending input and scrol
 });
 
 test("native adapter loads one page per trip to top, retains anchors and leaves context untouched", async () => {
-  const errors: unknown[] = [],
-    adapter = installHistoryAdapter((error) => errors.push(error), 10);
+  const errors: unknown[] = [];
+  const adapter = installHistoryAdapter((error) => errors.push(error), 10);
   const f = transcript(35);
   const leaf = f.sm.getLeafId();
   assert(leaf);
@@ -353,9 +359,9 @@ test("native adapter loads one page per trip to top, retains anchors and leaves 
   try {
     f.host.renderSessionEntries(f.sm.buildContextEntries());
     f.layout();
-    const context = JSON.stringify(f.sm.buildSessionContext()),
-      branch = f.sm.getLeafId(),
-      session = JSON.stringify(f.sm.getEntries());
+    const context = JSON.stringify(f.sm.buildSessionContext());
+    const branch = f.sm.getLeafId();
+    const session = JSON.stringify(f.sm.getEntries());
     const pending = f.host.pendingTools;
     assert(!text(f.document).includes("OLD_"));
     const initialAnchor =
@@ -382,14 +388,14 @@ test("native adapter loads one page per trip to top, retains anchors and leaves 
     f.scroll.scrollToStart();
     await tick();
     f.layout();
-    assert.equal(count(text(f.document), /OLD_/g), 20);
+    assert.equal(count(text(f.document), /OLD_/gu), 20);
     f.scroll.scrollToStart();
     await tick();
     f.layout();
     f.scroll.scrollToStart();
     await tick();
     f.layout();
-    assert.equal(count(text(f.document), /OLD_/g), 35);
+    assert.equal(count(text(f.document), /OLD_/gu), 35);
     assert(!text(f.document).includes("OFF_BRANCH_MESSAGE"), "follow ancestors, not JSONL order");
     const exhausted = text(f.document);
     f.scroll.scrollToStart();
@@ -411,9 +417,9 @@ test("native adapter loads one page per trip to top, retains anchors and leaves 
 
 test("shutdown/branch changes cancel work; compaction retains already loaded history", async () => {
   const adapter = installHistoryAdapter((error) => {
-      throw error;
-    }, 5),
-    f = transcript(20);
+    throw error;
+  }, 5);
+  const f = transcript(20);
   f.host.renderSessionEntries(f.sm.buildContextEntries());
   f.layout();
   f.scroll.scrollToStart();
@@ -433,11 +439,11 @@ test("shutdown/branch changes cancel work; compaction retains already loaded his
     f.layout();
     assert(text(f.document).includes("OLD_"));
     const kept = f.sm.appendMessage(assistant("NEW_CONTEXT"));
-    f.sm.appendCompaction("NEW_CHECKPOINT", kept, 20000);
+    f.sm.appendCompaction("NEW_CHECKPOINT", kept, 20_000);
     f.chat.clear();
     f.host.renderSessionEntries(f.sm.buildContextEntries());
     f.layout();
-    assert.equal(count(text(f.document), /OLD_/g), 5, "compaction retains the loaded page");
+    assert.equal(count(text(f.document), /OLD_/gu), 5, "compaction retains the loaded page");
     assert(
       text(f.document).includes("CURRENT_ANCHOR"),
       "evicted displayed messages remain accessible",
@@ -446,7 +452,7 @@ test("shutdown/branch changes cancel work; compaction retains already loaded his
     f.scroll.scrollToStart();
     await tick();
     f.layout();
-    assert.equal(count(text(f.document), /OLD_/g), 10, "older cursor survives compaction");
+    assert.equal(count(text(f.document), /OLD_/gu), 10, "older cursor survives compaction");
     next.reset();
     f.chat.clear();
     f.host.renderSessionEntries(f.sm.buildContextEntries());
@@ -458,10 +464,10 @@ test("shutdown/branch changes cancel work; compaction retains already loaded his
 });
 
 test("uncompacted sessions start bounded without clipping prompt history or growing live messages", async () => {
-  const f = transcript(0),
-    sm = core.SessionManager.inMemory(process.cwd()),
-    errors: unknown[] = [],
-    presented: TranscriptView[] = [];
+  const f = transcript(0);
+  const sm = core.SessionManager.inMemory(process.cwd());
+  const errors: unknown[] = [];
+  const presented: TranscriptView[] = [];
   f.host.sessionManager = sm;
   for (let i = 0; i < 40; i++) {
     sm.appendMessage({ role: "user", content: `PROMPT_${i}`, timestamp: 1 });
@@ -476,22 +482,24 @@ test("uncompacted sessions start bounded without clipping prompt history or grow
     const before = JSON.stringify(sm.buildSessionContext());
     f.host.renderSessionEntries(sm.buildContextEntries(), { populateHistory: true });
     f.layout();
-    assert.equal(count(text(f.document), /REPLY_/g), 5);
+    assert.equal(count(text(f.document), /REPLY_/gu), 5);
     assert(!text(f.document).includes("REPLY_34"));
     assert.equal(f.historyAdds, 40, "all original prompt history is retained");
     assert.equal(presented.at(-1)?.entries.length, 10);
     f.scroll.scrollToStart();
     await tick();
     f.layout();
-    assert.equal(count(text(f.document), /REPLY_/g), 10);
+    assert.equal(count(text(f.document), /REPLY_/gu), 10);
     assert.equal(f.historyAdds, 40, "paging does not duplicate input history");
     assert.equal(JSON.stringify(sm.buildSessionContext()), before);
-    for (let i = 40; i < 44; i++) sm.appendMessage(assistant(`REPLY_${i}`));
+    for (let i = 40; i < 44; i++) {
+      sm.appendMessage(assistant(`REPLY_${i}`));
+    }
     f.chat.clear();
     f.host.renderSessionEntries(sm.buildContextEntries());
     f.layout();
     assert.equal(
-      count(text(f.document), /REPLY_/g),
+      count(text(f.document), /REPLY_/gu),
       14,
       "rebuilds retain loaded pages and new live messages",
     );
@@ -511,18 +519,19 @@ test("a transcript paged in full draws Pi's own lines, with every blank line abo
     sm.appendMessage({ role: "user", content: `PROMPT_${i}`, timestamp: 1 });
     sm.appendMessage(assistant(`REPLY_${i}`));
     // A system prompt that changed between turns sits between a reply and the next prompt.
-    if (i % 2)
+    if (i % 2) {
       sm.appendMessage({ role: "system", content: "", sections: { rules: "RULES" }, timestamp: 1 });
+    }
   }
   const native = transcript(0);
   native.host.sessionManager = sm;
   native.host.renderSessionEntries(sm.buildContextEntries());
   // Every page size puts a page boundary somewhere else, including right above a prompt.
   for (let size = 1; size <= 6; size++) {
-    const f = transcript(0),
-      adapter = installHistoryAdapter((error) => {
-        throw error;
-      }, size);
+    const f = transcript(0);
+    const adapter = installHistoryAdapter((error) => {
+      throw error;
+    }, size);
     f.host.sessionManager = sm;
     try {
       f.host.renderSessionEntries(sm.buildContextEntries());
@@ -546,11 +555,17 @@ test("a compacted transcript paged in full draws its summary above the entries i
     sm.appendMessage(assistant(`${name}_REPLY`));
     return id;
   };
-  for (let i = 0; i < 3; i++) turn(`SUMMARIZED_${i}`);
+  for (let i = 0; i < 3; i++) {
+    turn(`SUMMARIZED_${i}`);
+  }
   const kept = turn("KEPT_0");
-  for (let i = 1; i < 4; i++) turn(`KEPT_${i}`);
+  for (let i = 1; i < 4; i++) {
+    turn(`KEPT_${i}`);
+  }
   sm.appendCompaction("CHECKPOINT", kept, 1000);
-  for (let i = 0; i < 2; i++) turn(`AFTER_${i}`);
+  for (let i = 0; i < 2; i++) {
+    turn(`AFTER_${i}`);
+  }
   const context = sm.buildContextEntries();
   const [checkpoint] = context;
   assert(checkpoint?.type === "compaction");
@@ -572,22 +587,25 @@ test("a compacted transcript paged in full draws its summary above the entries i
   const own = drawn(context);
   assert(full.endsWith(own), "Pi's own rows end the transcript");
   for (let size = 1; size <= order.length; size++) {
-    const f = transcript(0),
-      views: TranscriptView[] = [],
-      adapter = installHistoryAdapter(
-        (error) => {
-          throw error;
-        },
-        size,
-        (view) => views.push(view),
-      );
+    const f = transcript(0);
+    const views: TranscriptView[] = [];
+    const adapter = installHistoryAdapter(
+      (error) => {
+        throw error;
+      },
+      size,
+      (view) => views.push(view),
+    );
     f.host.sessionManager = sm;
     try {
       f.host.renderSessionEntries(context);
       // Unpaged, the transcript starts with the summary when it reaches the first kept entry, as
       // Pi's own does.
-      if (size >= context.length - 1) assert.equal(text(f.chat), own, `page size ${size}`);
-      else assert(!text(f.chat).includes("Compacted from"), `page size ${size}`);
+      if (size >= context.length - 1) {
+        assert.equal(text(f.chat), own, `page size ${size}`);
+      } else {
+        assert(!text(f.chat).includes("Compacted from"), `page size ${size}`);
+      }
       for (let trip = 0; trip < sm.getEntries().length; trip++) {
         f.layout();
         f.scroll.scrollToStart();
@@ -614,42 +632,48 @@ test("a compacted transcript paged in full draws its summary above the entries i
 });
 
 test("a compaction since the transcript was built stays drawn through a rebuild", () => {
-  const f = transcript(0),
-    sm = core.SessionManager.inMemory(process.cwd()),
-    adapter = installHistoryAdapter((error) => {
-      throw error;
-    }, 4);
+  const f = transcript(0);
+  const sm = core.SessionManager.inMemory(process.cwd());
+  const adapter = installHistoryAdapter((error) => {
+    throw error;
+  }, 4);
   f.host.sessionManager = sm;
-  for (let i = 0; i < 12; i++) sm.appendMessage(assistant(`REPLY_${i}`));
+  for (let i = 0; i < 12; i++) {
+    sm.appendMessage(assistant(`REPLY_${i}`));
+  }
   try {
     f.host.renderSessionEntries(sm.buildContextEntries());
     // The compaction keeps more than the transcript draws: its first kept entry is in history.
     sm.appendCompaction("CHECKPOINT", sm.getEntries()[4].id, 1000);
     f.chat.clear();
     f.host.renderSessionEntries(sm.buildContextEntries());
-    assert.equal(count(text(f.chat), /Compacted from/g), 1);
-    assert.equal(count(text(f.chat), /REPLY_/g), 4);
+    assert.equal(count(text(f.chat), /Compacted from/gu), 1);
+    assert.equal(count(text(f.chat), /REPLY_/gu), 4);
   } finally {
     adapter.dispose();
   }
 });
 
 test("a compaction that evicts the latest entries leaves the earlier summary to its page", async () => {
-  const f = transcript(0),
-    sm = core.SessionManager.inMemory(process.cwd()),
-    adapter = installHistoryAdapter((error) => {
-      throw error;
-    }, 3);
+  const f = transcript(0);
+  const sm = core.SessionManager.inMemory(process.cwd());
+  const adapter = installHistoryAdapter((error) => {
+    throw error;
+  }, 3);
   f.host.sessionManager = sm;
-  for (let i = 0; i < 2; i++) sm.appendMessage(assistant(`SUMMARIZED_${i}`));
+  for (let i = 0; i < 2; i++) {
+    sm.appendMessage(assistant(`SUMMARIZED_${i}`));
+  }
   const kept = sm.appendMessage(assistant("KEPT_0"));
-  for (let i = 1; i < 6; i++) sm.appendMessage(assistant(`KEPT_${i}`));
+  for (let i = 1; i < 6; i++) {
+    sm.appendMessage(assistant(`KEPT_${i}`));
+  }
   sm.appendCompaction("FIRST", kept, 1000);
   const labels = () =>
     text(f.chat)
       .split("\n")
-      .map((line) => line.trim().replace(/^Compacted from.*/, "SUMMARY"))
-      .filter((line) => /^(SUMMARIZED|KEPT|LATER)_\d$|^SUMMARY$/.test(line));
+      .map((line) => line.trim().replace(/^Compacted from.*/u, "SUMMARY"))
+      .filter((line) => /^(?:SUMMARIZED|KEPT|LATER)_\d$|^SUMMARY$/u.test(line));
   try {
     f.host.renderSessionEntries(sm.buildContextEntries());
     assert.deepEqual(labels(), ["KEPT_3", "KEPT_4", "KEPT_5"]);

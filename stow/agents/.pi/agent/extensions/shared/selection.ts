@@ -33,7 +33,9 @@ export function findEnd(line: string): number | undefined {
 export function findMarker(line: string): { marker: Marker; at: number } | undefined {
   for (let at = line.indexOf(PREFIX); at >= 0; at = line.indexOf(PREFIX, at + 1)) {
     const marker = MARKERS.find((marker) => line.startsWith(marker, at));
-    if (marker) return { marker, at };
+    if (marker) {
+      return { marker, at };
+    }
   }
   return undefined;
 }

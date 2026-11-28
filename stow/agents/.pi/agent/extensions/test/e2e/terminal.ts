@@ -124,7 +124,7 @@ archive[76].message.content = [
 for (const [i, id, name] of [
   [75, "archive-seam-read", "read"],
   [77, "archive-seam-bash", "bash"],
-] as const)
+] as const) {
   archive[i].message = {
     role: "toolResult",
     toolCallId: id,
@@ -133,6 +133,7 @@ for (const [i, id, name] of [
     isError: false,
     timestamp: Date.now(),
   };
+}
 const seamHeader = "Read 1 file, ran 1 command";
 /** The two commands while they run: both, or the one left and the one finished. */
 const RUNNING = ["Running 2 commands", "Running 1 command (1 finished)"];
@@ -144,7 +145,7 @@ archive[80].message.content = [
 for (const [i, id] of [
   [81, "archive-read-a"],
   [82, "archive-read-b"],
-] as const)
+] as const) {
   archive[i].message = {
     role: "toolResult",
     toolCallId: id,
@@ -153,6 +154,7 @@ for (const [i, id] of [
     isError: false,
     timestamp: Date.now(),
   };
+}
 archive[83].message.content = [
   { type: "toolCall", id: "archive-image", name: "read", arguments: { path: "picture.png" } },
 ];
@@ -204,7 +206,7 @@ writeFileSync(
       timestamp,
       summary: "HISTORY_CHECKPOINT",
       firstKeptEntryId: "00000001",
-      tokensBefore: 10000,
+      tokensBefore: 10_000,
     },
   ]
     .map((entry) => JSON.stringify(entry))
@@ -281,7 +283,7 @@ delete env.TMUX_PANE;
 
 // Kitty displays an image by transmitting it (a=T) or by placing one already uploaded (a=p).
 // biome-ignore lint/suspicious/noControlCharactersInRegex: Kitty graphics commands start with ESC _ G.
-const IMAGE_SHOWN = /\x1b_Ga=[Tp],/;
+const IMAGE_SHOWN = /\x1b_Ga=[Tp],/u;
 const shown = (raw: string) => IMAGE_SHOWN.test(raw);
 // Fullscreen transcript top/bottom (Pi 1.0.3+); plain Home/End move the editor cursor.
 const TOP = "\x1b[1;5H"; // Ctrl+Home
@@ -316,14 +318,16 @@ function assertCommandHeader(needle: string, tone: "red" | "green", caret = "▸
     y > 0 &&
     !rows[y].text.trim().startsWith("$ ") &&
     rows[y - 1].text.trimEnd().endsWith("\\")
-  )
+  ) {
     y--;
+  }
   const lines = [rows[y].text.trim()];
-  while (lines[lines.length - 1].endsWith("\\") && rows[y + lines.length])
+  while (lines.at(-1)?.endsWith("\\") && rows[y + lines.length]) {
     lines.push(rows[y + lines.length].text.trim());
+  }
   const header = lines.join("\n");
   assert(lines[0].startsWith("$ ") && header.endsWith(` ${caret}`), header);
-  assert(!/[✓✗]/.test(header), "command headers use only $ for status");
+  assert(!/[✓✗]/u.test(header), "command headers use only $ for status");
   terminal.assertColour(lines[0], colours[tone]);
 }
 function assertOutputPadding(padding: number) {
@@ -342,7 +346,7 @@ async function expandEditGroup() {
   );
 }
 // Pi's settings hint names the confirm keys and space, "enter/space to change" by default.
-const settingsHint = /space to change/i;
+const settingsHint = /space to change/iu;
 async function setOutputPadding(padding: number) {
   terminal.send("/settings\r");
   await terminal.waitFor((s) => settingsHint.test(s), "open settings");
@@ -351,10 +355,10 @@ async function setOutputPadding(padding: number) {
   const footer = terminal.snapshot.rows.findLast((row) => row.text.trim())?.text ?? "";
   assert(footer.includes("fixture") && !footer.includes("╰"), `labels below a dialog: ${footer}`);
   terminal.send("output padding");
-  await terminal.waitFor((s) => /Output padding\s+[01]/.test(s), "find output padding");
+  await terminal.waitFor((s) => /Output padding\s+[01]/u.test(s), "find output padding");
   terminal.send("\r");
   await terminal.waitFor(
-    (s) => new RegExp(`Output padding\\s+${padding}\\b`).test(s),
+    (s) => new RegExp(`Output padding\\s+${padding}\\b`, "u").test(s),
     `set output padding to ${padding}`,
   );
   terminal.send("\x1b");
@@ -379,7 +383,7 @@ async function expandScript() {
       s.includes("JavaScript, 5 lines") &&
       s.includes("printf SCRIPT_COMMAND") &&
       s.includes("scripted.txt +1 −1") &&
-      /SCRIPT_RESULT SCRIPT_COMMAND\s*\n\s*Took \d+\.\ds/.test(s) &&
+      /SCRIPT_RESULT SCRIPT_COMMAND\s*\n\s*Took \d+\.\ds/u.test(s) &&
       !s.includes("Script completed"),
     "a script lists its calls, then its output and recorded execution time",
   );
@@ -391,8 +395,8 @@ async function owners(label: string, count = 1) {
 }
 async function replace(command: string, reason: string) {
   const ready = join(root, "runtime-ready.json");
-  const previous = readFileSync(ready, "utf8"),
-    mark = terminal.mark();
+  const previous = readFileSync(ready, "utf8");
+  const mark = terminal.mark();
   terminal.send(`\x15/${command}\r`);
   await terminal.waitFor(() => {
     const current = readFileSync(ready, "utf8");
@@ -400,13 +404,14 @@ async function replace(command: string, reason: string) {
   }, command);
 }
 try {
-  terminal = running = await HeadlessTerminal.start(process.execPath, args, {
+  terminal = await HeadlessTerminal.start(process.execPath, args, {
     cwd: root,
     env,
     artifacts: root,
     // Tall enough to show every expanded row at once, multi-line command headers included.
     rows: 84,
   });
+  running = terminal;
   await terminal.waitFor((s) => s.includes("Fixture ready"), "startup");
   assert.equal(renderedArchive().size, 0, "archived messages are not rendered eagerly");
   const beforeEcho = readFileSync(fixture, "utf8");
@@ -443,10 +448,10 @@ try {
   // Pi works, a call in progress shows Pi's working spinner.
   // It counts the read in progress, and the one that has finished.
   let screen = await terminal.waitFor(
-    (s) => /[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Exploring 1 file \(1 finished\) ▸/.test(s),
+    (s) => /[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Exploring 1 file \(1 finished\) ▸/u.test(s),
     "a loading call joins its group, spinning",
   );
-  assert(!/[…⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Read/.test(screen), "no loading call outside its group");
+  assert(!/[…⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Read/u.test(screen), "no loading call outside its group");
   writeFileSync(join(root, "release-pending"), "release");
   screen = await terminal.waitFor(
     (s) =>
@@ -538,8 +543,10 @@ try {
   writeFileSync(join(root, "update-draft"), "change draft while Vim owns the terminal");
   writeFileSync(gate, "release");
   // File completion does not produce PTY output while Vim owns the terminal.
-  const deadline = Date.now() + 15000;
-  while (!existsSync(join(root, "draft-updated")) && Date.now() < deadline) await delay(25);
+  const deadline = Date.now() + 15_000;
+  while (!existsSync(join(root, "draft-updated")) && Date.now() < deadline) {
+    await delay(25);
+  }
   assert(existsSync(join(root, "background-done")), "Pi finishes while Vim remains open");
   assert(existsSync(join(root, "draft-updated")), "background work updates the current draft");
   assert(
@@ -563,7 +570,7 @@ try {
   assertCommandHeader("printf SCRIPT_COMMAND", "green");
   terminal.click("printf SCRIPT_COMMAND");
   await terminal.waitFor(
-    (s) => /^\s*SCRIPT_COMMAND\s*$/m.test(s),
+    (s) => /^\s*SCRIPT_COMMAND\s*$/mu.test(s),
     "a call inside a script expands to its live output",
   );
   terminal.click("printf SCRIPT_COMMAND");
@@ -630,7 +637,7 @@ try {
   // Its steps on their own lines, with how it failed at the end.
   screen = terminal.screen;
   assert(
-    /\$ printf '%s\\n' "\$DISPLAY_FIXTURE_ERROR" >&2; \\\n\s+exit 1 \(exit code: 1\) ▸/.test(
+    /\$ printf '%s\\n' "\$DISPLAY_FIXTURE_ERROR" >&2; \\\n\s+exit 1 \(exit code: 1\) ▸/u.test(
       screen,
     ),
     screen,
@@ -640,7 +647,7 @@ try {
     (s) =>
       s.includes("ERROR_BODY_MARKER") &&
       s.includes("Command exited with code 1") &&
-      /Took \d+\.\ds/.test(s),
+      /Took \d+\.\ds/u.test(s),
     "expand error, ending with its recorded execution time",
   );
   terminal.assertColour("ERROR_BODY_MARKER", colours.red);
@@ -763,12 +770,13 @@ try {
   running = undefined;
   writeFileSync(join(root, "history-rendered"), "");
 
-  terminal = running = await HeadlessTerminal.start(process.execPath, args, {
+  terminal = await HeadlessTerminal.start(process.execPath, args, {
     cwd: root,
     env,
     artifacts: root,
     name: "resume",
   });
+  running = terminal;
   screen = await terminal.waitFor(
     (s) => s.includes("BACKGROUND_FINISHED") && s.includes("Ran 2 commands"),
     "resume saved session",
@@ -796,7 +804,7 @@ try {
   await terminal.waitFor((s) => s.includes("DISPLAY_FIXTURE_ERROR"), "resumed command group");
   terminal.click("DISPLAY_FIXTURE_ERROR");
   await terminal.waitFor(
-    (s) => s.includes("ERROR_BODY_MARKER") && /Took \d+\.\ds/.test(s),
+    (s) => s.includes("ERROR_BODY_MARKER") && /Took \d+\.\ds/u.test(s),
     "resumed error expands with its saved execution time",
   );
   terminal.click("DISPLAY_FIXTURE_ERROR");

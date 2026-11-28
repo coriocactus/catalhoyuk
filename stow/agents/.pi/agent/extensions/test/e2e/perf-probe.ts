@@ -27,15 +27,21 @@ export interface Probe {
 
 export default function (_pi: ExtensionAPI) {
   const directory = process.env.PERF_DIR;
-  if (!directory) throw new Error("PERF_DIR must point to the perf suite's directory.");
+  if (!directory) {
+    throw new Error("PERF_DIR must point to the perf suite's directory.");
+  }
   const shared = globalThis as { [MARK]?: (name: string) => void };
-  if (shared[MARK]) return; // A reload loads the probe again: the first stays.
+  if (shared[MARK]) {
+    return; // A reload loads the probe again: the first stays.
+  }
   const probe: Probe = { frames: [], marks: [] };
   // Pi declares its frame function protected. It is wrapped, never replaced: the original runs
   // for every call, with the same receiver.
-  const screen = TuiAltScreen.prototype as unknown as { doRender(this: TuiAltScreen): void };
+  const screen = TuiAltScreen.prototype as unknown as { doRender: (this: TuiAltScreen) => void };
   const doRender = screen.doRender;
-  if (typeof doRender !== "function") throw new Error("Pi's fullscreen frame function is gone.");
+  if (typeof doRender !== "function") {
+    throw new Error("Pi's fullscreen frame function is gone.");
+  }
   screen.doRender = function () {
     const started = performance.now();
     try {

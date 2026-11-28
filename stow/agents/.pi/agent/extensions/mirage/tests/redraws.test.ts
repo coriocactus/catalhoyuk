@@ -41,7 +41,7 @@ test("a nested call's event draws again only what changed in its script's group"
 
   const partialResult = result("BUILDING");
   await nested("update", { toolCallId: "script/2", toolName: "bash", partialResult });
-  assert.match(plain(script), /BUILDING/, "the nested command's output is drawn");
+  assert.match(plain(script), /BUILDING/u, "the nested command's output is drawn");
   assert.equal(view.drawnCalls.get(readRow), drawn, "the finished read is not drawn again");
   assert.equal(view.bodies.get("read")?.component, body, "nor laid out again");
   assert.equal(view.made.get("read"), highlighted, "nor highlighted again");
@@ -67,7 +67,7 @@ test("a click draws again only the call it expands or collapses", async () => {
   const y = lines.findIndex((line) => tui.stripTerminalSequences(line).includes("Read c.ts"));
   leader.handleMouse({ ...mouse(2, y), height: lines.length });
   assert(!plain(leader).includes("const c = 1;"), "the call clicked collapsed");
-  assert.match(plain(leader), /const a = 1;/);
+  assert.match(plain(leader), /const a = 1;/u);
   assert.equal(view.drawnCalls.get(first), drawn, "the calls beside it are not drawn again");
   assert.equal(view.bodies.get("a")?.component, body);
 });

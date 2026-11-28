@@ -109,19 +109,25 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
       const stale = readRuns(conversation).filter(
         (saved) => delivered.has(saved.run) || (!saved.background && !elsewhere(saved)),
       );
-      if (stale.length)
+      if (stale.length) {
         quietly(() => dropRuns(conversation, new Set(stale.map((saved) => saved.run))));
+      }
     }
     const detached = ctx.mode === "tui" || ctx.mode === "rpc";
-    for (const [id, pending] of pendingRuns(ctx.sessionManager.getBranch()))
+    for (const [id, pending] of pendingRuns(ctx.sessionManager.getBranch())) {
       try {
         reconciler.reconcile(id, pending, ctx, delivered, detached);
       } catch (error) {
         ctx.ui.notify(`comrade #${id}: ${error instanceof Error ? error.message : error}`, "error");
       }
+    }
     outbox.confirm();
     // Deliver what finished while the extension was reloading.
-    for (const job of adopted) if (job.outcome) background.finish(job, job.outcome);
+    for (const job of adopted) {
+      if (job.outcome) {
+        background.finish(job, job.outcome);
+      }
+    }
     widget.refresh();
     // Pi drew the transcript before this ran, when start rows could not look their runs up.
     rows.redrawStartRows();
@@ -133,12 +139,16 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
     const message = event?.message as
       | { role?: string; customType?: string; toolName?: string; details?: { stopped?: number[] } }
       | undefined;
-    if (message?.role === "custom" && message.customType === MESSAGE)
+    if (message?.role === "custom" && message.customType === MESSAGE) {
       setTimeout(outbox.confirm, 0).unref();
-    if (message?.role === "toolResult" && message.toolName === "comrades")
+    }
+    if (message?.role === "toolResult" && message.toolName === "comrades") {
       setTimeout(() => {
-        for (const id of message.details?.stopped ?? []) rows.redrawStartRows(id);
+        for (const id of message.details?.stopped ?? []) {
+          rows.redrawStartRows(id);
+        }
       }, 0).unref();
+    }
   });
 
   pi.on("agent_settled", (_event, ctx) => outbox.settled(ctx));
@@ -152,7 +162,9 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
     rows.ended();
     transcripts.ended();
     session.ui = undefined;
-    if (event?.reason === "reload" && session.id !== undefined) return background.park(session.id);
+    if (event?.reason === "reload" && session.id !== undefined) {
+      return background.park(session.id);
+    }
     await background.stop();
   });
 
@@ -166,13 +178,13 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
       return items.length ? items : null;
     },
     handler: async (args, ctx) => {
-      const [verb, target] = args.trim().split(/\s+/).filter(Boolean);
+      const [verb, target] = args.trim().split(/\s+/u).filter(Boolean);
       if (verb === "stop") {
         const ids =
-          target === "all" ? [...background.jobs.keys()] : [Number(target?.replace(/^#/, ""))];
+          target === "all" ? [...background.jobs.keys()] : [Number(target?.replace(/^#/u, ""))];
         const stopping = ids.flatMap((id) => background.jobs.get(id) ?? []);
         if (!stopping.length) {
-          const named = target && target !== "all" ? target.replace(/^#/, "") : undefined;
+          const named = target && target !== "all" ? target.replace(/^#/u, "") : undefined;
           ctx.ui.notify(named ? notRunning([named]) : "No background comrades running.", "warning");
           return;
         }
@@ -198,7 +210,9 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
       // In the terminal, their rows at the end of the thread, updated while they run. The entry is
       // the transcript's alone: Pi never sends a custom entry to the model. A listing that is
       // already the last thing in the thread shows them as it would.
-      if (!rows.listingLast()) pi.appendEntry<Listing>(LISTING, rows.listing(background.listed()));
+      if (!rows.listingLast()) {
+        pi.appendEntry<Listing>(LISTING, rows.listing(background.listed()));
+      }
     },
   });
 

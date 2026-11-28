@@ -83,10 +83,14 @@ test("a comrade runs in the installed Pi: task, tools, files, session, messages 
   // What a running row shows of each call: its label and status, as they change.
   const calls: string[] = [];
   const watch = (progress: Progress) => {
-    if (states.at(-1) !== progress.activity.state) states.push(progress.activity.state);
+    if (states.at(-1) !== progress.activity.state) {
+      states.push(progress.activity.state);
+    }
     const latest = progress.work.recent?.at(-1);
     const seen = latest && `${latest.status} ${latest.label}`;
-    if (seen && calls.at(-1) !== seen) calls.push(seen);
+    if (seen && calls.at(-1) !== seen) {
+      calls.push(seen);
+    }
   };
 
   // A task that would be a file reference and a flag on a command line, a tool call it asks
@@ -114,7 +118,7 @@ test("a comrade runs in the installed Pi: task, tools, files, session, messages 
     `states: ${states.join(" → ")}`,
   );
   assert(existsSync(session), "Pi kept the conversation where it was told to");
-  assert.match(readFileSync(session, "utf8"), /"type":"session"/);
+  assert.match(readFileSync(session, "utf8"), /"type":"session"/u);
   assert.deepEqual(calls, [`running Reading ${notes}`, `success Read ${notes}`]);
   assert.equal(first.said, first.text, "its whole answer is one line: the last thing it said");
   assert.equal(typeof first.pid, "number");
@@ -147,7 +151,9 @@ test("a comrade runs in the installed Pi: task, tools, files, session, messages 
     { ...base, task: `#read ${notes}\n#slow`, session: join(root, "comrades", "comrade-2.jsonl") },
     undefined,
     (progress) => {
-      if (told || progress.activity.state !== "waiting" || progress.turns) return;
+      if (told || progress.activity.state !== "waiting" || progress.turns) {
+        return;
+      }
       told = true;
       void channel.steer("Also: turn left");
     },
@@ -173,7 +179,9 @@ test("a comrade runs in the installed Pi: task, tools, files, session, messages 
     { ...base, task: "answer at once", session: join(root, "comrades", "comrade-4.jsonl") },
     undefined,
     (progress) => {
-      if (sent || !progress.turns) return;
+      if (sent || !progress.turns) {
+        return;
+      }
       sent = true;
       void late.steer("One more thing");
     },
@@ -203,7 +211,9 @@ test("a comrade runs in the installed Pi: task, tools, files, session, messages 
     .split("\n")
     .flatMap((line) => {
       const entry = line ? JSON.parse(line) : undefined;
-      if (entry?.type !== "message" || entry.message.role !== "user") return [];
+      if (entry?.type !== "message" || entry.message.role !== "user") {
+        return [];
+      }
       const content: string | { type: string; text?: string }[] = entry.message.content;
       return [
         typeof content === "string" ? content : content.map((part) => part.text ?? "").join(""),
@@ -220,7 +230,9 @@ test("a comrade runs in the installed Pi: task, tools, files, session, messages 
     { ...base, task: "#bash sleep 30", tools: ["bash"], session: cut },
     controller.signal,
     (progress) => {
-      if (progress.work.current?.startsWith("$")) controller.abort();
+      if (progress.work.current?.startsWith("$")) {
+        controller.abort();
+      }
     },
   );
   assert.equal(fourth.aborted, true);

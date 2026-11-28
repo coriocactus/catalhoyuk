@@ -78,7 +78,7 @@ test("an agent's calls left in progress are cancelled once it stops, and an abor
   assert.equal(plain(stopped), "✗ Ran 1 command, read 1 file ▸");
   stopped.handleMouse?.(mouse(0));
   stopped.handleMouse?.(mouse(0, lineOf(stopped.render(160), "Read a.ts")));
-  assert.match(plain(stopped), /✗ Read a\.ts ▾\n {4}Cancelled when the agent stopped\./);
+  assert.match(plain(stopped), /✗ Read a\.ts ▾\n {4}Cancelled when the agent stopped\./u);
 
   // A reply aborted while the agent still runs: its call never runs.
   const aborted = request.rows.transcript(f.dir, () => "⠋");
@@ -129,9 +129,9 @@ test("beside a call in progress, a saved call that never ended still rests", asy
   f.call("read", "new", { path: "a.ts" });
   f.expand(true);
   const lines = old.view.render(160).map((line) => tui.stripTerminalSequences(line));
-  assert.match(lines[0], /^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Running 1 command, reading 1 file ▾$/, "the group spins");
+  assert.match(lines[0], /^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Running 1 command, reading 1 file ▾$/u, "the group spins");
   assert.equal(lines[lineOf(lines, "make")], "  $ make ▾", "the saved call rests on its $");
-  assert.match(lines[lineOf(lines, "a.ts")], /^ {2}[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Reading a\.ts ▾$/);
+  assert.match(lines[lineOf(lines, "a.ts")], /^ {2}[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Reading a\.ts ▾$/u);
 });
 
 test("a call of an aborted turn stays failed when the transcript is rebuilt", async () => {
@@ -149,5 +149,5 @@ test("a call of an aborted turn stays failed when the transcript is rebuilt", as
   ]);
   assert.equal(plain(write.view), "✗ Write a.ts ▸");
   write.view.handleMouse(mouse(0));
-  assert.match(plain(write.view), /\n {2}Operation aborted$/);
+  assert.match(plain(write.view), /\n {2}Operation aborted$/u);
 });

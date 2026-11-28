@@ -11,13 +11,13 @@ export const spinnerFrame = (now = Date.now()) =>
 
 export interface SpinningRow {
   /** Asks Pi to draw the row again. */
-  redraw(): void;
+  redraw: () => void;
   /** Whether it still spins. A row that does not is forgotten at the next tick. */
-  spinning(): boolean;
+  spinning: () => boolean;
   /** Draw it once more as it is forgotten, for a row nothing else draws once it stops. */
   settle?: boolean;
   /** Told once it is forgotten. */
-  forgotten?(): void;
+  forgotten?: () => void;
 }
 
 /**
@@ -45,7 +45,9 @@ export class Spinner<Key> {
   /** Spins a row, replacing how it was spun before, and starts the timer when rows may spin. */
   add(key: Key, row: SpinningRow): void {
     this.rows.set(key, row);
-    if (this.timer || !this.active()) return;
+    if (this.timer || !this.active()) {
+      return;
+    }
     this.timer = setInterval(() => this.tick(), SPINNER_MS);
     this.timer.unref();
   }
@@ -60,9 +62,14 @@ export class Spinner<Key> {
    * draws several counts once.
    */
   drew(key: Key): void {
-    if (this.rows.keys().next().value !== key) return;
-    if (this.asked) this.asked = false;
-    else this.drawn = true;
+    if (this.rows.keys().next().value !== key) {
+      return;
+    }
+    if (this.asked) {
+      this.asked = false;
+    } else {
+      this.drawn = true;
+    }
   }
 
   /** Stops the timer and forgets every row, each redrawn once, still, unless `quiet`. */
@@ -73,7 +80,11 @@ export class Spinner<Key> {
     this.asked = false;
     const rows = [...this.rows.values()];
     this.rows.clear();
-    if (!quiet) for (const row of rows) row.redraw();
+    if (!quiet) {
+      for (const row of rows) {
+        row.redraw();
+      }
+    }
   }
 
   private tick(): void {
@@ -100,9 +111,13 @@ export class Spinner<Key> {
     }
     // A row that stopped has more than its frame to change, so it is redrawn as any row is.
     for (const row of stopped) {
-      if (row.settle) row.redraw();
+      if (row.settle) {
+        row.redraw();
+      }
       row.forgotten?.();
     }
-    if (!this.rows.size) this.stop(true);
+    if (!this.rows.size) {
+      this.stop(true);
+    }
   }
 }

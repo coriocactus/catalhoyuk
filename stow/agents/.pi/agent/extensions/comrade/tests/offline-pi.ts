@@ -31,7 +31,7 @@ export default function (pi: ExtensionAPI) {
         reasoning: false,
         input: ["text", "image"],
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-        contextWindow: 100000,
+        contextWindow: 100_000,
         maxTokens: 4096,
       },
     ],
@@ -66,18 +66,25 @@ export default function (pi: ExtensionAPI) {
                 .join("\n");
         const results = context.messages.filter((message) => message.role === "toolResult");
         // `#slow`: the first request takes a while, so a message can be sent while it runs.
-        if (/^#slow$/m.test(prompt) && !results.length)
+        if (/^#slow$/mu.test(prompt) && !results.length) {
           await new Promise((wake) => setTimeout(wake, 500));
+        }
         // Tool declarations ride on the transcript's system messages.
         const tools = new Set<string>();
         for (const message of context.messages) {
-          if (message.role !== "system") continue;
-          for (const tool of message.toolsAdded ?? []) tools.add(tool.name);
-          for (const tool of message.toolsRemoved ?? []) tools.delete(tool.name);
+          if (message.role !== "system") {
+            continue;
+          }
+          for (const tool of message.toolsAdded ?? []) {
+            tools.add(tool.name);
+          }
+          for (const tool of message.toolsRemoved ?? []) {
+            tools.delete(tool.name);
+          }
         }
         // `#read PATH` asks for a read, and `#bash COMMAND` for a command, before answering.
-        const wanted = /^#read (.+)$/m.exec(prompt)?.[1];
-        const command = /^#bash (.+)$/m.exec(prompt)?.[1];
+        const wanted = /^#read (?<path>.+)$/mu.exec(prompt)?.groups?.path;
+        const command = /^#bash (?<command>.+)$/mu.exec(prompt)?.groups?.command;
         const call =
           wanted && tools.has("read") ? "read" : command && tools.has("bash") ? "bash" : "";
         if (call && !results.length) {
@@ -102,7 +109,7 @@ export default function (pi: ExtensionAPI) {
             first: prompt.split("\n")[0] ?? "",
             users: users.length,
             tools: [...tools],
-            files: (prompt.match(/<file name="/g) ?? []).length,
+            files: (prompt.match(/<file name="/gu) ?? []).length,
             read: results.length,
           };
           const text = JSON.stringify(seen);

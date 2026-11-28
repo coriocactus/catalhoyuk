@@ -41,9 +41,12 @@ interface Exit {
 
 function foreground(cell: IBufferCell): Foreground {
   const value = cell.getFgColor();
-  if (cell.isFgRGB())
+  if (cell.isFgRGB()) {
     return { kind: "rgb", red: value >>> 16, green: (value >>> 8) & 255, blue: value & 255 };
-  if (cell.isFgPalette()) return { kind: "palette", index: value };
+  }
+  if (cell.isFgPalette()) {
+    return { kind: "palette", index: value };
+  }
   return null;
 }
 
@@ -108,15 +111,19 @@ export class HeadlessTerminal {
   }
 
   get snapshot(): Snapshot {
-    if (this.#snapshot) return this.#snapshot;
-    const { terminal } = this,
-      buffer = terminal.buffer.active;
+    if (this.#snapshot) {
+      return this.#snapshot;
+    }
+    const { terminal } = this;
+    const buffer = terminal.buffer.active;
     const rows = Array.from({ length: terminal.rows }, (_, y): Row => {
-      const line = buffer.getLine(buffer.baseY + y),
-        cells: Cell[] = [];
+      const line = buffer.getLine(buffer.baseY + y);
+      const cells: Cell[] = [];
       for (let x = 0; x < terminal.cols; x++) {
         const cell = line?.getCell(x);
-        if (!cell?.getWidth()) continue; // Skip the continuation of a wide cell.
+        if (!cell?.getWidth()) {
+          continue; // Skip the continuation of a wide cell.
+        }
         cells.push({
           x,
           width: cell.getWidth(),
@@ -157,7 +164,7 @@ export class HeadlessTerminal {
   async waitFor(
     predicate: (screen: string, snapshot: Snapshot) => boolean,
     label: string,
-    timeout = 20000,
+    timeout = 20_000,
   ): Promise<string> {
     return new Promise((resolve, reject) => {
       const cleanup = () => {
@@ -166,9 +173,12 @@ export class HeadlessTerminal {
       };
       const check = () => {
         try {
-          if (this.#exit) throw new Error(`PTY exited early: ${JSON.stringify(this.#exit)}`);
-          if (this.snapshot.synchronizedOutputActive || !predicate(this.screen, this.snapshot))
+          if (this.#exit) {
+            throw new Error(`PTY exited early: ${JSON.stringify(this.#exit)}`);
+          }
+          if (this.snapshot.synchronizedOutputActive || !predicate(this.screen, this.snapshot)) {
             return;
+          }
           cleanup();
           resolve(this.screen);
         } catch (error) {
@@ -188,11 +198,14 @@ export class HeadlessTerminal {
   locate(needle: string): { x: number; y: number; cell: Cell; row: Row } {
     for (const [y, row] of this.snapshot.rows.entries()) {
       const offset = row.text.indexOf(needle);
-      if (offset < 0) continue;
+      if (offset < 0) {
+        continue;
+      }
       let stringOffset = 0;
       for (const cell of row.cells) {
-        if (offset >= stringOffset && offset < stringOffset + cell.text.length)
+        if (offset >= stringOffset && offset < stringOffset + cell.text.length) {
           return { x: cell.x, y, cell, row };
+        }
         stringOffset += cell.text.length;
       }
     }
@@ -205,7 +218,9 @@ export class HeadlessTerminal {
       row?.cells.find((cell) => cell.text === "▸" || cell.text === "▾");
     // A header can span lines, as a multi-step command does: its caret ends the last one.
     let y = target.y;
-    while (!filename && !caret(this.snapshot.rows[y]) && y < target.y + 8) y++;
+    while (!filename && !caret(this.snapshot.rows[y]) && y < target.y + 8) {
+      y++;
+    }
     const cell = filename ? target.cell : caret(this.snapshot.rows[y]);
     assert(cell, `No toggle caret on ${needle}`);
     const x = cell.x + 1;
@@ -239,18 +254,26 @@ export class HeadlessTerminal {
 
   async close(): Promise<void> {
     const kill = (signal: NodeJS.Signals) => {
-      if (this.#exit) return;
+      if (this.#exit) {
+        return;
+      }
       try {
         process.kill(-this.pid, signal);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+        if ((error as NodeJS.ErrnoException).code !== "ESRCH") {
+          throw error;
+        }
       }
     };
     try {
       kill("SIGTERM");
-      for (let attempt = 0; attempt < 40 && !this.#exit; attempt++) await delay(25);
+      for (let attempt = 0; attempt < 40 && !this.#exit; attempt++) {
+        await delay(25);
+      }
       kill("SIGKILL");
-      for (let attempt = 0; attempt < 40 && !this.#exit; attempt++) await delay(25);
+      for (let attempt = 0; attempt < 40 && !this.#exit; attempt++) {
+        await delay(25);
+      }
       assert(this.#exit, "Owned PTY process did not exit after SIGKILL");
     } finally {
       this.#output.dispose();

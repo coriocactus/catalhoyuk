@@ -18,10 +18,12 @@ export function currentPi(
   exists: (path: string) => boolean = existsSync,
 ): Invocation {
   const runtime = exists(execPath) ? execPath : undefined;
-  if (script && !script.startsWith("/$bunfs/") && exists(script))
+  if (script && !script.startsWith("/$bunfs/") && exists(script)) {
     return { command: runtime ?? basename(execPath), args: [script] };
-  if (runtime && !/^(node|bun)(\.exe)?$/i.test(basename(runtime)))
+  }
+  if (runtime && !/^(?:node|bun)(?:\.exe)?$/iu.test(basename(runtime))) {
     return { command: runtime, args: [] };
+  }
   return { command: "pi", args: [] };
 }
 
@@ -32,7 +34,9 @@ export function currentPi(
  * running.
  */
 export function hostOf(value: string | undefined): number | undefined {
-  if (value === undefined) return undefined;
+  if (value === undefined) {
+    return undefined;
+  }
   const host = Number(value);
   return alive(host) ? host : undefined;
 }
@@ -50,9 +54,13 @@ export function watchHost(
   stop: () => void = () => process.kill(process.pid, "SIGTERM"),
   startedBy = process.ppid,
 ): () => void {
-  if (!Number.isInteger(host) || host <= 1 || host !== startedBy) return () => {};
+  if (!Number.isInteger(host) || host <= 1 || host !== startedBy) {
+    return () => {};
+  }
   const timer = setInterval(() => {
-    if (alive(host)) return;
+    if (alive(host)) {
+      return;
+    }
     clearInterval(timer);
     stop();
   }, every);

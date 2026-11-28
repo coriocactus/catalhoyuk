@@ -11,8 +11,11 @@ export default function (pi: ExtensionAPI) {
   const adapter = installHistoryAdapter(
     (error) => {
       const message = `Rearview: ${error instanceof Error ? error.message : String(error)}`;
-      if (context?.mode === "tui") context.ui.notify(message, "error");
-      else warnings.push(message);
+      if (context?.mode === "tui") {
+        context.ui.notify(message, "error");
+      } else {
+        warnings.push(message);
+      }
     },
     PAGE_SIZE,
     (view) => pi.events.emit(TRANSCRIPT_VIEW, view),
@@ -20,8 +23,12 @@ export default function (pi: ExtensionAPI) {
   // Load-time registration also covers Pi's pre-session_start /reload rebuild.
   pi.on("session_start", (_event, ctx) => {
     context = ctx;
-    if (ctx.mode !== "tui") return;
-    for (const message of warnings.splice(0)) ctx.ui.notify(message, "error");
+    if (ctx.mode !== "tui") {
+      return;
+    }
+    for (const message of warnings.splice(0)) {
+      ctx.ui.notify(message, "error");
+    }
     unsubscribe?.();
     unsubscribe = ctx.ui.onTerminalInput(() => {
       // Run after Pi's key/settings handlers and their promise continuations.
@@ -36,7 +43,9 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_shutdown", () => {
     unsubscribe?.();
     unsubscribe = undefined;
-    if (pending) clearImmediate(pending);
+    if (pending) {
+      clearImmediate(pending);
+    }
     pending = undefined;
     context = undefined;
     // Every replacement gets a new factory before transcript reconstruction.

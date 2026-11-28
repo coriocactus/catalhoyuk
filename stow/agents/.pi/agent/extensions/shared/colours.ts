@@ -18,14 +18,16 @@ export type Tone = keyof typeof colours;
 /** The truecolour sequence, and the nearest fixed xterm colour for terminals without it. */
 function foreground(value: string | number): { rgb: string; indexed: string } {
   if (typeof value === "number") {
-    if (!Number.isInteger(value) || value < 0 || value > 255)
+    if (!Number.isInteger(value) || value < 0 || value > 255) {
       throw new Error(`Invalid row colour: ${value}. Use a palette entry from 0 to 255.`);
+    }
     // The terminal's own entry, whatever its colour depth.
     const own = `\x1b[38;5;${value}m`;
     return { rgb: own, indexed: own };
   }
-  if (!/^#[\da-f]{6}$/i.test(value))
+  if (!/^#[\da-f]{6}$/iu.test(value)) {
     throw new Error(`Invalid row colour: ${value}. Use #RRGGBB, or a palette entry from 0 to 255.`);
+  }
   const hex = Number.parseInt(value.slice(1), 16);
   const r = hex >> 16;
   const g = (hex >> 8) & 255;
@@ -39,7 +41,7 @@ function foreground(value: string | number): { rgb: string; indexed: string } {
     const rgb =
       candidate < 232
         ? [cube[Math.floor(n / 36)], cube[Math.floor(n / 6) % 6], cube[n % 6]]
-        : Array(3).fill(8 + (candidate - 232) * 10);
+        : new Array(3).fill(8 + (candidate - 232) * 10);
     const difference = (r - rgb[0]) ** 2 + (g - rgb[1]) ** 2 + (b - rgb[2]) ** 2;
     if (difference < distance) {
       index = candidate;

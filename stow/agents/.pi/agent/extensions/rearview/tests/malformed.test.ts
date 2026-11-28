@@ -18,8 +18,8 @@ const missing = null as unknown as UserMessage["content"];
 
 /** A transcript of `sm` whose editor records the prompts Pi adds to its history. */
 function recorded(sm: ReturnType<typeof core.SessionManager.inMemory>) {
-  const f = transcript(0),
-    prompts: string[] = [];
+  const f = transcript(0);
+  const prompts: string[] = [];
   f.host.sessionManager = sm;
   Object.assign(f.host, { editor: { addToHistory: (prompt: string) => prompts.push(prompt) } });
   return { f, prompts };
@@ -40,7 +40,7 @@ test("a prompt without content leaves paging on and prompt history as Pi's own",
     const { f, prompts } = recorded(sm);
     f.host.renderSessionEntries(sm.buildContextEntries(), { populateHistory: true });
     assert.deepEqual(errors, []);
-    assert.equal(text(f.chat).match(/REPLY_/g)?.length, 5, "the transcript is still bounded");
+    assert.equal(text(f.chat).match(/REPLY_/gu)?.length, 5, "the transcript is still bounded");
     assert.deepEqual(prompts, native.prompts);
   } finally {
     adapter.dispose();
@@ -58,18 +58,20 @@ test("a fallback part-way through prompt history adds no prompt twice", () => {
   try {
     const { f, prompts } = recorded(sm);
     // Pi's reading of a prompt fails once, while Rearview collects the prompts it does not draw.
-    const read = f.host as unknown as { getUserMessageText(message: unknown): string };
+    const read = f.host as unknown as { getUserMessageText: (message: unknown) => string };
     const own = read.getUserMessageText;
     let failed = false;
     read.getUserMessageText = function (message) {
       const prompt = own.call(this, message);
-      if (prompt !== "PROMPT_7" || failed) return prompt;
+      if (prompt !== "PROMPT_7" || failed) {
+        return prompt;
+      }
       failed = true;
       throw new Error("glitch");
     };
     f.host.renderSessionEntries(sm.buildContextEntries(), { populateHistory: true });
     assert.equal(errors.length, 1, "history paging falls back, with one warning");
-    assert.equal(text(f.chat).match(/REPLY_/g)?.length, 40);
+    assert.equal(text(f.chat).match(/REPLY_/gu)?.length, 40);
     assert.deepEqual(
       prompts,
       Array.from({ length: 40 }, (_, i) => `PROMPT_${i}`),
@@ -82,7 +84,9 @@ test("a fallback part-way through prompt history adds no prompt twice", () => {
 test("a result without its call bounds its page, and older pages still load", () => {
   for (const older of [300, 6000]) {
     const sm = core.SessionManager.inMemory(process.cwd());
-    for (let i = 0; i < older; i++) sm.appendMessage(assistant(`OLD_${i}`));
+    for (let i = 0; i < older; i++) {
+      sm.appendMessage(assistant(`OLD_${i}`));
+    }
     sm.appendMessage({
       role: "toolResult",
       toolCallId: "orphan",
@@ -91,7 +95,9 @@ test("a result without its call bounds its page, and older pages still load", ()
       isError: false,
       timestamp: 1,
     });
-    for (let i = 0; i < 5; i++) sm.appendMessage(assistant(`NEW_${i}`));
+    for (let i = 0; i < 5; i++) {
+      sm.appendMessage(assistant(`NEW_${i}`));
+    }
     assert(recentEntries(sm.buildContextEntries(), 10).length < 300, "the first view is bounded");
     const cursor = new HistoryCursor(sm.getLeafId(), (id) => sm.getEntry(id), new Set());
     const sizes: number[] = [];

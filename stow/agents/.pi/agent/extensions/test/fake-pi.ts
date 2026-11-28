@@ -38,11 +38,11 @@ export interface FakePi {
   readonly tools: Map<string, Tool>;
   readonly events: EventBus;
   /** Pi's resolver chain, in registration order, ending with `base`. */
-  renderers(name: string, base?: BaseRenderers): ToolRenderers | undefined;
+  renderers: (name: string, base?: BaseRenderers) => ToolRenderers | undefined;
   /** Await each handler in registration order, as Pi does for lifecycle events. */
-  event(name: string, value?: unknown, ctx?: unknown): Promise<void>;
+  event: (name: string, value?: unknown, ctx?: unknown) => Promise<void>;
   /** Invoke handlers synchronously, ignoring returned promises. */
-  emit(name: string, value?: unknown, ctx?: unknown): void;
+  emit: (name: string, value?: unknown, ctx?: unknown) => void;
 }
 
 /** `settings`: what `pi.getSettings()` answers, read again on every call. */
@@ -60,7 +60,9 @@ export function fakePi(settings: () => Settings = () => ({})): FakePi {
       handlers.set(name, list);
       return () => {
         const index = list.indexOf(entry);
-        if (index >= 0) list.splice(index, 1);
+        if (index >= 0) {
+          list.splice(index, 1);
+        }
       };
     },
     registerTool(tool: Tool) {
@@ -85,10 +87,14 @@ export function fakePi(settings: () => Settings = () => ({})): FakePi {
       return resolve(0);
     },
     async event(name, value, ctx) {
-      for (const handler of current(name)) await handler(value, ctx);
+      for (const handler of current(name)) {
+        await handler(value, ctx);
+      }
     },
     emit(name, value, ctx) {
-      for (const handler of current(name)) void handler(value, ctx);
+      for (const handler of current(name)) {
+        void handler(value, ctx);
+      }
     },
   };
 }

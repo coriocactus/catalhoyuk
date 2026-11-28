@@ -62,7 +62,7 @@ const card = (more: Partial<RunDetails> = {}): RunDetails => ({
   ...more,
 });
 /** The text the caller reads, without the run line that ends it. */
-const read = (text: string) => text.replace(/\n\n\[comrade #\d+: [^\n]*\]$/, "");
+const read = (text: string) => text.replace(/\n\n\[comrade #\d+: [^\n]*\]$/u, "");
 
 test("an answer written to output comes back bounded, however few its lines", (t) => {
   const dir = directory(t);
@@ -79,7 +79,7 @@ test("an answer written to output comes back bounded, however few its lines", (t
   const many = respond(request(dir, { output }), outcome(twenty), card(), 1000, 1);
   assert.match(
     read(many.text),
-    /^Answer written to .* \(20 lines, 586\.0KB\)\. First 1 line:\n\ny+$/,
+    /^Answer written to .* \(20 lines, 586\.0KB\)\. First 1 line:\n\ny+$/u,
   );
   assert(Buffer.byteLength(many.text) < MAX_BYTES);
 });
@@ -113,7 +113,7 @@ test("a run that timed out writes nothing to output, and says so", (t) => {
     1,
   );
   assert.equal(readFileSync(output, "utf8"), "The first half of an");
-  assert.match(read(partial.text), /^\[Comrade's answer is partial: .*\]\n\nAnswer written to /);
+  assert.match(read(partial.text), /^\[Comrade's answer is partial: .*\]\n\nAnswer written to /u);
   assert.equal(partial.ending, "partial");
 });
 
@@ -139,7 +139,7 @@ test("an answer whose whole cannot be saved still reaches the caller, with why",
   assert.equal(cut.file, undefined);
   assert.match(
     cut.text,
-    /^line 1\n[\s\S]*\nline 2000\n\n\[Answer truncated: 2000 of 3000 lines \([^)]+\)\. The full answer could not be saved: EACCES: [^\]]+\]$/,
+    /^line 1\n[\s\S]*\nline 2000\n\n\[Answer truncated: 2000 of 3000 lines \([^)]+\)\. The full answer could not be saved: EACCES: [^\]]+\]$/u,
   );
   // Nor where the caller asked it written: the answer still comes back, as an error.
   const reply = respond(
@@ -150,8 +150,8 @@ test("an answer whose whole cannot be saved still reaches the caller, with why",
     1,
   );
   assert.equal(reply.isError, true);
-  assert.match(reply.text, /^Could not write the answer to .*: EACCES: [^\n]*\n\nline 1\n/);
-  assert.match(reply.text, /The full answer could not be saved: EACCES: /);
+  assert.match(reply.text, /^Could not write the answer to .*: EACCES: [^\n]*\n\nline 1\n/u);
+  assert.match(reply.text, /The full answer could not be saved: EACCES: /u);
   // The comrade finished: a script reads its whole answer, and why it is in no file.
   const value = scripted(1, outcome(long), reply, undefined, 1234);
   assert.deepEqual(value, {

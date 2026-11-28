@@ -66,25 +66,30 @@ export type ScriptValue = Static<typeof scriptValue>;
 
 /** Why a run did not succeed, for its row: its first line always shows. Stopped, nothing. */
 export function reasonOf(outcome: Outcome, request: Request): string | undefined {
-  if (outcome.aborted && !outcome.timedOut) return undefined;
-  if (outcome.timedOut)
+  if (outcome.aborted && !outcome.timedOut) {
+    return undefined;
+  }
+  if (outcome.timedOut) {
     return `Stopped at its ${formatDuration(request.timeoutMs ?? 0)} limit. ${outcome.text ? "Its last text is kept." : "It had said nothing yet."}`;
-  return failure(outcome)?.replace(/^Comrade failed: /, "");
+  }
+  return failure(outcome)?.replace(/^Comrade failed: /u, "");
 }
 
 function failure(outcome: Outcome): string | undefined {
-  if (outcome.stopReason === "error" || outcome.stopReason === "aborted")
+  if (outcome.stopReason === "error" || outcome.stopReason === "aborted") {
     return `Comrade failed: ${outcome.errorMessage ?? outcome.stopReason}`;
+  }
   if (outcome.exitCode !== 0) {
     const stderr = outcome.stderr.trim().split("\n").slice(-20).join("\n");
     const reason = outcome.errorMessage ?? `pi exited with code ${outcome.exitCode}`;
     return stderr ? `${reason}\n${stderr}` : reason;
   }
   // Pi refused the task before any run, as for a provider without credentials.
-  if (!outcome.text)
+  if (!outcome.text) {
     return outcome.errorMessage
       ? `Comrade failed: ${outcome.errorMessage}`
       : "Comrade finished without an answer.";
+  }
 }
 
 const why = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -103,7 +108,9 @@ function save(answer: string, session: string | undefined, id: number): string {
       writeFileSync(file, answer, { flag: "wx", mode: 0o600 });
       return file;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+        throw error;
+      }
     }
   }
 }
@@ -114,7 +121,9 @@ function headOf(line: string, maxBytes: number): string {
   const bytes = Buffer.from(line.slice(0, maxBytes));
   let end = Math.min(maxBytes, bytes.length);
   // A byte of the form 10xxxxxx carries on a character: the cut goes before that character.
-  while (end > 0 && end < bytes.length && (bytes[end] & 0xc0) === 0x80) end--;
+  while (end > 0 && end < bytes.length && (bytes[end] & 0xc0) === 0x80) {
+    end--;
+  }
   return bytes.subarray(0, end).toString("utf8");
 }
 
@@ -129,7 +138,9 @@ export function limit(
   id: number,
 ): { text: string; file?: string } {
   const cut = truncateHead(answer, { maxLines: DEFAULT_MAX_LINES, maxBytes: DEFAULT_MAX_BYTES });
-  if (!cut.truncated) return { text: answer };
+  if (!cut.truncated) {
+    return { text: answer };
+  }
   const head = cut.firstLineExceedsLimit ? headOf(answer, DEFAULT_MAX_BYTES) : cut.content;
   const shown = cut.firstLineExceedsLimit
     ? `part of line 1 of ${cut.totalLines} (${formatSize(Buffer.byteLength(head))} of ${formatSize(cut.totalBytes)})`
@@ -152,9 +163,12 @@ function written(answer: string, file: string): string {
   const lines = answer.split("\n").length;
   const size = `${lines} line${lines === 1 ? "" : "s"}, ${formatSize(Buffer.byteLength(answer))}`;
   const head = truncateHead(answer, { maxLines: WRITTEN_HEAD, maxBytes: DEFAULT_MAX_BYTES });
-  if (!head.truncated) return `Answer written to ${file} (${size}):\n\n${answer}`;
-  if (head.firstLineExceedsLimit)
+  if (!head.truncated) {
+    return `Answer written to ${file} (${size}):\n\n${answer}`;
+  }
+  if (head.firstLineExceedsLimit) {
     return `Answer written to ${file} (${size}). Its first line alone is over ${formatSize(DEFAULT_MAX_BYTES)}, so none of it is shown here.`;
+  }
   const shown = `${head.outputLines} line${head.outputLines === 1 ? "" : "s"}`;
   return `Answer written to ${file} (${size}). First ${shown}:\n\n${head.content}`;
 }
@@ -180,19 +194,23 @@ export function respond(
   durationMs: number,
   id: number,
 ): Reply {
-  if (outcome.aborted && !outcome.timedOut)
+  if (outcome.aborted && !outcome.timedOut) {
     return { text: `Comrade #${id} stopped.`, isError: true, ending: "stopped" };
+  }
   // Even a comrade that failed at once ends with its run line, which carries its number.
   const run = `\n\n${runLine(details, durationMs, id)}`;
   const limitText = formatDuration(request.timeoutMs ?? 0);
-  if (outcome.timedOut && !outcome.text)
+  if (outcome.timedOut && !outcome.text) {
     return {
       text: `Comrade timed out after ${limitText} and was stopped.${run}`,
       isError: true,
       ending: "timed out",
     };
+  }
   const failed = outcome.timedOut ? undefined : failure(outcome);
-  if (failed !== undefined) return { text: failed + run, isError: true, ending: "failed" };
+  if (failed !== undefined) {
+    return { text: failed + run, isError: true, ending: "failed" };
+  }
   const partial = !outcome.timedOut && partialAnswer(details);
   // A run that timed out has no answer, so its last text is no file's content.
   const unwritten =
@@ -205,7 +223,7 @@ export function respond(
   let body: string;
   let file: string | undefined;
   let writeError: string | undefined;
-  if (request.output && !outcome.timedOut)
+  if (request.output && !outcome.timedOut) {
     try {
       body = written(outcome.text, request.output);
       file = request.output;
@@ -215,7 +233,9 @@ export function respond(
       body = `${writeError}\n\n${shown.text}`;
       file = shown.file;
     }
-  else ({ text: body, file } = limit(outcome.text, request.session, id));
+  } else {
+    ({ text: body, file } = limit(outcome.text, request.session, id));
+  }
   return {
     text: [state, body].filter(Boolean).join("\n\n") + run,
     isError: outcome.timedOut || writeError !== undefined,
