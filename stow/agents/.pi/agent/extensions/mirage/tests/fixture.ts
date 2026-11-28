@@ -36,7 +36,9 @@ export { diffCounts, writtenLines } from "../../shared/format.ts";
 export type Result = AgentToolResult<unknown>;
 export type Message = Parameters<InstanceType<typeof ToolGroups>["observe"]>[0];
 export type RenderContext = Parameters<NonNullable<Tool["renderCall"]>>[2];
-type DisplayState = { view?: ToolGroupView };
+interface DisplayState {
+  view?: ToolGroupView;
+}
 type Notice = Parameters<ExtensionContext["ui"]["notify"]>;
 type Renderers = ToolRenderers | Tool;
 /** Private InteractiveMode lookup that binds tool renderers to their host. */

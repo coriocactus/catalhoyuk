@@ -2806,7 +2806,11 @@ test("a running row says the call it runs and the last complete thing its comrad
 test("a running row names only what lasts, and changes at most once a second", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 100_000 });
   const theme = themes.theme;
-  type State = { state: "waiting" | "calling" | "running"; detail?: string; since?: number };
+  interface State {
+    state: "waiting" | "calling" | "running";
+    detail?: string;
+    since?: number;
+  }
   const card = ({ since = Date.now(), ...activity }: State) => {
     const running = activity.state === "running";
     return {

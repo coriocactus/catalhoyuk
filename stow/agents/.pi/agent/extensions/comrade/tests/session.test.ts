@@ -39,7 +39,7 @@ test("a codemode script reads a comrade's run as fields, and its failure too", a
       `try { await tools.comrade({ title: "Bad", task: "x", model: "nowhere/none" }); return {}; }
        catch (error) { return { rejected: error.message }; }`,
     ),
-    script(`return await tools.comrades({ stop: [9] });`),
+    script("return await tools.comrades({ stop: [9] });"),
     script(`return { declaration: await describeTool("comrade") };`),
     ai.fauxAssistantMessage("Done."),
   ]);

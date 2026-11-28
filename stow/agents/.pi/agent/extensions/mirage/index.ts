@@ -27,7 +27,10 @@ import { installNativeThinking } from "./native-thinking.ts";
 import { ToolGroupView } from "./view.ts";
 
 const EMPTY: Component = { render: () => [], invalidate() {} };
-type DisplayState = { view?: ToolGroupView; outputPad?: number };
+interface DisplayState {
+  view?: ToolGroupView;
+  outputPad?: number;
+}
 type RenderCall = NonNullable<ToolRenderers["renderCall"]>;
 type RenderResult = NonNullable<ToolRenderers["renderResult"]>;
 /** An MCP server's tool, as Pi names it: `mcp__<server>__<tool>`. */

@@ -34,7 +34,10 @@ interface StartOptions {
   cols?: number;
   rows?: number;
 }
-type Exit = { exitCode: number; signal?: number };
+interface Exit {
+  exitCode: number;
+  signal?: number;
+}
 
 function foreground(cell: IBufferCell): Foreground {
   const value = cell.getFgColor();
@@ -49,13 +52,13 @@ export class HeadlessTerminal {
   readonly terminal: Terminal;
   readonly child: IPty;
   readonly artifactPrefix: string;
-  #changed = new EventEmitter();
+  readonly #changed = new EventEmitter();
   #snapshot: Snapshot | undefined;
   #raw = "";
   #parsed = 0;
   #exit: Exit | undefined;
-  #output: IDisposable;
-  #input: IDisposable;
+  readonly #output: IDisposable;
+  readonly #input: IDisposable;
 
   static async start(
     command: string,

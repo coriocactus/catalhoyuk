@@ -739,12 +739,12 @@ export class RowView implements Component {
   private theme: Theme;
   private pad: number;
   private toggles: Toggles;
-  private targets = new Map<number, keyof Toggles>();
+  private readonly targets = new Map<number, keyof Toggles>();
   private zones: Zone[] = [];
   private indent = 0;
   /** While it works, what it is doing, collapsed and expanded, each held steady. */
-  private doing = new Steady();
-  private now = new Steady();
+  private readonly doing = new Steady();
+  private readonly now = new Steady();
   /** The lines last drawn, and everything a later frame could have changed since. */
   private cache?: {
     width: number;

@@ -53,7 +53,7 @@ export default function (pi: ExtensionAPI) {
   pi.events.on(OPEN_FILE_EVENT, (data) => {
     if (!sessionContext || !isOpenFileRequest(data) || data.accepted) return;
     data.accepted = true;
-    if (opening) return;
+    if (opening !== undefined) return;
     opening = openFile({ path: data.path, cwd: data.cwd, tool: data.tool }).finally(() => {
       opening = undefined;
     });
@@ -67,7 +67,7 @@ export default function (pi: ExtensionAPI) {
     const link = fileLink(url);
     if (!link || !sessionContext) return false;
     // An editor has the terminal already: the click is spent, as one on a filename is.
-    if (opening) return true;
+    if (opening !== undefined) return true;
     opening = openLink(link, () => fallback(url)).finally(() => {
       opening = undefined;
     });

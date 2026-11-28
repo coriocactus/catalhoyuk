@@ -20,7 +20,11 @@ import { callRow } from "./work.ts";
 /** Runs kept in memory: the few last drawn. */
 const SHOWN_MAX = 40;
 
-type Call = { id: string; name: string; arguments: unknown };
+interface Call {
+  id: string;
+  name: string;
+  arguments: unknown;
+}
 type RowsBlock = Extract<Block, { kind: "rows" }>;
 type CallBlock = Extract<Block, { kind: "call" }>;
 

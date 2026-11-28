@@ -13,4 +13,6 @@ export interface RowAnchors {
   locate(anchor: RowAnchor, width: number): number | undefined;
 }
 export type AnchoredComponent = Component & { [ROW_ANCHOR]?: RowAnchors };
-export type AnchorState = { [ROW_ANCHOR]?: RowAnchors };
+export interface AnchorState {
+  [ROW_ANCHOR]?: RowAnchors;
+}

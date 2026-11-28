@@ -230,7 +230,7 @@ export function createRows(deps: RowsDeps) {
     const body = first?.type === "text" ? first.text : "";
     const details = result.details as Saved | undefined;
     const args: Args = context.args ?? {};
-    const task = String(args.task ?? "");
+    const task = args.task ?? "";
     const pad = context.outputPad;
     // Its header is Pi's to expand and collapse, as on every call's row; the task's toggle is its own.
     const toggles: Toggles = {

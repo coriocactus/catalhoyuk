@@ -104,7 +104,11 @@ const SEARCH_VERBS: Record<SearchToolName, Record<ToolCallState["status"], strin
     cancelled: "List",
   },
 };
-type Verbs = { running: string; success: string; error?: string };
+interface Verbs {
+  running: string;
+  success: string;
+  error?: string;
+}
 const RUN: Verbs = { running: "Running", success: "Ran" };
 /**
  * What a group's summary counts calls under, and how it words each. `grep` and `find` are both
@@ -317,7 +321,7 @@ export class ToolGroupView implements Component {
       linked: number[];
     }
   >();
-  private files = new Map<string, FileReference>();
+  private readonly files = new Map<string, FileReference>();
   private cache?: {
     group: ToolGroup;
     width: number;
@@ -327,11 +331,11 @@ export class ToolGroupView implements Component {
     frame: string;
     lines: string[];
   };
-  private bodies = new Map<string, { revision: number; text: string; component: Text }>();
+  private readonly bodies = new Map<string, { revision: number; text: string; component: Text }>();
   /** Each row's costly step, highlighting or colouring a diff: its last input and what it made. */
-  private made = new Map<string, { input: string; variant: string; output: string }>();
+  private readonly made = new Map<string, { input: string; variant: string; output: string }>();
   /** Writes whose content still streams: what is highlighted so far, line by line. */
-  private streaming = new Map<
+  private readonly streaming = new Map<
     string,
     { source: string; language: string; head: string; lines: string[] }
   >();
@@ -339,9 +343,9 @@ export class ToolGroupView implements Component {
    * Header lines fitted to a width, by width and label. A call in progress has a new label each
    * spinner frame, but the frames repeat, and fitting a line to a width measures every character.
    */
-  private fitted = new Map<string, string>();
+  private readonly fitted = new Map<string, string>();
   /** How many chunks each output drawn in chunks has: see chunked(). */
-  private chunks = new Map<string, number>();
+  private readonly chunks = new Map<string, number>();
   /** The spinner frame this render paints, the same one its cache key records. */
   private frame = "";
   /** The group spins as one that is growing: its own glyph turns, whatever its calls show. */

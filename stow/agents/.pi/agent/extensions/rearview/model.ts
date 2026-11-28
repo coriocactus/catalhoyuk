@@ -116,7 +116,7 @@ export function historyGap(
 
 /** Walk only the requested ancestors. No full-tree scan, mutation, or model-context changes. */
 export class HistoryCursor {
-  private consumed = new Set<string>();
+  private readonly consumed = new Set<string>();
   next: string | null;
   /** The summary that a page of this cursor draws above the entry it precedes in the context. */
   readonly checkpoint: Checkpoint | undefined;

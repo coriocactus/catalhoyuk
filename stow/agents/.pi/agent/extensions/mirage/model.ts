@@ -25,8 +25,13 @@ export type ToolKind = ToolName | "tool" | "model";
 export type ToolKinds = (name: string) => ToolKind | undefined;
 export type ToolArgs = Readonly<Record<string, unknown>>;
 export type ToolStatus = "pending" | CallStatus;
-type Expansion = { epoch: number; value: boolean };
-type Boundary = { kind: "hard" | "thinking" | "none" };
+interface Expansion {
+  epoch: number;
+  value: boolean;
+}
+interface Boundary {
+  kind: "hard" | "thinking" | "none";
+}
 
 export interface ToolCallState {
   id: string;

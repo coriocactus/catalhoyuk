@@ -11,7 +11,10 @@ import type { Component, Container, ScrollView } from "@earendil-works/pi-tui";
 import type { BaseRenderers } from "./fake-pi.ts";
 import { core, tui } from "./pi.ts";
 
-type RenderOptions = { updateFooter?: boolean; populateHistory?: boolean };
+interface RenderOptions {
+  updateFooter?: boolean;
+  populateHistory?: boolean;
+}
 export type RenderEntries = (entries: SessionEntry[], options?: RenderOptions) => void;
 
 /** Private InteractiveMode members used by the transcript tests. */

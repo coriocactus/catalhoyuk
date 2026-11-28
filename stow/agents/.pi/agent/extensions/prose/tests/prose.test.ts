@@ -49,7 +49,7 @@ const render = (
 const plain = (lines: readonly string[]) =>
   lines.map((line) => tui.stripTerminalSequences(line).trimEnd());
 
-type Screen = {
+interface Screen {
   getLineSelection(point: { row: number; col: number }): {
     start: { row: number; col: number };
     end: { row: number; col: number };
@@ -62,7 +62,7 @@ type Screen = {
     max?: number,
   ): { start: number; end: number };
   getActiveSelectionText(): string | undefined;
-};
+}
 /** Pi's own selection over these rendered rows, from the first row's start to `focus`. */
 const copy = (lines: readonly string[], focus = { row: lines.length - 1, col: 200 }) =>
   (

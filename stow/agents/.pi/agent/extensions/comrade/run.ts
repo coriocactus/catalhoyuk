@@ -164,7 +164,7 @@ interface Held {
  */
 export class Channel {
   private send?: (message: string) => Promise<void>;
-  private held: Held[] = [];
+  private readonly held: Held[] = [];
   private closed = false;
   /** Whether it can still take a message. */
   get open(): boolean {

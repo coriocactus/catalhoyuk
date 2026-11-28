@@ -7,4 +7,6 @@ export interface HistoryPage {
   readonly cwd: string;
   readonly scope?: object;
 }
-export type HistoryRenderState = { [HISTORY_PAGE]?: HistoryPage };
+export interface HistoryRenderState {
+  [HISTORY_PAGE]?: HistoryPage;
+}

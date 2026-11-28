@@ -181,6 +181,7 @@ export function registerComrade(deps: ToolDeps): void {
     } catch (error) {
       throw new Error(
         `Comrade #${id} did not take your message: ${error instanceof Error ? error.message : error}.`,
+        { cause: error },
       );
     }
     if (outcome === "stopped")

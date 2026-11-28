@@ -8,5 +8,55 @@
     "indentWidth": 2,
     "lineWidth": 100
   },
-  "linter": { "rules": { "preset": "recommended" } }
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "correctness": {
+        "noGlobalDirnameFilename": "error",
+        "useImportExtensions": "error"
+      },
+      "suspicious": {
+        "noConstantBinaryExpressions": "error",
+        "noImportCycles": "error",
+        "noUnassignedVariables": "error",
+        "noUnusedExpressions": "error",
+        "useErrorMessage": "error"
+      },
+      "style": {
+        "useErrorCause": "error",
+        "useConsistentArrayType": "error",
+        "useConsistentTypeDefinitions": "error",
+        "useConsistentObjectDefinitions": "error",
+        "useConsistentMemberAccessibility": "error",
+        "useConsistentArrowReturn": "error",
+        "useReadonlyClassProperties": "error",
+        "useNodeAssertStrict": "error",
+        "noCommonJs": "error",
+        "useThrowNewError": "error",
+        "useThrowOnlyError": "error",
+        "noUselessElse": "error",
+        "useCollapsedElseIf": "error",
+        "noUnusedTemplateLiteral": "error",
+        "noInferrableTypes": "error",
+        "useAsConstAssertion": "error",
+        "useShorthandAssign": "error",
+        "useForOf": "error",
+        "noYodaExpression": "error"
+      },
+      "complexity": {
+        "noUselessCatchBinding": "error",
+        "noUselessReturn": "error",
+        "noUselessStringConcat": "error"
+      },
+      "nursery": {
+        "noBaseToString": "error",
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error",
+        "noUnsafePlusOperands": "error",
+        "noUselessTypeConversion": "error",
+        "useAwaitThenable": "error",
+        "useExhaustiveSwitchCases": "error"
+      }
+    }
+  }
 }
