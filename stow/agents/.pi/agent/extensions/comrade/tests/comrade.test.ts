@@ -808,6 +808,20 @@ test("background runs in the foreground where no later message could arrive", as
   assert.equal(sent.length, 0);
 });
 
+test("background runs in the foreground under a client that ends Pi once it settles", async (t) => {
+  process.env.PI_COMRADE_FOREGROUND = "1";
+  t.after(() => {
+    delete process.env.PI_COMRADE_FOREGROUND;
+  });
+  const { call, sent } = fixture(t, "echo", { mode: "rpc" });
+  const result = await call({ task: "✓", background: true });
+  assert.match(
+    text(result),
+    /^\(Ran in the foreground: this Pi's client ends it once it settles, .*\)\n\n\{"args"/u,
+  );
+  assert.equal(sent.length, 0);
+});
+
 test("the model is always provider/id, and the comrade runs it under that provider", async (t) => {
   const { call } = fixture(t, "echo");
   const flags = async (model: string, thinking?: string) => {

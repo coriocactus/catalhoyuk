@@ -12,7 +12,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
 import { Spinner } from "../shared/spinner.ts";
-import { type Background, createBackground } from "./background.ts";
+import { type Background, canRunInBackground, createBackground } from "./background.ts";
 import { createNumbers } from "./conversation.ts";
 import { type Delivery, LISTING, type Listing, MESSAGE, notRunning, record } from "./details.ts";
 import { createOutbox, deliveries } from "./outbox.ts";
@@ -113,7 +113,7 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
         quietly(() => dropRuns(conversation, new Set(stale.map((saved) => saved.run))));
       }
     }
-    const detached = ctx.mode === "tui" || ctx.mode === "rpc";
+    const detached = canRunInBackground(ctx.mode);
     for (const [id, pending] of pendingRuns(ctx.sessionManager.getBranch())) {
       try {
         reconciler.reconcile(id, pending, ctx, delivered, detached);

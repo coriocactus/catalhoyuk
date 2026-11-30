@@ -10,7 +10,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { reasonOf, respond, type ScriptValue, scripted, scriptValue } from "./answer.ts";
-import { type Background, MAX_BACKGROUND } from "./background.ts";
+import { type Background, canRunInBackground, FOREGROUND, MAX_BACKGROUND } from "./background.ts";
 import { conversation, type Numbers, sessionFile } from "./conversation.ts";
 import { type Details, emptyProgress, live, type Steer, summary } from "./details.ts";
 import {
@@ -280,8 +280,7 @@ export function registerComrade(deps: ToolDeps): void {
       if (cut) {
         prepared.task = `${interruptionNote(cut)}\n\n${prepared.task}`;
       }
-      // Print and JSON modes exit when the agent settles, before a later message could arrive.
-      const detached = ctx.mode === "tui" || ctx.mode === "rpc";
+      const detached = canRunInBackground(ctx.mode);
       const inBackground = Boolean(params.background && detached);
       if (inBackground && background.jobs.size >= MAX_BACKGROUND) {
         throw new Error(
@@ -367,9 +366,10 @@ export function registerComrade(deps: ToolDeps): void {
           isError: true,
         };
       }
-      const note = params.background
-        ? "(Ran in the foreground: background comrades need an interactive session.)\n\n"
-        : "";
+      const why = process.env[FOREGROUND]
+        ? "this Pi's client ends it once it settles, which would cut a background comrade off"
+        : "background comrades need an interactive session";
+      const note = params.background ? `(Ran in the foreground: ${why}.)\n\n` : "";
       return {
         content: [{ type: "text", text: note + reply.text }],
         details: { ...details, answer: reply.file },

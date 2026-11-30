@@ -138,6 +138,7 @@ A caller's turn ends as usual while its background runs go on, so `/reload` and 
 - **`/reload`.** Background runs keep going, and the reloaded extension delivers their answers, including any that finished during the reload.
 - **Leaving the session.** Quitting Pi, `/new`, `/resume`, and `/fork` stop the runs and wait for their Pis to exit. Each Pi records the calls it interrupted as it stops. A run that ends only once the next session has started, as one whose Pi is slow to exit after answering can, still belongs to its own session: when that session next starts, it delivers the answer, or resumes the run if it was interrupted.
 - **Print and JSON modes.** These exit when the turn ends, before a delivery could arrive, so a `background: true` call there waits in the foreground and says so in its result.
+- **A client that ends Pi once it settles.** comrade, the MCP server, runs Pi in RPC mode for each task and closes it once it settles, which would cut a background run off. It sets `PI_COMRADE_FOREGROUND`, and a `background: true` call then waits in the foreground and says so in its result. Several foreground calls in one message still run in parallel.
 - **Cost.** Pi leaves custom messages out of session usage totals, so a background run's cost shows on its delivery and is not added to the session's totals.
 
 ### Run records

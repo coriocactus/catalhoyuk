@@ -22,6 +22,21 @@ import { summary as workSummary } from "./work.ts";
 
 /** Background comrades running at once, to bound cost. */
 export const MAX_BACKGROUND = 4;
+
+/**
+ * Set by a client that ends Pi once Pi settles, such as comrade, the MCP server, which runs Pi in
+ * RPC mode for each task. A background run would be cut off there, so it runs in the foreground.
+ */
+export const FOREGROUND = "PI_COMRADE_FOREGROUND";
+
+/**
+ * Whether a background run can outlive the turn that starts it. Print and JSON modes exit when
+ * the agent settles, before a later message could arrive, and so does a client that sets
+ * `FOREGROUND`.
+ */
+export function canRunInBackground(mode: string): boolean {
+  return (mode === "tui" || mode === "rpc") && !process.env[FOREGROUND];
+}
 /**
  * How long leaving a session waits for its comrades to stop: past the SIGKILL that ends them and
  * the second their output is then read for, with time to spare.
