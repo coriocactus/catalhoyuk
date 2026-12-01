@@ -164,9 +164,9 @@ test("the list of comrades goes as progress does, and with every new count", (t)
   status.update();
   t.mock.timers.tick(10_000);
   assert.equal(sent.length, 2);
-  // A new count goes at once, with the list as it is.
+  // A new count goes at once, with the list as it is, each comrade's process ID with it.
   running = 1;
-  comrades = [comrade(1, { background: false }), comrade(2)];
+  comrades = [comrade(1, { background: false }), comrade(2, { pid: 4321 })];
   status.update();
   assert.equal(sent.length, 3);
   assert.deepEqual(sent[2], { ...sent[2], running: 1, comrades });

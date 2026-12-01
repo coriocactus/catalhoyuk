@@ -35,6 +35,8 @@ export interface StatusComrade {
   /** `answered`: it has ended, and its answer is on its way to the session. */
   state: "running" | "answered";
   background: boolean;
+  /** Its own Pi's process ID while that process runs. Absent before it starts and once it ends. */
+  pid?: number;
 }
 
 /** `running`, `usage`, and `comrades`: the runs as they are now. */

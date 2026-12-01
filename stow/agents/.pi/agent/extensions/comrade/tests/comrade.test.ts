@@ -3725,8 +3725,15 @@ test("the status lists each comrade this Pi hosts by number, until the session h
     [1, "running", true],
     [3, "running", true],
   ]);
-  // As Pi shuts down, the last status lists none.
+  // Each comrade at work names its own Pi's process, which runs.
+  const pids = (statuses.at(-1)?.comrades ?? []).map((comrade) => comrade.pid);
+  assert.equal(new Set(pids).size, 2);
+  for (const pid of pids) {
+    assert(pid !== undefined && pid !== process.pid && runs.alive(pid), `pid ${pid}`);
+  }
+  // As Pi shuts down, the last status lists none, and their processes have ended.
   await pi.event("session_shutdown", { reason: "quit" }, ctx);
   assert.deepEqual(statuses.at(-1)?.comrades, []);
+  assert(pids.every((pid) => !runs.alive(pid)));
   assert.equal(statuses.at(-1)?.running, 0);
 });

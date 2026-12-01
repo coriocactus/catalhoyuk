@@ -17,7 +17,7 @@ import {
   type Request,
   run as runComrade,
 } from "./run.ts";
-import { dropRuns, follow, launched, quietly, saveRun, updateRun } from "./runs.ts";
+import { alive, dropRuns, follow, launched, quietly, saveRun, updateRun } from "./runs.ts";
 import type { Session } from "./session.ts";
 import type { StatusComrade } from "./status.ts";
 import type { Transcripts } from "./transcripts.ts";
@@ -276,6 +276,8 @@ export function createBackground(deps: BackgroundDeps) {
       cost: progress.usage.cost.total,
       state: "running",
       background,
+      // Its Pi's process, once started, until it exits, which it may do a moment before the run ends.
+      ...(progress.pid !== undefined && alive(progress.pid) ? { pid: progress.pid } : {}),
     });
     const answered = [...outbox.answered.values()].map(
       (run): StatusComrade => ({
