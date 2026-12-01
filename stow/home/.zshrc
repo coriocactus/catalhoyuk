@@ -27,7 +27,6 @@ user_paths=(
   $HOME/.bun/bin(N-/)
   $HOME/.ghcup/bin(N-/)
   $HOME/.cargo/bin(N-/)
-  $HOME/.amp/bin(N-/)
 )
 brew_prefix=${HOMEBREW_PREFIX:-}
 if (( $+commands[brew] )); then
