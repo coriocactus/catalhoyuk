@@ -41,6 +41,7 @@ Commit as you go: commit each logical change on its own with `jj commit -m` as s
 - Summary: start with a verb in the imperative and in lowercase, such as "add", not "added" or "adds". Do not end with a period.
 - Length: keep the first line to 50 characters or fewer.
 - Body: leave it out. Add one only when the diff cannot show why the change is needed, in three lines or fewer, wrapped at 72 characters.
+- Content: say what the change does and why. Tell no backstory, such as a review, a round of fixes, or the session that led to it. Name no reviewer, model, or tool that played a part, and add no `Co-authored-by` or `Generated with` lines.
 - Breaking changes: put `!` after the type or the scope when the change breaks a config file, a public interface, or an API between parts of the system.
 
 ## Remove the workspace when you finish
