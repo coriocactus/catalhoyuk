@@ -15,6 +15,8 @@ The user and other agents may work in the same folder at the same time. In a jj 
 
 3. Do all of the work in that workspace. Your shell may start each command in the project's folder, so put `cd ../<folder>-task-model &&` in front of every command, and give file tools paths inside the workspace.
 
+A workspace's work reaches the project only through commits. So in a project that says not to commit without asking, change the files in the shared copy instead, and read each file again just before you edit it, because someone else may be editing it too.
+
 Use jj for every change to history. In a repository that jj shares with git, do not run `git commit`, `git branch`, `git checkout`, or `git worktree`. In a repository without jj, follow the project's own rules.
 
 ## Check the change before you commit
