@@ -10,7 +10,7 @@ import { type TestContext, test } from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { load } from "../../test/pi.ts";
 import { fixture } from "./fixture.ts";
-import { cutMidCall, startRow, until } from "./interrupted.ts";
+import { conversationOf, cutMidCall, startRow, until } from "./interrupted.ts";
 
 const runs = await load<typeof import("../runs.ts")>("../runs.ts", import.meta.url);
 type Delivery = import("../index.ts").Delivery;
@@ -159,4 +159,25 @@ test("a resumed comrade runs where its conversation does, with the trust decided
   assert.equal(echoed.cwd, elsewhere);
   assert(echoed.args.includes("--no-approve"), "the caller's trust is not given elsewhere");
   assert.equal(readFileSync(session, "utf8").includes(elsewhere), true);
+});
+
+test("a session start resumes at most PI_COMRADE_MAX_BACKGROUND runs, and leaves the rest", async (t) => {
+  t.after(() => {
+    delete process.env.PI_COMRADE_MAX_BACKGROUND;
+  });
+  const first = fixture(t, "hang");
+  const a = await first.call({ task: "First", background: true }, undefined, undefined, "a");
+  const b = await first.call({ task: "Second", background: true }, undefined, undefined, "b");
+  for (const started of [a, b]) {
+    const session = conversationOf(started);
+    await until(() => runs.readRuns(session)[0]?.phase === "asked");
+  }
+  await first.pi.event("session_shutdown", { reason: "quit" }, first.ctx);
+  process.env.PI_COMRADE_MAX_BACKGROUND = "1";
+  const again = fixture(t, "hang", { entries: [startRow(a, "a"), startRow(b, "b")] });
+  assert.deepEqual(
+    again.sent.map((sent) => [delivery(sent).id, delivery(sent).status]),
+    [[1, "resumed"]],
+  );
+  assert.deepEqual(again.notices, ["Comrade #2 was not resumed: 1 background comrade is running."]);
 });

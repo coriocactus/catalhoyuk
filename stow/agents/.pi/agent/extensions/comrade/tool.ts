@@ -10,7 +10,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { reasonOf, respond, type ScriptValue, scripted, scriptValue } from "./answer.ts";
-import { type Background, canRunInBackground, FOREGROUND, MAX_BACKGROUND } from "./background.ts";
+import { atLimit, type Background, canRunInBackground, FOREGROUND } from "./background.ts";
 import { conversation, type Numbers, sessionFile } from "./conversation.ts";
 import { type Details, emptyProgress, live, type Steer, summary } from "./details.ts";
 import {
@@ -282,9 +282,9 @@ export function registerComrade(deps: ToolDeps): void {
       }
       const detached = canRunInBackground(ctx.mode);
       const inBackground = Boolean(params.background && detached);
-      if (inBackground && background.jobs.size >= MAX_BACKGROUND) {
+      if (inBackground && background.jobs.size >= background.limit) {
         throw new Error(
-          `${MAX_BACKGROUND} background comrades are already running. Wait for one to finish, or stop one with the comrades tool.`,
+          `${atLimit(background.limit)} already running. Wait for one to finish, or stop one with the comrades tool.`,
         );
       }
       const id = to ?? numbers.reserve(ctx);

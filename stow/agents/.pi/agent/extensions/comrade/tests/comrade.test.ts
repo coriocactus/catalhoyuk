@@ -784,6 +784,39 @@ test("at most four background comrades run; shutdown stops them silently", async
   assert.equal(sent.length, 0, "nothing is delivered into a closed session");
 });
 
+test("PI_COMRADE_MAX_BACKGROUND sets how many background comrades run at once", async (t) => {
+  t.after(() => {
+    delete process.env.PI_COMRADE_MAX_BACKGROUND;
+  });
+  process.env.PI_COMRADE_MAX_BACKGROUND = "1";
+  const one = fixture(t, "hang");
+  await one.call({ task: "job", background: true });
+  await assert.rejects(
+    one.call({ task: "one more", background: true }),
+    /^Error: 1 background comrade is already running\./u,
+  );
+  assert.deepEqual(one.notices, []);
+  one.shutdown();
+
+  // Anything but a whole number of at least 1 is told once, and the limit stays four.
+  for (const value of ["0", "-2", "2.5", "many"]) {
+    process.env.PI_COMRADE_MAX_BACKGROUND = value;
+    const invalid = fixture(t, "hang");
+    invalid.pi.emit("session_start", { reason: "new" }, invalid.ctx);
+    assert.deepEqual(invalid.notices, [
+      `PI_COMRADE_MAX_BACKGROUND is "${value}", not a whole number of at least 1, so at most 4 background comrades run at once.`,
+    ]);
+    for (let i = 0; i < 4; i++) {
+      await invalid.call({ task: `job ${i}`, background: true });
+    }
+    await assert.rejects(
+      invalid.call({ task: "one more", background: true }),
+      /4 background comrades are/u,
+    );
+    invalid.shutdown();
+  }
+});
+
 test("comrades lost when Pi exited are reported, and numbering continues past them", async (t) => {
   const entries = [
     started(7, "Survey the parser"),

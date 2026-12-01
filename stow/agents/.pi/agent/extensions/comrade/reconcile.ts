@@ -5,7 +5,7 @@ import { statSync } from "node:fs";
 import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { formatDuration } from "../shared/format.ts";
 import { respond } from "./answer.ts";
-import { type Background, MAX_BACKGROUND } from "./background.ts";
+import { atLimit, type Background } from "./background.ts";
 import { conversationCwd, saved } from "./conversation.ts";
 import {
   backgroundStart,
@@ -415,9 +415,9 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
       return later(id, pending, ctx, delivered, outliving, checks);
     }
     // At the limit, it waits for the session's next start.
-    if (background.jobs.size >= MAX_BACKGROUND) {
+    if (background.jobs.size >= background.limit) {
       return ctx.ui.notify(
-        `Comrade #${id} was not resumed: ${MAX_BACKGROUND} background comrades are running.`,
+        `Comrade #${id} was not resumed: ${atLimit(background.limit)} running.`,
         "warning",
       );
     }

@@ -20,8 +20,33 @@ import type { Transcripts } from "./transcripts.ts";
 import { activityText, nowDoing, type Running, taskLine } from "./view.ts";
 import { summary as workSummary } from "./work.ts";
 
-/** Background comrades running at once, to bound cost. */
-export const MAX_BACKGROUND = 4;
+/** How many background comrades may run at once, to bound cost: a whole number of at least 1. */
+export const MAX_BACKGROUND = "PI_COMRADE_MAX_BACKGROUND";
+/** The limit when `MAX_BACKGROUND` is unset or invalid. */
+const DEFAULT_LIMIT = 4;
+
+/** How many background comrades may run at once, and why the value given was not used, if so. */
+export function backgroundLimit(value = process.env[MAX_BACKGROUND]): {
+  limit: number;
+  invalid?: string;
+} {
+  const given = value?.trim();
+  if (!given) {
+    return { limit: DEFAULT_LIMIT };
+  }
+  const limit = /^\d+$/u.test(given) ? Number(given) : Number.NaN;
+  if (Number.isSafeInteger(limit) && limit >= 1) {
+    return { limit };
+  }
+  return {
+    limit: DEFAULT_LIMIT,
+    invalid: `${MAX_BACKGROUND} is "${value}", not a whole number of at least 1, so at most ${DEFAULT_LIMIT} background comrades run at once.`,
+  };
+}
+
+/** Says that the limit's worth of background comrades run: "4 background comrades are". */
+export const atLimit = (limit: number) =>
+  limit === 1 ? "1 background comrade is" : `${limit} background comrades are`;
 
 /**
  * Set by a client that ends Pi once Pi settles, such as comrade, the MCP server, which runs Pi in
@@ -87,6 +112,8 @@ export interface BackgroundDeps {
   outbox: Outbox;
   transcripts: Transcripts;
   refreshWidget: () => void;
+  /** How many background comrades may run at once. */
+  limit: number;
 }
 
 export type Background = ReturnType<typeof createBackground>;
@@ -390,5 +417,18 @@ export function createBackground(deps: BackgroundDeps) {
     ]);
   };
 
-  return { jobs, listed, listing, running, ended, working, start, finish, adopt, park, stop };
+  return {
+    jobs,
+    limit: deps.limit,
+    listed,
+    listing,
+    running,
+    ended,
+    working,
+    start,
+    finish,
+    adopt,
+    park,
+    stop,
+  };
 }

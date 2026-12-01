@@ -12,7 +12,12 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
 import { Spinner } from "../shared/spinner.ts";
-import { type Background, canRunInBackground, createBackground } from "./background.ts";
+import {
+  type Background,
+  backgroundLimit,
+  canRunInBackground,
+  createBackground,
+} from "./background.ts";
 import { createNumbers } from "./conversation.ts";
 import { type Delivery, LISTING, type Listing, MESSAGE, notRunning, record } from "./details.ts";
 import { createOutbox, deliveries } from "./outbox.ts";
@@ -40,6 +45,9 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
   const returned = new Set<string>();
   const numbers = createNumbers();
   const transcripts = createTranscripts(pi);
+  // Read once: an invalid value is told at the first session's start.
+  const cap = backgroundLimit();
+  let invalid = cap.invalid;
   // The parts below name each other, so the two that are named first are reached through these.
   const outbox = createOutbox(pi, session, {
     redrawStartRows: (id) => rows.redrawStartRows(id),
@@ -52,6 +60,7 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
     outbox,
     transcripts,
     refreshWidget: () => widget.refresh(),
+    limit: cap.limit,
   });
   const { jobs } = background;
   const widget = createWidget(session, () => [
@@ -95,6 +104,10 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
     };
     session.terminal = ctx.mode === "tui";
     session.home = ctx.cwd;
+    if (invalid) {
+      ctx.ui.notify(invalid, "warning");
+      invalid = undefined;
+    }
     transcripts.started();
     rows.started();
     // Comrades started before a /reload keep running; take them over.
