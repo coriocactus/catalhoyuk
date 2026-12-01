@@ -10,7 +10,13 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { reasonOf, respond, type ScriptValue, scripted, scriptValue } from "./answer.ts";
-import { atLimit, type Background, canRunInBackground, HOLD } from "./background.ts";
+import {
+  atLimit,
+  type Background,
+  canRunInBackground,
+  type ForegroundRun,
+  HOLD,
+} from "./background.ts";
 import { conversation, type Numbers, sessionFile } from "./conversation.ts";
 import { type Details, emptyProgress, live, type Steer, summary } from "./details.ts";
 import {
@@ -110,9 +116,11 @@ export interface ToolDeps {
   resolve: () => Invocation;
   background: Background;
   /** Foreground comrades running now, and what sends them a message. */
-  foreground: Map<number, { channel: Channel; title?: string }>;
+  foreground: Map<number, ForegroundRun>;
   /** Foreground comrades whose call has returned: their rows stop spinning. */
   returned: Set<string>;
+  /** The comrade status, which lists foreground runs too. */
+  status: { heard: () => void; update: () => void };
   numbers: Numbers;
   transcripts: Transcripts;
   rows: Rows;
@@ -120,7 +128,7 @@ export interface ToolDeps {
 
 /** Registers the comrade tool, and keeps its description in step with the session. */
 export function registerComrade(deps: ToolDeps): void {
-  const { pi, background, foreground, returned, numbers, transcripts, rows } = deps;
+  const { pi, background, foreground, returned, numbers, transcripts, rows, status } = deps;
 
   /**
    * How a comrade's row names it: its title, then its model and thinking level, and what it may
@@ -320,7 +328,17 @@ export function registerComrade(deps: ToolDeps): void {
       // in the session once the call returns, so the run record goes then.
       quietly(() => saveRun(request.session, launched(request, toolCallId, false, began)));
       const watch = follow(request.session, toolCallId);
+      const channel = new Channel();
+      const running: ForegroundRun = {
+        channel,
+        title: request.face?.title,
+        task: taskLine(params.task),
+        request,
+        started: began,
+        progress: emptyProgress(),
+      };
       const update = (progress: Progress) => {
+        running.progress = progress;
         watch(progress);
         transcripts.track(toolCallId, progress.messages, true);
         onUpdate?.({
@@ -328,17 +346,23 @@ export function registerComrade(deps: ToolDeps): void {
           details: { ...live(request, progress, began), id },
         });
       };
-      const channel = new Channel();
-      foreground.set(id, { channel, title: request.face?.title });
+      foreground.set(id, running);
+      status.update();
       // Show the row, and the model it will use, before the comrade has started.
       update(emptyProgress());
-      const outcome = await runComrade(deps.resolve(), request, signal, update, channel).finally(
-        () => {
-          foreground.delete(id);
-          returned.add(toolCallId);
-          quietly(() => dropRuns(request.session, new Set([toolCallId])));
-        },
-      );
+      const outcome = await runComrade(
+        deps.resolve(),
+        request,
+        signal,
+        update,
+        channel,
+        status.heard,
+      ).finally(() => {
+        foreground.delete(id);
+        status.update();
+        returned.add(toolCallId);
+        quietly(() => dropRuns(request.session, new Set([toolCallId])));
+      });
       transcripts.track(toolCallId, outcome.messages, false);
       const details: Details = {
         ...summary(request, outcome),

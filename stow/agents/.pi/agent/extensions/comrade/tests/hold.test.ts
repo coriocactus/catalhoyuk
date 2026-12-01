@@ -151,8 +151,23 @@ test("the status drops a run only once the turn its answer starts, or joins, is 
   const settled = await pi.when(is("agent_settled"), "the lead settling");
   const counted = await pi.when(running(1), "a status counting the run");
   assert(counted < settled, "counted before the client could take Pi for done");
+  // The status lists the run, as the client shows it.
+  const listing = statusOf(pi.records[counted]);
+  assert.deepEqual(
+    listing.comrades.map(({ seconds, cost, doing, ...rest }) => rest),
+    [
+      {
+        number: 1,
+        title: "Wait for the gate",
+        model: "comrade-lead/lead:off",
+        state: "running",
+        background: true,
+      },
+    ],
+  );
   writeFileSync(gate, "");
   const dropped = await pi.when(running(0), "a status dropping the run");
+  assert.deepEqual(statusOf(pi.records[dropped]).comrades, [], "it leaves the list with the count");
   const delivery = await pi.when(comradeMessage("[comrade #1 finished]"), "the answer");
   const started = await pi.when(is("agent_start"), "the answer's turn", 2);
   assert(settled < started && started < delivery && delivery < dropped, "in Pi's order");

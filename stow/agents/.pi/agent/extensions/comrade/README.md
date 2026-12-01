@@ -178,20 +178,33 @@ A client that runs Pi in RPC mode, such as comrade, the MCP server, lets its age
 
 | Variable | Meaning |
 | --- | --- |
-| `PI_COMRADE_HOLD` | Any non-empty value. The client keeps this Pi open while its background comrades run, and reads them from the comrade status. |
+| `PI_COMRADE_HOLD` | Any non-empty value. The client keeps this Pi open while its background comrades run, and reads them, and its foreground comrades, from the comrade status. |
 | `PI_COMRADE_MAX_BACKGROUND` | How many background comrades run at once, a whole number of at least 1. Default 4. It applies in every mode. |
 
 Under the hold, Comrade sends Pi's RPC `setStatus` request with `statusKey` `"comrade"` and a JSON object as its `statusText`:
 
 ```json
-{"running":1,"usage":{"input":312000,"output":9000,"cacheRead":250000,"cacheWrite":0,"cost":0.31}}
+{"running":2,"usage":{"input":312000,"output":9000,"cacheRead":250000,"cacheWrite":0,"cost":0.31},"comrades":[{"number":3,"title":"Review parser error paths","doing":"Reading ~/project/src/lexer.ts:40-120","model":"anthropic/claude-opus-5-5:high","seconds":252,"cost":0.21,"state":"running","background":true},{"number":4,"title":"List lexer exports","doing":"finished","model":"anthropic/claude-fable-5-1:low","seconds":62,"cost":0.08,"state":"answered","background":true},{"number":5,"title":"Check Safari focus ring","doing":"thinking","model":"anthropic/claude-opus-5-5:high","seconds":12,"cost":0.02,"state":"running","background":false}]}
 ```
 
 - **`running`** counts this Pi's background runs that go on, and those that have ended whose answer the session does not hold yet. A run leaves the count only once the session holds its answer. By then Pi's `agent_start` for the turn the answer starts, or the answer's `message_end` in a turn under way, is on standard output ahead of the status.
 - **`usage`** sums the tokens, and the cost in US dollars, of every background run this Pi process has hosted, those still running included. It never goes down while the process lives.
-- **When.** A status goes at once when `running` changes: at the first background start, as each run leaves the count, and with `0` as the last one leaves. Otherwise it goes when the usage changes, or when a background run's Pi writes anything, at most once every five seconds. A comrade at work therefore keeps the status coming. One that runs a long command with no output sends nothing meanwhile.
+- **`comrades`** lists each comrade run that this Pi hosts now, in order of `number`: the background runs that `running` counts, and the foreground runs, which it does not. A run leaves the list when it leaves the count, once the session holds its answer. A foreground run leaves it when its call returns. Each entry has these fields:
+
+	| Field | Meaning |
+	| --- | --- |
+	| `number` | The comrade's number, `#N`. A comrade whose answer is on its way can be listed twice, that run then its next, when a call continues it meanwhile. |
+	| `title` | Its title, or its task's first line when it has none. |
+	| `doing` | One line. For a run at work, what it is doing, as the `comrades` tool lists it: `thinking`, `waiting 48s`, `Reading ~/x.ts`, or what its calls have come to. For an answered run, `finished` or `failed`. |
+	| `model` | The model it asked for, as `provider/id`, with `:thinking` after it when the run sets a thinking level, `off` included. |
+	| `seconds` | Whole seconds it has run, or ran, for an answered run. |
+	| `cost` | US dollars it has cost so far. A foreground run's cost is also in the session's totals, and not in `usage`. |
+	| `state` | `running`, or `answered`: it has ended, and its answer is on its way to the session. |
+	| `background` | `true` for a background run, `false` for a foreground run, which runs inside a `comrade` call. |
+
+- **When.** A status goes at once when `running` changes: at the first background start, as each run leaves the count, and with `0` as the last one leaves. Otherwise it goes when the usage or the list changes, or when a comrade's Pi writes anything, at most once every five seconds. The first status goes when a run is first counted or listed, so a foreground comrade alone sends one. A comrade at work therefore keeps the status coming, its `doing`, `seconds`, and `cost` with it. One that runs a long command with no output sends nothing meanwhile, so its `seconds` stand still until the next status.
 - **Closing.** Close Pi only once it has settled and the last status said `"running":0`. An answer that arrives after Pi settled starts a turn, which the status waits for.
-- **Shutdown.** Closing Pi's standard input stops the background comrades. Each gets `SIGTERM`, then `SIGKILL` five seconds later, and Pi waits for them for up to eight seconds, so they are gone before a client's `SIGTERM` at ten seconds. Where comrades ran, a status with `"running":0` and the final usage goes before Pi exits.
+- **Shutdown.** Closing Pi's standard input stops the background comrades. Each gets `SIGTERM`, then `SIGKILL` five seconds later, and Pi waits for them for up to eight seconds, so they are gone before a client's `SIGTERM` at ten seconds. Where comrades ran, a status with `"running":0`, the final usage, and an empty list goes before Pi exits.
 - **Restart.** A Pi started again on the same session resumes each interrupted run once, as [Reconciling](#reconciling) describes, and a Pi that starts while another runs the resumed run leaves it to that Pi. Pi handles no RPC command until its session has started, so the agent reads each `[comrade #N resumed]` message before the client's first prompt. Where the comrade's Pi of an interrupted run is still shutting down, the start waits up to 15 seconds for it.
 
 ## Rows
@@ -357,7 +370,7 @@ Once the runs have ended, the newest listing says how:
 | `runs.ts` | Run records. |
 | `resume.ts` | A run as its conversation shows it: interrupted, with the calls that may have taken effect, or finished. |
 | `background.ts` | Jobs: the background runs in progress in this Pi. |
-| `status.ts` | The comrade status, which a client that holds Pi open reads. |
+| `status.ts` | The comrade status, which a client that holds Pi open reads: the count, the usage, and each comrade. |
 | `outbox.ts` | Delivering a background run's answer into the session, at least once. |
 | `reconcile.ts` | Reconciling at session start. |
 | `rows.ts` | What each row shows, listings included, and keeping the rows in progress turning. |

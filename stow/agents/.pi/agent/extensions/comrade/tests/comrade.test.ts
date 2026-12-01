@@ -3646,3 +3646,87 @@ test("a run that ends with its session is counted until Pi exits, and its usage 
     assert(i === 0 || status.usage.input >= statuses[i - 1].usage.input);
   }
 });
+
+test("the status lists each comrade this Pi hosts by number, until the session holds its answer", async (t) => {
+  holdOpen(t);
+  const { call, comrades, delivered, statuses, entries, pi, ctx } = fixture(t, "hang", {
+    mode: "rpc",
+  });
+  const counts = () =>
+    statuses.map((status) => status.running).filter((count, i, all) => count !== all[i - 1]);
+  const listed = () =>
+    statuses.at(-1)?.comrades.map((comrade) => [comrade.number, comrade.state, comrade.background]);
+  await call({ title: "Survey the parser", task: "Survey the parser", background: true });
+  await call({ title: "Say it back", task: "#scenario echo\n✓", background: true });
+  // #2 has ended, and its answer is on its way: counted, and listed as answered.
+  const [answer] = await delivered(1);
+  await call({ task: "Read the docs\nThen the tests", background: true });
+  // A foreground comrade is listed too, though it is not counted.
+  const controller = new AbortController();
+  let showing = () => {};
+  const shown = new Promise<void>((wake) => {
+    showing = wake;
+  });
+  const foreground = call(
+    { title: "", task: "Watch the build\nand report", thinking: "low" },
+    controller.signal,
+    () => showing(),
+  );
+  await shown;
+  await call({ title: "Check the lexer", task: "Check the lexer", background: true });
+  assert.deepEqual(counts(), [1, 2, 3, 4], "the count as before: background runs alone");
+  assert.deepEqual(listed(), [
+    [1, "running", true],
+    [2, "answered", true],
+    [3, "running", true],
+    [4, "running", false],
+    [5, "running", true],
+  ]);
+  const [first, said, read, watching] = statuses.at(-1)?.comrades ?? [];
+  assert.deepEqual(
+    { ...said, seconds: 0 },
+    {
+      number: 2,
+      title: "Say it back",
+      doing: "finished",
+      model: "anthropic/claude-opus-5-5:xhigh",
+      seconds: 0,
+      cost: 0.022,
+      state: "answered",
+      background: true,
+    },
+  );
+  assert.equal(first.title, "Survey the parser");
+  assert.equal(read.title, "Read the docs", "untitled: its task's first line");
+  assert.equal(watching.title, "Watch the build");
+  assert.equal(watching.model, "anthropic/claude-opus-5-5:low");
+  for (const comrade of statuses.at(-1)?.comrades ?? []) {
+    assert(Number.isInteger(comrade.seconds) && comrade.seconds >= 0);
+    assert.match(comrade.doing, /^[^\n]+$/u, "one line");
+    assert.equal(typeof comrade.cost, "number");
+  }
+
+  // The session holds #2's answer: it leaves the count and the list at once.
+  entries.push(saved(answer));
+  await pi.event("message_end", { message: { role: "custom", customType: "comrade" } }, ctx);
+  await until(() => statuses.at(-1)?.running === 3);
+  assert.deepEqual(listed(), [
+    [1, "running", true],
+    [3, "running", true],
+    [4, "running", false],
+    [5, "running", true],
+  ]);
+  // The foreground comrade leaves the list once its call returns. A run stopped leaves both.
+  controller.abort();
+  await foreground;
+  await comrades({ stop: [5] });
+  await until(() => statuses.at(-1)?.running === 2);
+  assert.deepEqual(listed(), [
+    [1, "running", true],
+    [3, "running", true],
+  ]);
+  // As Pi shuts down, the last status lists none.
+  await pi.event("session_shutdown", { reason: "quit" }, ctx);
+  assert.deepEqual(statuses.at(-1)?.comrades, []);
+  assert.equal(statuses.at(-1)?.running, 0);
+});

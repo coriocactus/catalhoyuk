@@ -85,7 +85,8 @@ export const emptyWork = (): Work => ({ tallies: [], rows: [], omitted: 0 });
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: strip control bytes from a comrade's text.
 const CONTROLS = /[\x00-\x1f\x7f]+/gu;
-const clip = (value: string, length: number) =>
+/** At most `length` characters, the last of them `…` when cut. */
+export const clip = (value: string, length: number) =>
   value.length > length ? `${value.slice(0, length - 1)}…` : value;
 /** Text on one line: control bytes and runs of whitespace become single spaces. */
 export const oneLine = (value: string) => value.replace(CONTROLS, " ").replace(/\s+/gu, " ").trim();

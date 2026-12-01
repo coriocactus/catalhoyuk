@@ -18,6 +18,7 @@ import {
   backgroundLimit,
   canRunInBackground,
   createBackground,
+  type ForegroundRun,
   held,
   hostedUsage,
 } from "./background.ts";
@@ -27,7 +28,7 @@ import { createOutbox, deliveries } from "./outbox.ts";
 import { currentPi, hostOf, watchHost } from "./pi.ts";
 import { createReconciler, pendingRuns } from "./reconcile.ts";
 import { createRows, type Rows } from "./rows.ts";
-import { type Channel, type Invocation, NESTED } from "./run.ts";
+import { type Invocation, NESTED } from "./run.ts";
 import { dropRuns, elsewhere, quietly, readRuns } from "./runs.ts";
 import type { Session } from "./session.ts";
 import { createStatus } from "./status.ts";
@@ -43,7 +44,7 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
   const resolve = () => (typeof invocation === "function" ? invocation() : invocation);
   const session: Session = { terminal: false, home: process.cwd() };
   // Foreground comrades running now, and what sends them a message.
-  const foreground = new Map<number, { channel: Channel; title?: string }>();
+  const foreground = new Map<number, ForegroundRun>();
   // Foreground comrades whose call has returned: their rows stop spinning even if Pi never
   // draws them again.
   const returned = new Set<string>();
@@ -73,7 +74,11 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
     ...outbox.answered.values(),
   ]);
   // A run leaves the count once the session holds its answer, as it leaves the widget.
-  const status = createStatus(() => jobs.size + outbox.answered.size, hostedUsage);
+  const status = createStatus(
+    () => jobs.size + outbox.answered.size,
+    hostedUsage,
+    () => background.comrades(foreground),
+  );
   /** The background runs, or the answers on their way, have changed. */
   const refresh = () => {
     widget.refresh();
@@ -253,7 +258,17 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
 
   pi.registerMessageRenderer<Delivery>(MESSAGE, rows.renderMessage);
   pi.registerEntryRenderer(LISTING, rows.renderListing);
-  registerComrade({ pi, resolve, background, foreground, returned, numbers, transcripts, rows });
+  registerComrade({
+    pi,
+    resolve,
+    background,
+    foreground,
+    returned,
+    numbers,
+    transcripts,
+    rows,
+    status,
+  });
   registerList(pi, background, rows);
 }
 

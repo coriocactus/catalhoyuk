@@ -1,5 +1,5 @@
-// The comrade status, as a client that holds Pi open reads it: a new count at once, progress and
-// usage at most every five seconds, and a last status as the session ends.
+// The comrade status, as a client that holds Pi open reads it: a new count at once, progress,
+// usage, and the list of comrades at most every five seconds, and a last status as the session ends.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
@@ -12,6 +12,7 @@ const { addUsage, emptyUsage } = await load<typeof import("../run.ts")>(
   import.meta.url,
 );
 type Status = import("../status.ts").Status;
+type StatusComrade = import("../status.ts").StatusComrade;
 
 test("a new count goes at once, progress and usage at most every five seconds", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
@@ -27,6 +28,7 @@ test("a new count goes at once, progress and usage at most every five seconds", 
   const status = createStatus(
     () => running,
     () => usage,
+    () => [],
   );
   // Nothing is sent before a session opens, nor while nothing has run.
   status.heard();
@@ -37,7 +39,11 @@ test("a new count goes at once, progress and usage at most every five seconds", 
   running = 1;
   status.update();
   assert.deepEqual(sent, [
-    { running: 1, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 } },
+    {
+      running: 1,
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 },
+      comrades: [],
+    },
   ]);
   // Progress within five seconds of the last status waits for them to pass, once.
   t.mock.timers.tick(1000);
@@ -57,6 +63,7 @@ test("a new count goes at once, progress and usage at most every five seconds", 
   assert.deepEqual(sent.at(-1), {
     running: 1,
     usage: { input: 100, output: 10, cacheRead: 50, cacheWrite: 5, cost: 0.011 },
+    comrades: [],
   });
   // After a quiet spell, progress goes at once.
   t.mock.timers.tick(6000);
@@ -99,10 +106,80 @@ test("a session left for a /reload sends no last status", (t) => {
   const status = createStatus(
     () => 1,
     () => emptyUsage(),
+    () => [],
   );
   status.open(fake<ExtensionUIContext>({ setStatus: (_key, text) => void sent.push(text ?? "") }));
   status.heard();
   status.close(false);
   t.mock.timers.tick(10_000);
   assert.equal(sent.length, 1, "only the count, as the session opened");
+});
+
+test("the list of comrades goes as progress does, and with every new count", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+  let running = 0;
+  let comrades: StatusComrade[] = [];
+  const sent: Status[] = [];
+  const status = createStatus(
+    () => running,
+    () => emptyUsage(),
+    () => comrades,
+  );
+  status.open(
+    fake<ExtensionUIContext>({ setStatus: (_key, text) => sent.push(JSON.parse(text ?? "null")) }),
+  );
+  const comrade = (number: number, more: Partial<StatusComrade> = {}): StatusComrade => ({
+    number,
+    title: `Task ${number}`,
+    doing: "thinking",
+    model: "anthropic/claude-opus-5-5:high",
+    seconds: 0,
+    cost: 0,
+    state: "running",
+    background: true,
+    ...more,
+  });
+
+  // A foreground comrade alone is listed, though nothing is counted.
+  comrades = [comrade(1, { background: false })];
+  status.update();
+  assert.deepEqual(sent, [
+    {
+      running: 0,
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 },
+      comrades: [comrade(1, { background: false })],
+    },
+  ]);
+  // A change to the list alone waits for five seconds to pass since the last status, once.
+  t.mock.timers.tick(1000);
+  comrades = [comrade(1, { background: false, doing: "calling read", seconds: 1 })];
+  status.update();
+  status.update();
+  t.mock.timers.tick(3999);
+  assert.equal(sent.length, 1);
+  t.mock.timers.tick(1);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].comrades[0].doing, "calling read");
+  // An unchanged list sends nothing.
+  status.update();
+  t.mock.timers.tick(10_000);
+  assert.equal(sent.length, 2);
+  // A new count goes at once, with the list as it is.
+  running = 1;
+  comrades = [comrade(1, { background: false }), comrade(2)];
+  status.update();
+  assert.equal(sent.length, 3);
+  assert.deepEqual(sent[2], { ...sent[2], running: 1, comrades });
+  // A run that has ended, its answer on its way, stays counted: its new state goes as progress.
+  comrades = [comrade(2, { state: "answered", doing: "finished" })];
+  status.update();
+  assert.equal(sent.length, 3);
+  t.mock.timers.tick(5000);
+  assert.deepEqual(sent.at(-1), { ...sent[2], running: 1, comrades });
+  // Its answer held, it leaves the count and the list together, at once.
+  running = 0;
+  comrades = [];
+  status.update();
+  assert.deepEqual(sent.at(-1), { ...sent[2], running: 0, comrades: [] });
+  assert.equal(sent.length, 5);
 });

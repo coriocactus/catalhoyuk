@@ -1216,6 +1216,8 @@ export interface Running {
   elapsedMs: number;
   /** Ended, its answer waiting for the session to take it. */
   ended?: "finished" | "failed";
+  /** `provider/id:thinking`, for the comrade status. */
+  model?: string;
 }
 
 /**

@@ -19,9 +19,10 @@ import {
 } from "./run.ts";
 import { dropRuns, follow, launched, quietly, saveRun, updateRun } from "./runs.ts";
 import type { Session } from "./session.ts";
+import type { StatusComrade } from "./status.ts";
 import type { Transcripts } from "./transcripts.ts";
 import { activityText, nowDoing, type Running, taskLine } from "./view.ts";
-import { summary as workSummary } from "./work.ts";
+import { clip, oneLine, summary as workSummary } from "./work.ts";
 
 /** How many background comrades may run at once, to bound cost: a whole number of at least 1. */
 export const MAX_BACKGROUND = "PI_COMRADE_MAX_BACKGROUND";
@@ -75,6 +76,33 @@ export function canRunInBackground(mode: string): boolean {
 const STOP_MS = 8000;
 /** How long jobs parked for a /reload wait for the reloaded extension before being stopped. */
 const ADOPT_MS = 10_000;
+
+/** A foreground comrade at work: what sends it a message, and what the status says of it. */
+export interface ForegroundRun {
+  channel: Channel;
+  title?: string;
+  /** Its task's first line. */
+  task: string;
+  request: Request;
+  started: number;
+  progress: Progress;
+}
+
+/** `provider/id`, with `:thinking` when set: the model a run asked for. */
+export const modelOf = (request: Pick<Request, "provider" | "model" | "thinking">) =>
+  request.thinking
+    ? `${request.provider}/${request.model}:${request.thinking}`
+    : `${request.provider}/${request.model}`;
+
+/** A run's title, or its task's first line when it has none. */
+const titleOf = (request: Request, task: string) =>
+  request.face?.title ?? taskLine(task).slice(0, 60);
+
+/** What a run is doing now, as the agent reads it. */
+const doingNow = (request: Request, progress: Progress, started: number) =>
+  activityText(live(request, progress, started)) ||
+  workSummary(progress.work.tallies) ||
+  "no calls yet";
 
 export interface Job {
   id: number;
@@ -171,25 +199,16 @@ export function createBackground(deps: BackgroundDeps) {
       ...(job.toolCallId ? { row: job.toolCallId } : {}),
     }));
 
-  const titleOf = (job: Job) => job.request.face?.title ?? taskLine(job.task).slice(0, 60);
-  /** What a job is doing now, as the agent reads it. */
-  const doingNow = (job: Job) =>
-    activityText(live(job.request, job.progress, job.started)) ||
-    workSummary(job.progress.work.tallies) ||
-    "no calls yet";
-
   /** What the agent and `/comrades` read: a line per job, then their cost together. */
   const listing = () => {
     const lines = [...jobs.values()].map((job) =>
       [
         `#${job.id}`,
-        titleOf(job),
-        job.request.thinking
-          ? `${job.request.provider}/${job.request.model}:${job.request.thinking}`
-          : `${job.request.provider}/${job.request.model}`,
+        titleOf(job.request, job.task),
+        modelOf(job.request),
         // Counted from Pi's turn starts, as the row counts them.
         `turn ${job.progress.activity.turn ?? job.progress.turns + 1}`,
-        doingNow(job),
+        doingNow(job.request, job.progress, job.started),
         formatCost(job.progress.usage.cost.total),
         formatDuration(Date.now() - job.started),
       ].join(" · "),
@@ -219,8 +238,8 @@ export function createBackground(deps: BackgroundDeps) {
   const running = () =>
     [...jobs.values()].map((job) => ({
       number: job.id,
-      title: titleOf(job),
-      doing: doingNow(job),
+      title: titleOf(job.request, job.task),
+      doing: doingNow(job.request, job.progress, job.started),
       cost: job.progress.usage.cost.total,
       seconds: Math.round((Date.now() - job.started) / 100) / 10,
     }));
@@ -234,6 +253,52 @@ export function createBackground(deps: BackgroundDeps) {
       cost: run.cost,
       seconds: Math.round(run.elapsedMs / 100) / 10,
     }));
+
+  /**
+   * What the status lists: the runs at work, foreground ones too, and those whose answer is on its
+   * way, by number. A comrade's earlier run, answered, comes before its next.
+   */
+  const comrades = (foreground: ReadonlyMap<number, ForegroundRun>): StatusComrade[] => {
+    const now = Date.now();
+    const at = (
+      id: number,
+      request: Request,
+      task: string,
+      progress: Progress,
+      started: number,
+      background: boolean,
+    ): StatusComrade => ({
+      number: id,
+      title: titleOf(request, task),
+      doing: clip(oneLine(doingNow(request, progress, started)), 120),
+      model: modelOf(request),
+      seconds: Math.max(0, Math.floor((now - started) / 1000)),
+      cost: progress.usage.cost.total,
+      state: "running",
+      background,
+    });
+    const answered = [...outbox.answered.values()].map(
+      (run): StatusComrade => ({
+        number: run.id,
+        title: run.title.slice(0, 60),
+        doing: run.ended ?? "finished",
+        model: run.model ?? "",
+        seconds: Math.floor(run.elapsedMs / 1000),
+        cost: run.cost,
+        state: "answered",
+        background: true,
+      }),
+    );
+    const working = [
+      ...[...jobs.values()].map((job) =>
+        at(job.id, job.request, job.task, job.progress, job.started, true),
+      ),
+      ...[...foreground].map(([id, run]) =>
+        at(id, run.request, run.task, run.progress, run.started, false),
+      ),
+    ];
+    return [...answered, ...working].sort((a, b) => a.number - b.number);
+  };
 
   /** What each job's widget line says it is doing, held steady as its row's line is. */
   const steady = new WeakMap<Job, Steady>();
@@ -337,6 +402,7 @@ export function createBackground(deps: BackgroundDeps) {
       outbox.answered.set(run, {
         id: job.id,
         title: job.request.face?.title ?? job.task,
+        model: modelOf(job.request),
         doing: `${delivery.status} · answer queued`,
         cost: outcome.usage.cost.total,
         elapsedMs: base.durationMs,
@@ -467,6 +533,7 @@ export function createBackground(deps: BackgroundDeps) {
     listing,
     running,
     ended,
+    comrades,
     working,
     start,
     finish,

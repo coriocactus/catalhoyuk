@@ -1,6 +1,7 @@
 // The comrade status: what a client that holds Pi open reads, in RPC mode under PI_COMRADE_HOLD.
-// It says how many background runs the client waits for, and what every background run this Pi
-// has hosted has used, since a background run's cost is not in the session's totals.
+// It says how many background runs the client waits for, what each comrade this Pi hosts is doing,
+// and what every background run this Pi has hosted has used, since a background run's cost is not
+// in the session's totals.
 import type { Usage } from "@earendil-works/pi-ai";
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 
@@ -14,16 +15,40 @@ export interface Status {
   running: number;
   /** Tokens, and cost in US dollars, of every background run this Pi has hosted. */
   usage: { input: number; output: number; cacheRead: number; cacheWrite: number; cost: number };
+  /** Each comrade run this Pi hosts now, by number, until the session holds its answer. */
+  comrades: StatusComrade[];
 }
 
-/** `running` and `usage`: the runs as they are now. */
-export function createStatus(running: () => number, usage: () => Usage) {
+/** One comrade run in the status. */
+export interface StatusComrade {
+  number: number;
+  /** Its title, or its task's first line when it has none. */
+  title: string;
+  /** One line: what it is doing now, as the comrades tool lists it, or how it ended. */
+  doing: string;
+  /** `provider/id`, with `:thinking` when set. */
+  model: string;
+  /** Whole seconds it has run. */
+  seconds: number;
+  /** US dollars so far. */
+  cost: number;
+  /** `answered`: it has ended, and its answer is on its way to the session. */
+  state: "running" | "answered";
+  background: boolean;
+}
+
+/** `running`, `usage`, and `comrades`: the runs as they are now. */
+export function createStatus(
+  running: () => number,
+  usage: () => Usage,
+  comrades: () => StatusComrade[],
+) {
   /** The client's UI, while a session is open in a Pi it holds open. */
   let ui: ExtensionUIContext | undefined;
-  /** What was sent last. Nothing is sent until a run is counted. */
+  /** What was sent last. Nothing is sent until a run is counted or listed. */
   let count = 0;
-  let used: string | undefined;
-  let sentAt = 0;
+  let last: string | undefined;
+  let sentAt = Number.NEGATIVE_INFINITY;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const now = (): Status => {
@@ -37,6 +62,7 @@ export function createStatus(running: () => number, usage: () => Usage) {
         cacheWrite: total.cacheWrite,
         cost: total.cost.total,
       },
+      comrades: comrades(),
     };
   };
 
@@ -48,9 +74,9 @@ export function createStatus(running: () => number, usage: () => Usage) {
     }
     const status = now();
     count = status.running;
-    used = JSON.stringify(status.usage);
+    last = JSON.stringify(status);
     sentAt = Date.now();
-    ui.setStatus(STATUS, JSON.stringify(status));
+    ui.setStatus(STATUS, last);
   };
 
   /** A run's Pi wrote something: the status goes within five seconds, and never more often. */
@@ -66,11 +92,12 @@ export function createStatus(running: () => number, usage: () => Usage) {
     timer.unref();
   };
 
-  /** Whether the status has changed since it was last sent: its count, or its usage. */
+  /** Whether the status has changed since it was last sent: its count, its usage, or its list. */
   const changed = (status: Status) =>
-    status.running !== count || (used !== undefined && JSON.stringify(status.usage) !== used);
+    status.running !== count ||
+    (last === undefined ? status.comrades.length > 0 : JSON.stringify(status) !== last);
 
-  /** The runs may have changed: a new count goes at once, new usage as progress does. */
+  /** The runs may have changed: a new count goes at once, the rest as progress does. */
   const update = () => {
     if (!ui) {
       return;
