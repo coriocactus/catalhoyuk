@@ -19,13 +19,9 @@ Always work in your own workspace. Never change files in the shared copy, which 
 
 Use jj for every change to history. In a repository that jj shares with git, do not run `git commit`, `git branch`, `git checkout`, or `git worktree`. In a repository without jj, follow the project's own rules.
 
-## Stay inside the folders the work needs
+## Search for files from a known folder
 
-Work only in the project's folder, your workspace next to it, and the temporary folder. Read any other file only by its exact path.
-
-- Never search, list, or walk the home folder, or a folder above the project, with commands such as `find ~`, `rg ~`, `du ~`, or `ls -R ~`.
-- Never open `~/Desktop`, `~/Documents`, `~/Downloads`, `~/Library`, iCloud Drive, or another app's data. macOS asks the user before each one.
-- If you need a file and do not know its path, ask.
+Look for files from the project's folder, or from a specific folder you know, such as `~/.agents/skills`. Never search recursively from the home folder, or inside the folders that macOS protects, such as `~/Desktop`, `~/Documents`, `~/Downloads`, `~/Library`, and iCloud Drive. A command such as `find ~`, `rg ~`, `du ~`, or `ls -R ~` makes macOS ask the user about each protected folder it reaches.
 
 ## Check the change before you commit
 
