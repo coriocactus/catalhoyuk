@@ -213,6 +213,12 @@ The one-line account of a run that ends what the caller reads.
 **Start row**:
 The row of the call that started a background run, as distinct from the row of its delivery.
 
+**Start entry**:
+The entry a host adds to the caller's session when a call starts a run, with its run details. It records the run however its call was made, also from a script, and the thread does not show it.
+
+**Stop entry**:
+The entry a host adds to the caller's session when the caller stops comrades, so that none of them is resumed.
+
 **Listing**:
 The rows of the background runs in progress at one moment, each drawn as its start row: from `/comrades`, or a caller's `comrades` call.
 _Avoid_: status, snapshot

@@ -1,6 +1,6 @@
-// What a comrade's rows keep in the session: the details of its call's row, and of the message
-// that delivers a background run's answer. Rows are drawn from them, and a later run of the
-// comrade starts from them.
+// What the session keeps of a comrade: the details of its call's row, of the message that
+// delivers a background run's answer, and of the entries that record each run's start and each
+// stop. Rows are drawn from them, and a later run of the comrade starts from them.
 import type { Usage } from "@earendil-works/pi-ai";
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import { emptyUsage, type Progress, type Request, starting } from "./run.ts";
@@ -297,7 +297,30 @@ export const emptyProgress = (): Progress => ({
   messages: [],
 });
 
-/** A comrade's details in a session entry: its call's row or its delivered message. */
+/**
+ * The custom type of the start entry, which Comrade adds to the session when a call starts a run.
+ * A call made directly leaves its row too, but a call from a codemode script leaves only the
+ * script's result, which holds none of the run's details. Pi never sends the entry to the model.
+ */
+export const START_ENTRY = "comrade-start";
+/**
+ * The custom type of the stop entry, which records comrades the agent stopped, for the same
+ * reason: a stopped comrade sends no message, and a stop from a script leaves no row.
+ */
+export const STOP_ENTRY = "comrade-stop";
+
+/** What a start entry keeps: the run's details, as its call's row would, and the run. */
+export type Start = Details & { id: number; run: string };
+
+/** What a stop entry keeps: the comrades stopped. */
+export interface Stop {
+  stopped: number[];
+}
+
+/**
+ * A comrade's details in a session entry: its call's row, its delivered message, or its run's
+ * start entry.
+ */
 export function record(entry: SessionEntry): Saved | undefined {
   if (entry.type === "message" && entry.message.role === "toolResult") {
     return entry.message.toolName === "comrade"
@@ -307,6 +330,42 @@ export function record(entry: SessionEntry): Saved | undefined {
   if (entry.type === "custom_message" && entry.customType === MESSAGE) {
     return entry.details as Saved | undefined;
   }
+  if (entry.type === "custom" && entry.customType === START_ENTRY) {
+    return entry.data as Saved | undefined;
+  }
+}
+
+/**
+ * The run a session entry says started: a `comrade` call's row, by its tool call, or a start
+ * entry. Undefined for any other entry, and for a start entry that names no run.
+ */
+export function startIn(entry: SessionEntry): string | undefined {
+  if (
+    entry.type === "message" &&
+    entry.message.role === "toolResult" &&
+    entry.message.toolName === "comrade"
+  ) {
+    return entry.message.toolCallId;
+  }
+  if (entry.type === "custom" && entry.customType === START_ENTRY) {
+    const run = isObject(entry.data) ? entry.data.run : undefined;
+    return typeof run === "string" ? run : undefined;
+  }
+}
+
+/** The comrades a session entry says the agent stopped: a `comrades` call's row, or a stop entry. */
+export function stoppedIn(entry: SessionEntry): number[] {
+  const saved =
+    entry.type === "message" &&
+    entry.message.role === "toolResult" &&
+    entry.message.toolName === "comrades"
+      ? entry.message.details
+      : entry.type === "custom" && entry.customType === STOP_ENTRY
+        ? entry.data
+        : undefined;
+  return isObject(saved) && Array.isArray(saved.stopped)
+    ? saved.stopped.filter((id): id is number => typeof id === "number")
+    : [];
 }
 
 /** A background comrade's start row. Older versions numbered only those, and saved no session. */

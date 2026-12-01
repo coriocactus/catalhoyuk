@@ -28,6 +28,7 @@ import {
   notRunning,
   record,
   type Saved,
+  stoppedIn,
 } from "./details.ts";
 import { cleanTitle } from "./request.ts";
 import type { Channel, Progress } from "./run.ts";
@@ -171,12 +172,7 @@ export function createRows(deps: RowsDeps) {
           entry.message.toolCallId === toolCallId;
         continue;
       }
-      if (
-        entry.type === "message" &&
-        entry.message.role === "toolResult" &&
-        entry.message.toolName === "comrades" &&
-        (entry.message.details as { stopped?: number[] } | undefined)?.stopped?.includes(id)
-      ) {
+      if (stoppedIn(entry).includes(id)) {
         return "stopped";
       }
       if (entry.type !== "custom_message" || entry.customType !== MESSAGE) {

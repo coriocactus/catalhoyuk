@@ -18,7 +18,15 @@ import {
   HOLD,
 } from "./background.ts";
 import { conversation, type Numbers, sessionFile } from "./conversation.ts";
-import { type Details, emptyProgress, live, type Steer, summary } from "./details.ts";
+import {
+  type Details,
+  emptyProgress,
+  live,
+  START_ENTRY,
+  type Start,
+  type Steer,
+  summary,
+} from "./details.ts";
 import {
   cleanTitle,
   modelDescription,
@@ -221,6 +229,14 @@ export function registerComrade(deps: ToolDeps): void {
     };
   }
 
+  /**
+   * Records in the session that a run starts, with what a later run needs to continue the
+   * comrade or resume it. The call's row would record it too, but a call from a codemode script
+   * leaves only the script's result. A run goes on without the entry if it cannot be saved.
+   */
+  const recordStart = (details: Details & { id: number }, run: string) =>
+    quietly(() => pi.appendEntry<Start>(START_ENTRY, { ...details, run }));
+
   let models = modelDescription();
   let tools = toolsDescription();
   const tool = defineTool({
@@ -304,6 +320,14 @@ export function registerComrade(deps: ToolDeps): void {
       };
       if (inBackground) {
         const job = background.start(request, id, toolCallId, toolCallId, taskLine(params.task));
+        const details = {
+          ...summary(request, job.progress),
+          id: job.id,
+          task: job.task,
+          background: true,
+          started: job.started,
+        };
+        recordStart(details, toolCallId);
         const value: ScriptValue = { number: job.id, background: true };
         return {
           content: [
@@ -312,13 +336,7 @@ export function registerComrade(deps: ToolDeps): void {
               text: `Comrade #${job.id} started in the background. Keep working. Its answer will arrive as a [comrade #${job.id} …] message, between your tool calls while you work or in a new turn if you have finished, so there is no need to check on it. Stop it with the comrades tool if you no longer need it.`,
             },
           ],
-          details: {
-            ...summary(request, job.progress),
-            id: job.id,
-            task: job.task,
-            background: true,
-            started: job.started,
-          },
+          details,
           structuredContent: value,
         };
       }
@@ -327,6 +345,7 @@ export function registerComrade(deps: ToolDeps): void {
       // Its run record says this Pi runs it, so no other Pi continues it meanwhile. Its result is
       // in the session once the call returns, so the run record goes then.
       quietly(() => saveRun(request.session, launched(request, toolCallId, false, began)));
+      recordStart({ ...summary(request, emptyProgress()), id, started: began }, toolCallId);
       const watch = follow(request.session, toolCallId);
       const channel = new Channel();
       const running: ForegroundRun = {

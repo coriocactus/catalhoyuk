@@ -78,6 +78,8 @@ A codemode script reads the same as fields, in place of the text. `tools.comrade
 
 A run that failed, timed out, or was stopped still resolves, with its `ending`: Pi's codemode resolves a call on failure too when the tool returns its fields, so a script checks `ending` instead of catching. A call refused before any run, such as one naming an unknown model or a missing file, or a background run past the limit, rejects with the reason the model would read. A background start resolves to `{ number, background: true }`, and a steer to `{ number, steered: true }`. Pi hands the fields to the script only: the session keeps the text.
 
+A comrade that a script starts is continued with `to`, and resumed after Pi exits, as one started directly. Pi saves the script's result in the session in place of each call's, so Comrade finds the comrade from its start entry (see [Follow-ups](#follow-ups)).
+
 `tools.comrades({})` resolves to `{ running: [{ number, title, doing, cost, seconds }], ended: [{ number, title, ending, cost, seconds }] }`, `ended` being the runs whose answers are on their way, and with `stop` to `{ stopped, missing }`: the numbers it stopped, and those no running comrade had.
 
 Both tools declare hints, with the meaning of MCP's tool annotations, for an extension that confirms calls before they run. `comrade` declares the cautious ones, which Pi also assumes of a tool that declares none: given `edit`, `write`, or `bash`, a comrade can do anything they can, and it reaches a model provider's API. `comrades` changes nothing but this Pi's runs, keeps a stopped comrade's conversation, and stopping a comrade twice does no more than once.
@@ -87,6 +89,8 @@ Both tools declare hints, with the meaning of MCP's tool annotations, for an ext
 Each comrade's conversation is a Pi session file beside the caller's session. For the session `~/.pi/agent/sessions/<cwd>/<stamp>_<id>.jsonl`, comrade #3 is `<stamp>_<id>.comrades/comrade-3.jsonl`. When the caller's session is not saved, conversations go in `$TMPDIR/pi-comrades/<session id>/`. Comrade creates these directories readable by the user only. Pi's session lists ignore the subdirectory. A row never prints the file, but `pi --session <file>` opens it, and an expanded row reads what the comrade did from it.
 
 A call with `to: N` runs Pi again on comrade #N's file, with `task` as the next message. The comrade still has its first task, its attached files, what it read, and what it answered, so the caller sends only the new message: a correction, a question about the answer, or the next step. The comrade keeps its model, thinking level, and tools unless the call passes others, which then become its own. It always runs in its own directory: Pi takes a conversation's directory from its file, whatever directory it is started in, so the follow-up runs there, with the trust that directory gets. `files`, `output`, `timeout`, and `background` apply to that run as usual. The follow-up's row shows that run alone, and a background follow-up's answer arrives as another `[comrade #N …]` delivery.
+
+Comrade finds comrade #N on the current branch of the caller's session. When a call starts a run, Comrade adds a start entry to the session, which holds the comrade's number, its conversation, and its settings. Pi saves the entry with the branch and never sends it to the model, and the thread does not show it. A call's row holds the same details, but only a call made directly leaves a row: a call from a codemode script leaves the script's result instead. In a session saved before Comrade added start entries, a comrade is found from its row.
 
 ### After an interrupted run
 
@@ -133,7 +137,7 @@ With `background: true` the call returns at once with the comrade's number, and 
 
 A caller's turn ends as usual while its background runs go on, so `/reload` and anything else that waits for the turn is never held up. An answer that arrives once the turn has ended starts a new turn to handle it.
 
-- **Listing and stopping.** `comrades` tells the caller the runs in progress by number and title, with what each is doing and its cost so far, and a total when there are several, since background costs are not in the session's totals. Under them, it names each run that has ended whose answer the session does not hold yet, as finished or failed with its answer on its way, so the caller never takes an answer queued behind its calls for lost. `comrades` with `stop: [N]` stops runs the caller no longer needs: the call waits for them to exit, and no delivery arrives for them. `/comrades` puts the runs in progress at the end of the thread for you (see [Listings](#listings)), and `/comrades stop <n|all>` stops them. When you stop a comrade, the caller is told without a turn starting.
+- **Listing and stopping.** `comrades` tells the caller the runs in progress by number and title, with what each is doing and its cost so far, and a total when there are several, since background costs are not in the session's totals. Under them, it names each run that has ended whose answer the session does not hold yet, as finished or failed with its answer on its way, so the caller never takes an answer queued behind its calls for lost. `comrades` with `stop: [N]` stops runs the caller no longer needs: the call waits for them to exit, and no delivery arrives for them. A stop entry in the session records the stop, also when a script made the call, so the session's next start does not resume them. `/comrades` puts the runs in progress at the end of the thread for you (see [Listings](#listings)), and `/comrades stop <n|all>` stops them. When you stop a comrade, the caller is told without a turn starting.
 - **Limits.** At most four background runs go on at once, or as many as `PI_COMRADE_MAX_BACKGROUND` says, a whole number of at least 1. Any other value is told once, as a warning, and the limit stays four. A background run's `timeout` still applies, and one that runs out is delivered as `failed`.
 - **`/reload`.** Background runs keep going, and the reloaded extension delivers their answers, including any that finished during the reload.
 - **Leaving the session.** Quitting Pi, `/new`, `/resume`, and `/fork` stop the runs and wait for their Pis to exit. Each Pi records the calls it interrupted as it stops. A run that ends only once the next session has started, as one whose Pi is slow to exit after answering can, still belongs to its own session: when that session next starts, it delivers the answer, or resumes the run if it was interrupted.
@@ -156,7 +160,7 @@ In the terminal, once the caller has settled and stayed idle for one second, sav
 
 ### Reconciling
 
-When the session starts again, in the terminal or under a client that holds Pi open, Comrade reconciles each background run on the current branch that never answered, without starting a turn:
+When the session starts again, in the terminal or under a client that holds Pi open, Comrade reconciles each background run on the current branch that never answered, as its start entry or its row shows it, without starting a turn:
 
 | The run | What happens |
 | --- | --- |
@@ -379,7 +383,7 @@ Once the runs have ended, the newest listing says how:
 | `transcripts.ts` | What each run did, for its row, built as the run's messages arrive. |
 | `thoughts.ts` | What counts as a titled thought, which a running row says. |
 | `work.ts` | What a comrade did, folded into counts by kind and the calls worth naming. |
-| `details.ts` | Run details: what the session keeps of each row. |
+| `details.ts` | Run details: what the session keeps of each row, and the entries that record each run's start and each stop. |
 | `widget.ts` | The widget above the editor. |
 | `pi.ts`, `session.ts` | The Pi a comrade runs and the watch on its host, and what every part knows of the open session. |
 

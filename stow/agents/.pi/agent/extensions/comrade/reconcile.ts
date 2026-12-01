@@ -13,6 +13,8 @@ import {
   emptyProgress,
   record,
   savedFace,
+  startIn,
+  stoppedIn,
   summary,
 } from "./details.ts";
 import type { deliveries, Outbox } from "./outbox.ts";
@@ -56,38 +58,27 @@ export interface Pending {
 /**
  * The background runs on this branch that never answered, by comrade. A comrade can run in the
  * background more than once, so each run is matched in order, and by its id where both have one.
+ * A run's start is its call's row, its start entry, or both: a call from a script leaves no row.
  */
 export function pendingRuns(branch: SessionEntry[]): Map<number, Pending> {
   const pending = new Map<number, Pending>();
   for (const entry of branch) {
     // Comrades the agent stopped send no message; their stop is the record.
-    if (
-      entry.type === "message" &&
-      entry.message.role === "toolResult" &&
-      entry.message.toolName === "comrades"
-    ) {
-      const stopped = (entry.message.details as { stopped?: number[] } | undefined)?.stopped;
-      for (const id of stopped ?? []) {
-        pending.delete(id);
-      }
-      continue;
+    for (const id of stoppedIn(entry)) {
+      pending.delete(id);
     }
     const details = record(entry);
     if (details?.id === undefined) {
       continue;
     }
     const id = details.id;
-    if (entry.type === "message" && entry.message.role === "toolResult") {
+    if (entry.type !== "custom_message") {
       if (details.steered) {
         continue;
       }
       if (backgroundStart(details)) {
-        pending.set(id, {
-          run: entry.message.toolCallId,
-          row: entry.message.toolCallId,
-          task: details.task ?? "",
-          details,
-        });
+        const run = startIn(entry);
+        pending.set(id, { run, row: run, task: details.task ?? "", details });
       }
       // A later run in the foreground continued its conversation.
       else {

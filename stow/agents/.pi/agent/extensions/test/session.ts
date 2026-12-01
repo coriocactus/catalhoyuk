@@ -71,6 +71,8 @@ export interface SessionOptions {
   mode?: ExtensionContext["mode"];
   /** The UI extensions reach: `quietUi` with these members replaced. */
   ui?: Partial<ExtensionUIContext>;
+  /** A session that quit, opened again from its file in its project, as `pi --session` does. */
+  reopen?: Session;
 }
 
 export interface Session {
@@ -79,6 +81,8 @@ export interface Session {
   model: ReturnType<typeof ai.fauxProvider>;
   /** The project directory the session works in. */
   cwd: string;
+  /** Quits as Pi's runtime does on exit. A session still open quits when the test ends. */
+  quit: () => Promise<void>;
 }
 
 /**
@@ -88,11 +92,14 @@ export interface Session {
  */
 export async function startSession(t: TestContext, options: SessionOptions = {}): Promise<Session> {
   const { paths = [], factories = [], codemode = false, mode = "tui", settings = {} } = options;
+  const { reopen } = options;
   const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-session-")));
   const agentDir = join(root, "agent");
-  const cwd = join(root, "project");
+  const cwd = reopen?.cwd ?? join(root, "project");
   mkdirSync(agentDir);
-  mkdirSync(cwd);
+  mkdirSync(cwd, { recursive: true });
+  const file = reopen?.session.sessionManager.getSessionFile();
+  assert(!reopen || file, "a session to open again was saved to a file");
   const model = ai.fauxProvider({ provider: "offline", models: [{ id: "model" }] });
   const settingsManager = core.SettingsManager.inMemory({
     ...(codemode ? { defaultTools: ["+codemode"] } : {}),
@@ -121,19 +128,29 @@ export async function startSession(t: TestContext, options: SessionOptions = {})
     agentDir,
     resourceLoader,
     settingsManager,
-    sessionManager: core.SessionManager.create(cwd, join(root, "sessions")),
+    sessionManager: file
+      ? core.SessionManager.open(file)
+      : core.SessionManager.create(cwd, join(root, "sessions")),
     model: model.getModel(),
   });
   // Quit as Pi's runtime does on exit, which a bare session leaves to its host: Pi stops, then
   // extensions see the session shut down.
+  let quitting: Promise<void> | undefined;
+  const quit = () => {
+    quitting ??= (async () => {
+      await session.abort();
+      await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
+      session.dispose();
+    })();
+    return quitting;
+  };
+  // Its files stay until the test ends, for a session that opens them again.
   t.after(async () => {
-    await session.abort();
-    await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
-    session.dispose();
+    await quit();
     rmSync(root, { recursive: true, force: true });
   });
   await session.bindExtensions({ mode, uiContext: { ...quietUi(), ...options.ui } });
-  return { session, model, cwd };
+  return { session, model, cwd, quit };
 }
 
 /** Resolves once `ready` holds, checking every 10ms; fails with `what` after `ms`. */

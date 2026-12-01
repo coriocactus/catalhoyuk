@@ -23,7 +23,16 @@ import {
   hostedUsage,
 } from "./background.ts";
 import { createNumbers } from "./conversation.ts";
-import { type Delivery, LISTING, type Listing, MESSAGE, notRunning, record } from "./details.ts";
+import {
+  type Delivery,
+  LISTING,
+  type Listing,
+  MESSAGE,
+  notRunning,
+  record,
+  STOP_ENTRY,
+  type Stop,
+} from "./details.ts";
 import { createOutbox, deliveries } from "./outbox.ts";
 import { currentPi, hostOf, watchHost } from "./pi.ts";
 import { createReconciler, pendingRuns } from "./reconcile.ts";
@@ -362,6 +371,12 @@ function registerList(pi: ExtensionAPI, background: Background, rows: Rows) {
       for (const job of stopping) {
         job.stoppedBy = "agent";
         job.controller.abort();
+      }
+      // No message arrives for them, so the session records the stop, or its next start would
+      // resume them. The call's row would record it too, but a call from a script leaves none.
+      if (stopping.length) {
+        const stop: Stop = { stopped: stopping.map((job) => job.id) };
+        quietly(() => pi.appendEntry<Stop>(STOP_ENTRY, stop));
       }
       await Promise.all(stopping.map((job) => job.done));
       const missing = ids.filter((id) => !stopping.some((job) => job.id === id));

@@ -12,6 +12,7 @@ import { ai, script, scriptReturns, startSession, until, userTexts } from "../..
 import { standIn } from "./fixture.ts";
 
 const { register } = await load<typeof import("../index.ts")>("../index.ts", import.meta.url);
+const runs = await load<typeof import("../runs.ts")>("../runs.ts", import.meta.url);
 
 /** Comrade, whose comrades the stand-in runs, each playing the scenario named when it starts. */
 const comrade = (scenario: { name: string }) => (pi: ExtensionAPI) =>
@@ -93,6 +94,75 @@ test("a codemode script reads a comrade's run as fields, and its failure too", a
     idempotentHint: true,
     openWorldHint: false,
   });
+});
+
+test("a comrade a codemode script started is continued with to: N from another script", async (t) => {
+  const { session, model } = await startSession(t, {
+    codemode: true,
+    factories: [comrade({ name: "echo" })],
+  });
+  model.setResponses([
+    script(`return await tools.comrade({ title: "Echo", task: "Say what reached you" });`),
+    script(`return await tools.comrade({ title: "Echo", task: "And now this", to: 1 });`),
+    ai.fauxAssistantMessage("Done."),
+  ]);
+  await session.prompt("Run a comrade, then continue it");
+  const [first, second] = scriptReturns(session) as Record<string, unknown>[];
+  assert.equal(first.number, 1);
+  assert.equal(second.number, 1);
+  assert.equal(second.ending, "finished");
+  assert.deepEqual(JSON.parse(String(second.answer)).history, ["Say what reached you"]);
+  // Pi saved the scripts' results, and no row of either call.
+  const rows = session.sessionManager
+    .getBranch()
+    .filter((entry) => entry.type === "message" && entry.message.role === "toolResult");
+  assert.deepEqual(
+    rows.map(
+      (entry) => entry.type === "message" && "toolName" in entry.message && entry.message.toolName,
+    ),
+    ["codemode", "codemode"],
+  );
+});
+
+test("a background comrade a codemode script started is resumed when its session opens again", async (t) => {
+  const scenario = { name: "hang" };
+  const first = await startSession(t, { codemode: true, factories: [comrade(scenario)] });
+  first.model.setResponses([
+    script(
+      `return await tools.comrade({ title: "Survey", task: "Survey the parser", background: true });`,
+    ),
+    ai.fauxAssistantMessage("It runs."),
+  ]);
+  await first.session.prompt("Start a comrade from a script");
+  const file = first.session.sessionManager.getSessionFile() ?? "";
+  const conversation = join(file.replace(/\.jsonl$/u, ".comrades"), "comrade-1.jsonl");
+  await until(() => runs.readRuns(conversation)[0]?.phase === "asked", "the comrade starting");
+  // Pi exits, and stops its comrade.
+  await first.quit();
+
+  scenario.name = "echo";
+  const again = await startSession(t, {
+    codemode: true,
+    factories: [comrade(scenario)],
+    reopen: first,
+  });
+  again.model.setResponses([ai.fauxAssistantMessage("It answered.")]);
+  const ended = () =>
+    again.session.sessionManager
+      .getEntries()
+      .flatMap((entry) =>
+        entry.type === "custom_message" && entry.customType === "comrade"
+          ? [(entry.details as { id: number; status: string }) ?? {}]
+          : [],
+      );
+  await until(() => ended().length === 2, "the resume, then the answer");
+  assert.deepEqual(
+    ended().map(({ id, status }) => [id, status]),
+    [
+      [1, "resumed"],
+      [1, "finished"],
+    ],
+  );
 });
 
 test("a background answer arrives after the caller settles, starts a turn, and arrives once", async (t) => {
