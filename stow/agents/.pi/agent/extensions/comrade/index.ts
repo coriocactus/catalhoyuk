@@ -4,6 +4,7 @@
 //   tool.ts         the comrade tool: its parameters, what running it does
 //   rows.ts         what each of a comrade's rows shows, listings too; view.ts is how a row looks
 //   background.ts   jobs: the background runs in progress in this Pi
+//   status.ts       the comrade status, which a client that holds Pi open reads
 //   outbox.ts       delivering a background run's answer into the session, at least once
 //   reconcile.ts    at session start, what becomes of background runs that never answered
 //   transcripts.ts  what each run did, for its row
@@ -17,6 +18,8 @@ import {
   backgroundLimit,
   canRunInBackground,
   createBackground,
+  held,
+  hostedUsage,
 } from "./background.ts";
 import { createNumbers } from "./conversation.ts";
 import { type Delivery, LISTING, type Listing, MESSAGE, notRunning, record } from "./details.ts";
@@ -27,6 +30,7 @@ import { createRows, type Rows } from "./rows.ts";
 import { type Channel, type Invocation, NESTED } from "./run.ts";
 import { dropRuns, elsewhere, quietly, readRuns } from "./runs.ts";
 import type { Session } from "./session.ts";
+import { createStatus } from "./status.ts";
 import { registerComrade } from "./tool.ts";
 import { createTranscripts } from "./transcripts.ts";
 import { createWidget } from "./widget.ts";
@@ -51,7 +55,7 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
   // The parts below name each other, so the two that are named first are reached through these.
   const outbox = createOutbox(pi, session, {
     redrawStartRows: (id) => rows.redrawStartRows(id),
-    refreshWidget: () => widget.refresh(),
+    refreshWidget: () => refresh(),
   });
   const background = createBackground({
     pi,
@@ -59,7 +63,8 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
     resolve,
     outbox,
     transcripts,
-    refreshWidget: () => widget.refresh(),
+    refreshWidget: () => refresh(),
+    heard: () => status.heard(),
     limit: cap.limit,
   });
   const { jobs } = background;
@@ -67,6 +72,13 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
     ...background.working(),
     ...outbox.answered.values(),
   ]);
+  // A run leaves the count once the session holds its answer, as it leaves the widget.
+  const status = createStatus(() => jobs.size + outbox.answered.size, hostedUsage);
+  /** The background runs, or the answers on their way, have changed. */
+  const refresh = () => {
+    widget.refresh();
+    status.update();
+  };
   // Rows still at work spin: see shared/spinner.ts. A row that stopped is redrawn once more, at
   // rest, and the timer stops when none is left.
   let outputPad = 1;
@@ -89,7 +101,7 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
   });
   const reconciler = createReconciler(pi, background, outbox);
 
-  pi.on("session_start", (event, ctx) => {
+  pi.on("session_start", async (event, ctx) => {
     session.ui = ctx.ui;
     session.id = ctx.sessionManager.getSessionId();
     session.entries = () => ctx.sessionManager.getEntries();
@@ -107,6 +119,9 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
     if (invalid) {
       ctx.ui.notify(invalid, "warning");
       invalid = undefined;
+    }
+    if (held(ctx.mode)) {
+      status.open(ctx.ui);
     }
     transcripts.started();
     rows.started();
@@ -141,9 +156,14 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
         background.finish(job, job.outcome);
       }
     }
-    widget.refresh();
+    refresh();
     // Pi drew the transcript before this ran, when start rows could not look their runs up.
     rows.redrawStartRows();
+    // Pi handles no RPC command before this returns. A client that holds Pi open restarts it to
+    // resume its runs, so the agent learns they resumed before it reads the client's prompt.
+    if (held(ctx.mode)) {
+      await reconciler.waited();
+    }
   });
 
   // An answer that started a turn is in the session as soon as Pi has taken it, and a stop the
@@ -176,9 +196,11 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
     transcripts.ended();
     session.ui = undefined;
     if (event?.reason === "reload" && session.id !== undefined) {
+      status.close(false);
       return background.park(session.id);
     }
     await background.stop();
+    status.close(true);
   });
 
   pi.registerCommand("comrades", {

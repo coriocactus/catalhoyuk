@@ -192,6 +192,13 @@ Said of a background run whose answer can no longer arrive.
 To decide, when a session starts, what becomes of each background run that never answered.
 _Avoid_: recover, settle
 
+**Hold**:
+A client's promise, made by setting `PI_COMRADE_HOLD`, to keep Pi open in RPC mode while its background runs go on.
+_Avoid_: keep-alive
+
+**Comrade status**:
+What a client that holds Pi open reads: how many background runs it waits for, and what every background run the Pi has hosted has used.
+
 **Run record**:
 What a host notes about a run beside the conversation, so that another Pi can tell who runs it and its answer survives an exit.
 _Avoid_: record

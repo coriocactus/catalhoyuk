@@ -439,12 +439,14 @@ export function addUsage(total: Usage, usage: Partial<Usage> | undefined): void 
   }
 }
 
+/** `onRecord`: the comrade's Pi wrote something, which `onProgress` may not report. */
 export async function run(
   invocation: Invocation,
   request: Request,
   signal: AbortSignal | undefined,
   onProgress: (progress: Progress) => void,
   channel?: Channel,
+  onRecord?: () => void,
 ): Promise<Outcome> {
   const state: Outcome = {
     turns: 0,
@@ -945,6 +947,7 @@ export async function run(
     // Records are split on LF only; the decoder keeps multibyte characters whole across chunks.
     stdout.setEncoding("utf8");
     stdout.on("data", (chunk: string) => {
+      onRecord?.();
       let from = 0;
       for (let end = chunk.indexOf("\n"); end >= 0; end = chunk.indexOf("\n", from)) {
         partial.push(chunk.slice(from, end));

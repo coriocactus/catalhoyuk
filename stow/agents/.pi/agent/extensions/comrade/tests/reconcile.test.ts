@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { load } from "../../test/pi.ts";
-import { fixture } from "./fixture.ts";
+import { fixture, holdOpen } from "./fixture.ts";
 import { conversationOf, cutMidCall, startRow, until } from "./interrupted.ts";
 
 const runs = await load<typeof import("../runs.ts")>("../runs.ts", import.meta.url);
@@ -180,4 +180,26 @@ test("a session start resumes at most PI_COMRADE_MAX_BACKGROUND runs, and leaves
     [[1, "resumed"]],
   );
   assert.deepEqual(again.notices, ["Comrade #2 was not resumed: 1 background comrade is running."]);
+});
+
+test("under a client that holds Pi open, a session's start waits for an outliving run to resume", async (t) => {
+  const { started, session } = await cutMidCall(t);
+  const comrade = outliving(t);
+  runs.saveRun(session, { ...runs.readRuns(session)[0], owner: GONE, child: comrade.pid });
+  holdOpen(t);
+  const again = fixture(t, "echo", { entries: [startRow(started)], mode: "rpc" });
+  // Pi handles no command until the session's start is done: the client's prompt waits.
+  let done = false;
+  const starting = again.pi.event("session_start", { reason: "startup" }, again.ctx);
+  void starting.then(() => {
+    done = true;
+  });
+  await new Promise((wake) => setTimeout(wake, 1200));
+  assert.equal(done, false, "not while the Pi of its interrupted run runs");
+  assert.equal(again.sent.length, 0);
+  comrade.kill();
+  await starting;
+  assert.equal(delivery(again.sent[0]).status, "resumed");
+  assert.equal(again.statuses.at(-1)?.running, 1);
+  await again.delivered(2);
 });

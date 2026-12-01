@@ -10,7 +10,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { reasonOf, respond, type ScriptValue, scripted, scriptValue } from "./answer.ts";
-import { atLimit, type Background, canRunInBackground, FOREGROUND } from "./background.ts";
+import { atLimit, type Background, canRunInBackground, HOLD } from "./background.ts";
 import { conversation, type Numbers, sessionFile } from "./conversation.ts";
 import { type Details, emptyProgress, live, type Steer, summary } from "./details.ts";
 import {
@@ -366,9 +366,10 @@ export function registerComrade(deps: ToolDeps): void {
           isError: true,
         };
       }
-      const why = process.env[FOREGROUND]
-        ? "this Pi's client ends it once it settles, which would cut a background comrade off"
-        : "background comrades need an interactive session";
+      const why =
+        ctx.mode === "rpc"
+          ? `this Pi's client does not set ${HOLD} to keep it open while background comrades run`
+          : "background comrades need an interactive session";
       const note = params.background ? `(Ran in the foreground: ${why}.)\n\n` : "";
       return {
         content: [{ type: "text", text: note + reply.text }],

@@ -105,11 +105,24 @@ export function pendingRuns(branch: SessionEntry[]): Map<number, Pending> {
 export function createReconciler(pi: ExtensionAPI, background: Background, outbox: Outbox) {
   /** The runs checked again later, by comrade. Their session's end ends the wait. */
   const waits = new Map<number, ReturnType<typeof setTimeout>>();
+  /** What waits for those runs to be resumed or left. */
+  const waiting: (() => void)[] = [];
+  const settle = () => {
+    if (!waits.size) {
+      for (const wake of waiting.splice(0)) {
+        wake();
+      }
+    }
+  };
+  /** Resolves once no run is checked again later: each has been resumed or left by then. */
+  const waited = () =>
+    waits.size ? new Promise<void>((wake) => waiting.push(wake)) : Promise.resolve();
   pi.on("session_shutdown", () => {
     for (const wait of waits.values()) {
       clearTimeout(wait);
     }
     waits.clear();
+    settle();
   });
 
   const lost = (id: number, pending: Pending, why?: string) => {
@@ -325,8 +338,7 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
     }
     const session = pending.details.session;
     clearTimeout(waits.get(id));
-    const wait = setTimeout(() => {
-      waits.delete(id);
+    const check = () => {
       // The comrade moved on meanwhile, continued here or resumed by another Pi: not ours now.
       const now = session
         ? readRuns(session).find((item) => item.run === outliving.run)
@@ -346,6 +358,11 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
           // A context gone stale: the session's next start reconciles it.
         }
       }
+    };
+    const wait = setTimeout(() => {
+      waits.delete(id);
+      check();
+      settle();
     }, OUTLIVED_MS);
     wait.unref();
     waits.set(id, wait);
@@ -427,5 +444,5 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
     }
   };
 
-  return { reconcile };
+  return { reconcile, waited };
 }

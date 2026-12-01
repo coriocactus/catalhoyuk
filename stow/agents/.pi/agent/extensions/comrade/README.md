@@ -138,8 +138,8 @@ A caller's turn ends as usual while its background runs go on, so `/reload` and 
 - **`/reload`.** Background runs keep going, and the reloaded extension delivers their answers, including any that finished during the reload.
 - **Leaving the session.** Quitting Pi, `/new`, `/resume`, and `/fork` stop the runs and wait for their Pis to exit. Each Pi records the calls it interrupted as it stops. A run that ends only once the next session has started, as one whose Pi is slow to exit after answering can, still belongs to its own session: when that session next starts, it delivers the answer, or resumes the run if it was interrupted.
 - **Print and JSON modes.** These exit when the turn ends, before a delivery could arrive, so a `background: true` call there waits in the foreground and says so in its result.
-- **A client that ends Pi once it settles.** comrade, the MCP server, runs Pi in RPC mode for each task and closes it once it settles, which would cut a background run off. It sets `PI_COMRADE_FOREGROUND`, and a `background: true` call then waits in the foreground and says so in its result. Several foreground calls in one message still run in parallel.
-- **Cost.** Pi leaves custom messages out of session usage totals, so a background run's cost shows on its delivery and is not added to the session's totals.
+- **RPC mode.** Pi's `agent_settled` tells an RPC client that Pi will not continue by itself, so a client may close Pi then, which would cut a background run off. In RPC mode a `background: true` call therefore waits in the foreground and says so in its result, unless the client sets `PI_COMRADE_HOLD` to keep Pi open while background runs go on (see [Holding Pi open](#holding-pi-open)). Several foreground calls in one message still run in parallel.
+- **Cost.** Pi leaves custom messages out of session usage totals, so a background run's cost shows on its delivery and is not added to the session's totals. A client that holds Pi open reads it in the comrade status.
 
 ### Run records
 
@@ -156,7 +156,7 @@ In the terminal, once the caller has settled and stayed idle for one second, sav
 
 ### Reconciling
 
-When the session starts again, in the terminal or in RPC mode, Comrade reconciles each background run on the current branch that never answered, without starting a turn:
+When the session starts again, in the terminal or under a client that holds Pi open, Comrade reconciles each background run on the current branch that never answered, without starting a turn:
 
 | The run | What happens |
 | --- | --- |
@@ -170,7 +170,29 @@ When the session starts again, in the terminal or in RPC mode, Comrade reconcile
 
 A resumed run continues in its conversation with its model, thinking level, tools, and directory, and with its call's `output` and `timeout`. If its task never reached the comrade, the task is sent again. Otherwise the comrade reads the note described in [After an interrupted run](#after-an-interrupted-run) and is asked to resume its task and end with its final answer. A `[comrade #N resumed]` message records this. The answer arrives as another `[comrade #N …]` delivery, which does start a turn. Expanded, that delivery shows what both runs did, with the note between them.
 
-A run cannot be resumed when its directory or an attached file is gone, or when it ran before comrades kept run records and its conversation shows no interruption. Runs are resumed up to the limit on background runs, four or `PI_COMRADE_MAX_BACKGROUND`, and the rest wait for the session's next start. Print and JSON modes end with their turn, so nothing is resumed there, and such runs are left for a session that can. Comrade numbers stay unique across the session.
+A run cannot be resumed when its directory or an attached file is gone, or when it ran before comrades kept run records and its conversation shows no interruption. Runs are resumed up to the limit on background runs, four or `PI_COMRADE_MAX_BACKGROUND`, and the rest wait for the session's next start. Print and JSON modes end with their turn, and so may RPC mode without `PI_COMRADE_HOLD`, so nothing is resumed there, and such runs are left for a session that can. Saved answers are still delivered there. Comrade numbers stay unique across the session.
+
+### Holding Pi open
+
+A client that runs Pi in RPC mode, such as comrade, the MCP server, lets its agent run comrades in the background by keeping Pi open while they run. It sets these variables on the Pi it starts:
+
+| Variable | Meaning |
+| --- | --- |
+| `PI_COMRADE_HOLD` | Any non-empty value. The client keeps this Pi open while its background comrades run, and reads them from the comrade status. |
+| `PI_COMRADE_MAX_BACKGROUND` | How many background comrades run at once, a whole number of at least 1. Default 4. It applies in every mode. |
+
+Under the hold, Comrade sends Pi's RPC `setStatus` request with `statusKey` `"comrade"` and a JSON object as its `statusText`:
+
+```json
+{"running":1,"usage":{"input":312000,"output":9000,"cacheRead":250000,"cacheWrite":0,"cost":0.31}}
+```
+
+- **`running`** counts this Pi's background runs that go on, and those that have ended whose answer the session does not hold yet. A run leaves the count only once the session holds its answer. By then Pi's `agent_start` for the turn the answer starts, or the answer's `message_end` in a turn under way, is on standard output ahead of the status.
+- **`usage`** sums the tokens, and the cost in US dollars, of every background run this Pi process has hosted, those still running included. It never goes down while the process lives.
+- **When.** A status goes at once when `running` changes: at the first background start, as each run leaves the count, and with `0` as the last one leaves. Otherwise it goes when the usage changes, or when a background run's Pi writes anything, at most once every five seconds. A comrade at work therefore keeps the status coming. One that runs a long command with no output sends nothing meanwhile.
+- **Closing.** Close Pi only once it has settled and the last status said `"running":0`. An answer that arrives after Pi settled starts a turn, which the status waits for.
+- **Shutdown.** Closing Pi's standard input stops the background comrades. Each gets `SIGTERM`, then `SIGKILL` five seconds later, and Pi waits for them for up to eight seconds, so they are gone before a client's `SIGTERM` at ten seconds. Where comrades ran, a status with `"running":0` and the final usage goes before Pi exits.
+- **Restart.** A Pi started again on the same session resumes each interrupted run once, as [Reconciling](#reconciling) describes, and a Pi that starts while another runs the resumed run leaves it to that Pi. Pi handles no RPC command until its session has started, so the agent reads each `[comrade #N resumed]` message before the client's first prompt. Where the comrade's Pi of an interrupted run is still shutting down, the start waits up to 15 seconds for it.
 
 ## Rows
 
@@ -335,6 +357,7 @@ Once the runs have ended, the newest listing says how:
 | `runs.ts` | Run records. |
 | `resume.ts` | A run as its conversation shows it: interrupted, with the calls that may have taken effect, or finished. |
 | `background.ts` | Jobs: the background runs in progress in this Pi. |
+| `status.ts` | The comrade status, which a client that holds Pi open reads. |
 | `outbox.ts` | Delivering a background run's answer into the session, at least once. |
 | `reconcile.ts` | Reconciling at session start. |
 | `rows.ts` | What each row shows, listings included, and keeping the rows in progress turning. |

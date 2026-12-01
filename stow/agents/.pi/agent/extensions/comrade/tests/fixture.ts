@@ -22,6 +22,7 @@ import { load, type themes, tui } from "../../test/pi.ts";
 const { register } = await load<typeof import("../index.ts")>("../index.ts", import.meta.url);
 
 type Delivery = import("../index.ts").Delivery;
+type Status = import("../status.ts").Status;
 type Sent = Parameters<ExtensionAPI["sendMessage"]>;
 type Command = Parameters<ExtensionAPI["registerCommand"]>[1];
 type Result = Awaited<ReturnType<Tool["execute"]>>;
@@ -48,6 +49,14 @@ export const models = [
 });
 export const current = models[0];
 export const toolNames = ["read", "bash", "edit", "write", "grep", "find", "ls", "codemode"];
+
+/** Runs the rest of a test as under a client that holds Pi open, which sets PI_COMRADE_HOLD. */
+export function holdOpen(t: TestContext) {
+  process.env.PI_COMRADE_HOLD = "1";
+  t.after(() => {
+    delete process.env.PI_COMRADE_HOLD;
+  });
+}
 
 export function fixture(
   t: TestContext,
@@ -85,6 +94,10 @@ export function fixture(
   const renderers = new Map<string, MessageRenderer<Delivery>>();
   const entryRenderers = new Map<string, EntryRenderer>();
   const notices: string[] = [];
+  /** Whether this Pi's client holds it open, as the session starts. */
+  const holding = mode === "rpc" && Boolean(process.env.PI_COMRADE_HOLD);
+  /** The comrade statuses sent, as a client reads them. */
+  const statuses: Status[] = [];
   const api: ExtensionAPI = {
     ...pi.api,
     sendMessage: ((...message: Sent) => {
@@ -134,7 +147,11 @@ export function fixture(
   const working: (string | undefined)[] = [];
   const widgets: (WidgetFactory | undefined)[] = [];
   const ui = {
-    setStatus: () => assert.fail("comrade must not add a footer status"),
+    setStatus: (key: string, text?: string) => {
+      assert.equal(key, "comrade");
+      assert(holding, "only a client that holds Pi open reads a status");
+      statuses.push(JSON.parse(text ?? "null"));
+    },
     notify: (message: string) => void notices.push(message),
     setWorkingMessage: (message?: string) => void working.push(message),
     setWidget: (key: string, content: unknown, options?: { placement?: string }) => {
@@ -226,6 +243,7 @@ export function fixture(
     delivered,
     slash,
     notices,
+    statuses,
     renderers,
     entryRenderers,
     shutdown,

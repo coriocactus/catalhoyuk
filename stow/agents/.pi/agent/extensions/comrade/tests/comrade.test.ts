@@ -18,7 +18,7 @@ import { paint } from "../../shared/colours.ts";
 import { CONTENT_START } from "../../shared/selection.ts";
 import { fake, fakePi, type Tool } from "../../test/fake-pi.ts";
 import { load, themes, tui } from "../../test/pi.ts";
-import { fixture, models, render, standIn, toolNames } from "./fixture.ts";
+import { fixture, holdOpen, models, render, standIn, toolNames } from "./fixture.ts";
 
 const {
   default: install,
@@ -694,6 +694,7 @@ test("only the newest listing follows its runs; an older one is a line of how th
 });
 
 test("/comrades lists background comrades as text outside the terminal", async (t) => {
+  holdOpen(t);
   const { call, slash, notices, entries } = fixture(t, "hang", { mode: "rpc" });
   await call({ task: "first", background: true });
   await call({ task: "second", background: true });
@@ -841,18 +842,22 @@ test("background runs in the foreground where no later message could arrive", as
   assert.equal(sent.length, 0);
 });
 
-test("background runs in the foreground under a client that ends Pi once it settles", async (t) => {
-  process.env.PI_COMRADE_FOREGROUND = "1";
-  t.after(() => {
-    delete process.env.PI_COMRADE_FOREGROUND;
-  });
-  const { call, sent } = fixture(t, "echo", { mode: "rpc" });
+test("in RPC mode, background runs only under a client that holds Pi open", async (t) => {
+  const { call, sent, statuses } = fixture(t, "echo", { mode: "rpc" });
   const result = await call({ task: "✓", background: true });
   assert.match(
     text(result),
-    /^\(Ran in the foreground: this Pi's client ends it once it settles, .*\)\n\n\{"args"/u,
+    /^\(Ran in the foreground: this Pi's client does not set PI_COMRADE_HOLD to keep it open while background comrades run\.\)\n\n\{"args"/u,
   );
   assert.equal(sent.length, 0);
+  assert.deepEqual(statuses, []);
+
+  holdOpen(t);
+  const held = fixture(t, "echo", { mode: "rpc" });
+  const started = await held.call({ task: "✓", background: true });
+  assert.match(text(started), /^Comrade #1 started in the background\./u);
+  const [answer] = await held.delivered(1);
+  assert.match(body(answer), /^\[comrade #1 finished\] /u);
 });
 
 test("the model is always provider/id, and the comrade runs it under that provider", async (t) => {
@@ -2750,6 +2755,7 @@ test("the comrades tool lists runs whose answers are on their way, so none seems
 });
 
 test("no widget where no one could see it", async (t) => {
+  holdOpen(t);
   const { call, widgets, delivered } = fixture(t, "echo", { mode: "rpc" });
   await call({ task: "✓", background: true });
   await delivered(1);
@@ -3418,6 +3424,7 @@ test("a running background comrade's open start row shows its work after /reload
 });
 
 test("outside the terminal, an answer is not sent again after the agent settles", async (t) => {
+  holdOpen(t);
   const { call, delivered, sent, pi, ctx } = fixture(t, "echo", { mode: "rpc" });
   await call({ task: "✓", background: true });
   await delivered(1);
@@ -3586,4 +3593,56 @@ test("without mirage, rows ask for it once, not on every draw", async (t) => {
     render(row);
   }
   assert.equal(asked, 1);
+});
+
+test("a client that holds Pi open reads each run in the status until the session holds its answer", async (t) => {
+  holdOpen(t);
+  const { call, delivered, statuses, entries, pi, ctx } = fixture(t, "echo", { mode: "rpc" });
+  await call({ task: "✓", background: true });
+  const [answer] = await delivered(1);
+  // Ended, with its answer on its way: still counted.
+  assert.deepEqual(
+    statuses.map((status) => status.running),
+    [1],
+  );
+  // Pi takes the answer in: the turn it starts has begun, and the run leaves the count.
+  entries.push(saved(answer));
+  await pi.event("message_end", { message: { role: "custom", customType: "comrade" } }, ctx);
+  await until(() => statuses.at(-1)?.running === 0);
+  const [first] = statuses;
+  const last = statuses.at(-1);
+  assert(last);
+  // Usage counts every run this Pi has hosted, so this run's is what it added.
+  assert.deepEqual(
+    {
+      input: last.usage.input - first.usage.input,
+      output: last.usage.output - first.usage.output,
+      cacheRead: last.usage.cacheRead - first.usage.cacheRead,
+      cacheWrite: last.usage.cacheWrite - first.usage.cacheWrite,
+      cost: Math.round((last.usage.cost - first.usage.cost) * 1000) / 1000,
+    },
+    { input: 200, output: 20, cacheRead: 100, cacheWrite: 0, cost: 0.022 },
+  );
+  // A last status as Pi shuts down, and the usage never went down.
+  await pi.event("session_shutdown", { reason: "quit" }, ctx);
+  assert.deepEqual(statuses.at(-1), last);
+  for (const [i, status] of statuses.entries()) {
+    assert(i === 0 || status.usage.cost >= statuses[i - 1].usage.cost);
+  }
+});
+
+test("a run that ends with its session is counted until Pi exits, and its usage stays", async (t) => {
+  holdOpen(t);
+  const { call, statuses, pi, ctx } = fixture(t, "hang", { mode: "rpc" });
+  await call({ task: "Survey the parser", background: true });
+  await call({ task: "Read the docs", background: true });
+  assert.deepEqual(
+    statuses.map((status) => status.running),
+    [1, 2],
+  );
+  await pi.event("session_shutdown", { reason: "quit" }, ctx);
+  assert.equal(statuses.at(-1)?.running, 0);
+  for (const [i, status] of statuses.entries()) {
+    assert(i === 0 || status.usage.input >= statuses[i - 1].usage.input);
+  }
 });

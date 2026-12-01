@@ -1,5 +1,6 @@
 // Jobs: the background runs in progress in this Pi. A job is what the host holds of a run to
 // follow it, send it messages, and stop it. When it ends, its answer goes to the outbox.
+import type { Usage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { formatCost, formatDuration } from "../shared/format.ts";
 import { Steady } from "../shared/steady.ts";
@@ -7,7 +8,9 @@ import { reasonOf, respond } from "./answer.ts";
 import { type Delivery, emptyProgress, type Listed, live, summary } from "./details.ts";
 import type { Outbox } from "./outbox.ts";
 import {
+  addUsage,
   Channel,
+  emptyUsage,
   type Invocation,
   type Outcome,
   type Progress,
@@ -49,18 +52,21 @@ export const atLimit = (limit: number) =>
   limit === 1 ? "1 background comrade is" : `${limit} background comrades are`;
 
 /**
- * Set by a client that ends Pi once Pi settles, such as comrade, the MCP server, which runs Pi in
- * RPC mode for each task. A background run would be cut off there, so it runs in the foreground.
+ * Set, to any value, by a client of RPC mode that keeps Pi open while its background runs go on,
+ * and reads how many go on from the comrade status (status.ts).
  */
-export const FOREGROUND = "PI_COMRADE_FOREGROUND";
+export const HOLD = "PI_COMRADE_HOLD";
+
+/** Whether this Pi's client keeps it open while its background runs go on. */
+export const held = (mode: string) => mode === "rpc" && Boolean(process.env[HOLD]);
 
 /**
  * Whether a background run can outlive the turn that starts it. Print and JSON modes exit when
- * the agent settles, before a later message could arrive, and so does a client that sets
- * `FOREGROUND`.
+ * the agent settles, before a later message could arrive. In RPC mode, `agent_settled` tells the
+ * client that Pi does nothing more by itself, so only a client that holds Pi open waits for one.
  */
 export function canRunInBackground(mode: string): boolean {
-  return (mode === "tui" || mode === "rpc") && !process.env[FOREGROUND];
+  return mode === "tui" || held(mode);
 }
 /**
  * How long leaving a session waits for its comrades to stop: past the SIGKILL that ends them and
@@ -100,9 +106,35 @@ export interface Job {
  * keyed by session id, and the reloaded one adopts them. Bump the key if `Job` changes.
  */
 const PARKED = Symbol.for("comrade.parked-jobs.v1");
-const global = globalThis as { [PARKED]?: Map<string, Job[]> };
+/**
+ * What the background runs this Pi process has hosted have used: those that ended, and those
+ * still going, which outlive /reload. It never goes down. Bump the key if its shape changes.
+ */
+const HOSTED = Symbol.for("comrade.hosted-usage.v1");
+const global = globalThis as {
+  [PARKED]?: Map<string, Job[]>;
+  [HOSTED]?: { ended: Usage; going: Set<Job> };
+};
 global[PARKED] ??= new Map();
 const parked = global[PARKED];
+global[HOSTED] ??= { ended: emptyUsage(), going: new Set() };
+const hosted = global[HOSTED];
+
+/** A job's run has ended: what it used moves to the runs that ended. */
+const retire = (job: Job, usage: Usage) => {
+  if (hosted.going.delete(job)) {
+    addUsage(hosted.ended, usage);
+  }
+};
+
+/** What every background run this Pi process has hosted has used, those going included. */
+export function hostedUsage(): Usage {
+  const total = structuredClone(hosted.ended);
+  for (const job of hosted.going) {
+    addUsage(total, job.progress.usage);
+  }
+  return total;
+}
 
 export interface BackgroundDeps {
   pi: ExtensionAPI;
@@ -112,6 +144,8 @@ export interface BackgroundDeps {
   outbox: Outbox;
   transcripts: Transcripts;
   refreshWidget: () => void;
+  /** A background run's Pi wrote a record: it is still at work. */
+  heard: () => void;
   /** How many background comrades may run at once. */
   limit: number;
 }
@@ -338,6 +372,7 @@ export function createBackground(deps: BackgroundDeps) {
       owner: finish,
     };
     jobs.set(job.id, job);
+    hosted.going.add(job);
     refreshWidget();
     quietly(() => saveRun<Delivery>(request.session, launched(request, run, true, started)));
     const watch = follow(request.session, run);
@@ -351,13 +386,17 @@ export function createBackground(deps: BackgroundDeps) {
         job.progress = update;
       },
       job.channel,
+      deps.heard,
     )
       .then((outcome) => {
         job.outcome = outcome;
+        retire(job, outcome.usage);
         job.owner?.(job, outcome);
       })
       .catch((error: unknown) => {
+        retire(job, job.progress.usage);
         jobs.delete(job.id);
+        refreshWidget();
         session.ui?.notify(
           `comrade #${job.id}: ${error instanceof Error ? error.message : error}`,
           "error",
@@ -372,6 +411,10 @@ export function createBackground(deps: BackgroundDeps) {
     parked.delete(sessionId);
     for (const job of adopted) {
       jobs.set(job.id, job);
+      // Counted from here, should the extension that started it not have counted it.
+      if (!job.outcome) {
+        hosted.going.add(job);
+      }
       job.owner = finish;
       // Parked under this session's id, which a /reload keeps.
       job.sessionId ??= sessionId;
