@@ -41,6 +41,8 @@ Commit as you go: commit each logical change on its own with `jj commit -m` as s
 <type>(<scope>): <summary>
 ```
 
+Use this form even where a repository's older commits use another style.
+
 - Type: `feat` for a new feature or behavior, `fix` for a bug fix, `docs` for docs and comments only, `test` for tests only, `refactor` for a code change that keeps the behavior, `perf` for a change that makes it faster, `build` for the build and its dependencies, and `chore` for anything else.
 - Scope: the part of the repository that the change is in, from the project's own list if it has one. Leave the scope out when the change spans several parts.
 - Summary: start with a verb in the imperative and in lowercase, such as "add", not "added" or "adds". Do not end with a period.
