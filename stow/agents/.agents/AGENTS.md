@@ -28,6 +28,11 @@ Search for files from the project's folder, or from a specific folder that you k
 - Run the project's formatter, linter, and tests, as its docs say, and fix what they find.
 - Do not run checks that cost money, such as tests against a paid model, unless the user asks.
 
+## Do not hard-code
+
+- Keep values that belong to the user or to one machine out of code, tests, docs, and defaults. Put them in the user's settings, and use neutral examples in the repository.
+- Use another tool only through the commands, interfaces, and files that it publishes. Do not load its internal files by path, and do not copy values from its code.
+
 ## Write short commit messages in Conventional Commits style
 
 Commit as you go: commit each logical change on its own with `jj commit -m` as soon as it passes its checks, not in one batch at the end. Write the message in this form:
@@ -61,7 +66,7 @@ Do not leave a workspace behind. Your commits stay in the repository after the w
 
 ## Start every file with a short summary
 
-Open each file you create or change with one plain sentence that says what the file is for. Tools that list a project, such as comrade's `list_files`, show that sentence next to the file's name.
+Open each file you create or change with one plain sentence that says what the file is for. Tools that list a project show that sentence next to the file's name.
 
 - Rust: a `//!` comment at the top.
 - Python: the module docstring.
@@ -76,3 +81,4 @@ Keep the first sentence short, under 80 characters if you can, because the list 
 - Keep each doc in one Diátaxis mode: a tutorial, a how-to guide, reference, or explanation.
 - Write short sentences to the reader as "you". Do not use semicolons, dashes as punctuation, or Latin abbreviations.
 - Treat tool descriptions, help text, and messages that users read as product text. Change them only when the behavior changes.
+- Write a rule or an instruction for agents in general terms, so that it holds wherever it applies. Leave out narrow examples, quoted phrases, named systems and folders, and exceptions that nobody asked for. An agent repeats a quoted phrase word for word, and reads an example as the whole rule.
