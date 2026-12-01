@@ -1,0 +1,59 @@
+# Ground rules for agents
+
+These rules apply in every project. A project's own AGENTS.md adds to them, and wins where the two differ.
+
+## Make changes in a jj workspace
+
+The user and other agents may work in the same folder at the same time. In a jj repository, before you change any file, create a jj workspace of your own. A task that only reads needs no workspace.
+
+1. Pick a short name for the change, such as `task-model`.
+2. Create the workspace next to the project's folder, named after the folder and the change.
+
+	```sh
+	jj workspace add ../<folder>-task-model
+	```
+
+3. Do all of the work in that workspace. Your shell may start each command in the project's folder, so put `cd ../<folder>-task-model &&` in front of every command, and give file tools paths inside the workspace.
+
+Use jj for every change to history. In a repository that jj shares with git, do not run `git commit`, `git branch`, `git checkout`, or `git worktree`. In a repository without jj, follow the project's own rules.
+
+## Check the change before you commit
+
+- Run the project's formatter, linter, and tests, as its docs say, and fix what they find.
+- Do not run checks that cost money, such as tests against a paid model, unless the user asks.
+
+## Write short commit messages in Conventional Commits style
+
+Commit each logical change on its own with `jj commit -m`, unless the project says not to commit without asking. Write the message in this form:
+
+```
+<type>(<scope>): <summary>
+```
+
+- Type: `feat` for a new feature or behavior, `fix` for a bug fix, `docs` for docs and comments only, `test` for tests only, `refactor` for a code change that keeps the behavior, `perf` for a change that makes it faster, `build` for the build and its dependencies, and `chore` for anything else.
+- Scope: the part of the repository that the change is in, from the project's own list if it has one. Leave the scope out when the change spans several parts.
+- Summary: start with a verb in the imperative and in lowercase, such as "add", not "added" or "adds". Do not end with a period.
+- Length: keep the first line to 50 characters or fewer.
+- Body: leave it out. Add one only when the diff cannot show why the change is needed, in three lines or fewer, wrapped at 72 characters.
+- Breaking changes: put `!` after the type or the scope when the change breaks a config file, a public interface, or an API between parts of the system.
+
+## Remove the workspace when you finish
+
+Do not leave a workspace behind. Your commits stay in the repository after the workspace is gone.
+
+1. Commit all of the work.
+2. Check that `jj status` in the workspace says "The working copy has no changes."
+3. In the project's folder, forget the workspace and delete its folder. jj names the workspace after its folder.
+
+	```sh
+	jj workspace forget <folder>-task-model
+	rm -rf ../<folder>-task-model
+	```
+
+4. Tell the user the change ID of each commit. Do not move the main bookmark or push unless you are told to.
+
+## Write docs and comments in plain English
+
+- Keep each doc in one Diátaxis mode: a tutorial, a how-to guide, reference, or explanation.
+- Write short sentences to the reader as "you". Do not use semicolons, dashes as punctuation, or Latin abbreviations.
+- Treat tool descriptions, help text, and messages that users read as product text. Change them only when the behavior changes.
