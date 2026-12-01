@@ -534,11 +534,11 @@
       "source": "backnotprop/pstack",
       "sourceType": "github",
       "sourceUrl": "https://github.com/backnotprop/pstack.git",
-      "commit": "3d02484fd5f14d624160d7b07cefbffd5e667550",
+      "commit": "a9eca6cadf8a4f78eae1e8979bee5570e3ed89fd",
       "skillPath": "skills/statechart/SKILL.md",
-      "skillFolderHash": "f02f95cb9793ef41802e30fa74c1b8c6f0192639",
+      "skillFolderHash": "e5eb6baff30a90dd48da786ad3005a7f74fe9b86",
       "installedAt": "2026-11-28T13:50:38.972Z",
-      "updatedAt": "2026-11-30T14:48:05.223Z"
+      "updatedAt": "2026-12-01T06:35:51.352Z"
     },
     "swarm": {
       "source": "backnotprop/pstack",
