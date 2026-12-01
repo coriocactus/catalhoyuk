@@ -15,7 +15,7 @@ The user and other agents may work in the same folder at the same time. In a jj 
 
 3. Do all of the work in that workspace. Your shell may start each command in the project's folder, so put `cd ../<folder>-task-model &&` in front of every command, and give file tools paths inside the workspace.
 
-A workspace's work reaches the project only through commits. So in a project that says not to commit without asking, or where a workspace would miss files that git ignores but the work needs, change the files in the shared copy instead, and read each file again just before you edit it, because someone else may be editing it too. In the shared copy, commit only the files you changed, with `jj commit <paths> -m`, because the user may have other changes in it.
+Always work in your own workspace. Never change files in the shared copy, which the user and other agents use. When the work is ready, merge it.
 
 Use jj for every change to history. In a repository that jj shares with git, do not run `git commit`, `git branch`, `git checkout`, or `git worktree`. In a repository without jj, follow the project's own rules.
 
@@ -26,7 +26,7 @@ Use jj for every change to history. In a repository that jj shares with git, do 
 
 ## Write short commit messages in Conventional Commits style
 
-Commit as you go: commit each logical change on its own with `jj commit -m` as soon as it passes its checks, not in one batch at the end. Skip this only where the project says not to commit without asking. Write the message in this form:
+Commit as you go: commit each logical change on its own with `jj commit -m` as soon as it passes its checks, not in one batch at the end. Write the message in this form:
 
 ```
 <type>(<scope>): <summary>
@@ -52,7 +52,7 @@ Do not leave a workspace behind. Your commits stay in the repository after the w
 	rm -rf ../<folder>-task-model
 	```
 
-4. Tell the user the change ID of each commit. Do not move the main bookmark or push unless you are told to.
+4. Merge the work when it is ready: rebase your commits onto main for a linear history, with no merge commits, and move main to the last one. If another agent reviews and merges your work, leave main to it. Tell the user the change ID of each commit. Do not push unless you are told to.
 
 ## Start every file with a short summary
 
