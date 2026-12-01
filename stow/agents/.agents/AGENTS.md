@@ -52,6 +52,18 @@ Do not leave a workspace behind. Your commits stay in the repository after the w
 
 4. Tell the user the change ID of each commit. Do not move the main bookmark or push unless you are told to.
 
+## Start every file with a short summary
+
+Open each file you create or change with one plain sentence that says what the file is for. Tools that list a project, such as comrade's `list_files`, show that sentence next to the file's name.
+
+- Rust: a `//!` comment at the top.
+- Python: the module docstring.
+- Shell and other scripts: a comment on the line after the shebang.
+- Markdown: the first heading.
+- `package.json`, `Cargo.toml`, and `pyproject.toml`: the `description` field.
+
+Keep the first sentence short, under 80 characters if you can, because the list shows only that. Skip files that cannot hold a comment, such as JSON data, lock files, and generated files.
+
 ## Write docs and comments in plain English
 
 - Keep each doc in one Diátaxis mode: a tutorial, a how-to guide, reference, or explanation.
