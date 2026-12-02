@@ -84,7 +84,7 @@ test("a call spins while its task streams in and while it runs, as long as Pi wo
 
 test("the newest listing follows a resumed run by its start row", async (t) => {
   const { call, comrades, pi } = fixture(t, "hang");
-  await call({ task: "Long job", background: true }, undefined, undefined, "start");
+  await call({ task: "Long job" }, undefined, undefined, "start");
   const listed = await comrades({});
   const list = pi.tools.get("comrades");
   assert(list?.renderResult);

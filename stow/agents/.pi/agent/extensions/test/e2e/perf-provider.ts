@@ -156,7 +156,7 @@ export default function (pi: ExtensionAPI) {
             {
               title: "Perf comrade",
               task: "Read the fixture files and report.",
-              ...(turn === 2 ? { background: true } : {}),
+              ...(turn === 1 ? { wait: true } : {}),
             },
           ]);
           return "toolUse";

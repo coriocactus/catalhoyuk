@@ -49,7 +49,7 @@ test("a message for the agent ends a foreground wait, and the comrade goes on in
   const { call, pi, ctx, comrades, delivered, cwd } = fixture(t, "gated");
   const gate = join(cwd, "gate");
   const controller = new AbortController();
-  const waiting = call({ task: gate }, controller.signal);
+  const waiting = call({ task: gate, wait: true }, controller.signal);
   const conversation = join(cwd, "parent.comrades", "comrade-1.jsonl");
   await until(() => runs.readRuns(conversation)[0]?.phase === "asked");
   pi.emit("input", typed("steer"), ctx);
@@ -74,22 +74,27 @@ test("a message for the agent ends a foreground wait, and the comrade goes on in
 
 test("a follow-up message ends the wait too, and one already waiting ends it at once", async (t) => {
   const followUp = fixture(t, "hang");
-  const waiting = followUp.call({ task: "x" });
+  const waiting = followUp.call({ task: "x", wait: true });
   followUp.pi.emit("input", typed("followUp"), followUp.ctx);
   assert.equal(text(await waiting), handed(1));
   await followUp.comrades({ stop: [1] });
 
   // Pi says a message waits behind the agent's calls before the call starts.
   const queued = fixture(t, "hang", { queued: () => true });
-  assert.equal(text(await queued.call({ task: "x" })), handed(1));
+  assert.equal(text(await queued.call({ task: "x", wait: true })), handed(1));
   await queued.comrades({ stop: [1] });
 });
 
 test("another comrade's answer ends a foreground wait", async (t) => {
   const { call, delivered, comrades, cwd } = fixture(t, "gated");
   const gate = join(cwd, "gate");
-  await call({ task: gate, background: true }, undefined, undefined, "first");
-  const waiting = call({ task: "#scenario hang\nWait" }, undefined, undefined, "second");
+  await call({ task: gate }, undefined, undefined, "first");
+  const waiting = call(
+    { task: "#scenario hang\nWait", wait: true },
+    undefined,
+    undefined,
+    "second",
+  );
   writeFileSync(gate, "");
   const [message] = await delivered(1);
   assert.match(String(message[0].content), /^\[comrade #1 finished\] /u);
@@ -101,7 +106,7 @@ test("the wait goes on where no message is queued, or where the comrade could no
   // A message while the agent is idle is not queued behind its calls.
   const idle = fixture(t, "gated");
   const gate = join(idle.cwd, "gate");
-  const waiting = idle.call({ task: gate });
+  const waiting = idle.call({ task: gate, wait: true });
   idle.pi.emit("input", typed(), idle.ctx);
   assert(await stillWaiting(waiting));
   writeFileSync(gate, "");
@@ -110,7 +115,7 @@ test("the wait goes on where no message is queued, or where the comrade could no
   // Print mode ends with the turn, before a later answer could arrive.
   const printed = fixture(t, "gated", { mode: "print", queued: () => true });
   const printGate = join(printed.cwd, "gate");
-  const printing = printed.call({ task: printGate });
+  const printing = printed.call({ task: printGate, wait: true });
   printed.pi.emit("input", typed("steer"), printed.ctx);
   assert(await stillWaiting(printing));
   writeFileSync(printGate, "");
@@ -121,7 +126,7 @@ test("an aborted call stops waiting at once, and its comrade goes on in the back
   const { call, comrades, delivered, cwd } = fixture(t, "gated");
   const gate = join(cwd, "gate");
   const controller = new AbortController();
-  const waiting = call({ task: gate }, controller.signal);
+  const waiting = call({ task: gate, wait: true }, controller.signal);
   const conversation = join(cwd, "parent.comrades", "comrade-1.jsonl");
   await until(() => runs.readRuns(conversation)[0]?.phase === "asked");
   const began = Date.now();
@@ -137,5 +142,8 @@ test("an aborted call stops waiting at once, and its comrade goes on in the back
   const [message] = await delivered(1);
   assert.match(String(message[0].content), /^\[comrade #1 finished\] .*\n\nOpened\./u);
   // A call aborted before it started starts nothing.
-  assert.equal(text(await call({ task: "x" }, controller.signal)), "Comrade #2 stopped.");
+  assert.equal(
+    text(await call({ task: "x", wait: true }, controller.signal)),
+    "Comrade #2 stopped.",
+  );
 });

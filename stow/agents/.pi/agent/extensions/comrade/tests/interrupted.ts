@@ -33,7 +33,7 @@ export const conversationOf = (result: Result) => (result.details as Details).se
 /** A background comrade whose Pi exited mid-call. `params` adds to the call that started it. */
 export async function cutMidCall(t: TestContext, params: Record<string, unknown> = {}) {
   const first = fixture(t, "hang");
-  const started = await first.call({ task: "Survey the parser", background: true, ...params });
+  const started = await first.call({ task: "Survey the parser", ...params });
   const session = conversationOf(started);
   await until(() => runs.readRuns(session)[0]?.phase === "asked");
   // Leaving the session waits for its comrades to stop, and Pi records, as each stops, the

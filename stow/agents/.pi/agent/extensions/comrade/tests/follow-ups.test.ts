@@ -39,7 +39,7 @@ const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 test("a follow-up of a comrade run elsewhere runs there again, untrusted", async (t) => {
   const { call, followUp, remember } = fixture(t, "echo");
   const elsewhere = outside(t);
-  const first = await call({ task: "x", cwd: elsewhere });
+  const first = await call({ task: "x", cwd: elsewhere, wait: true });
   assert(echoed(first).args.includes("--no-approve"));
   remember(first);
   const again = echoed((await followUp({ task: "y", to: 1 }, "again")).result);
@@ -51,7 +51,7 @@ test("a follow-up of a comrade run elsewhere runs there again, untrusted", async
 test("a follow-up runs where its conversation's file says, though its row kept no directory", async (t) => {
   const { call, followUp, remember } = fixture(t, "echo");
   const elsewhere = outside(t);
-  const first = await call({ task: "x", cwd: elsewhere });
+  const first = await call({ task: "x", cwd: elsewhere, wait: true });
   // A row keeps the directory only when it was not the caller's at the time.
   remember({ ...first, details: { ...(first.details as Details), cwd: undefined } });
   const again = echoed((await followUp({ task: "y", to: 1 }, "again")).result);
@@ -62,7 +62,7 @@ test("a follow-up runs where its conversation's file says, though its row kept n
 test("a follow-up naming another directory is refused before anything starts", async (t) => {
   const { call, followUp, remember, cwd } = fixture(t, "echo");
   const elsewhere = outside(t);
-  const first = await call({ task: "x", cwd: elsewhere });
+  const first = await call({ task: "x", cwd: elsewhere, wait: true });
   remember(first);
   const conversation = (first.details as Details).session ?? "";
   const before = readFileSync(conversation, "utf8");
@@ -94,16 +94,16 @@ test("a directory inside the caller's only through a symlink is not trusted", as
   const elsewhere = outside(t);
   symlinkSync(elsewhere, join(cwd, "vendor"));
   mkdirSync(join(cwd, "packages"));
-  const linked = echoed(await call({ task: "x", cwd: "vendor" }));
+  const linked = echoed(await call({ task: "x", cwd: "vendor", wait: true }));
   assert.equal(linked.cwd, elsewhere);
   assert(linked.args.includes("--no-approve"), "no project-local files load from elsewhere");
-  const inside = echoed(await call({ task: "x", cwd: "packages" }));
+  const inside = echoed(await call({ task: "x", cwd: "packages", wait: true }));
   assert(inside.args.includes("--approve"));
 });
 
 test("the directory that holds a session's conversations is the user's alone", async (t) => {
   const { call } = fixture(t, "echo");
-  const result = await call({ task: "x" });
+  const result = await call({ task: "x", wait: true });
   const directory = dirname((result.details as Details).session ?? "");
   assert.equal(statSync(directory).mode & 0o777, 0o700);
 });

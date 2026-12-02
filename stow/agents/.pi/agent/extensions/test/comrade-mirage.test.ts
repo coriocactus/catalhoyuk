@@ -41,7 +41,7 @@ test("with mirage loaded, a comrade's calls are mirage's rows, which open with a
     beside: installMirage,
     settings: { hideThinkingBlock: true },
   });
-  const result = await call({ task: "Check the notes", title: "Check notes" });
+  const result = await call({ task: "Check the notes", title: "Check notes", wait: true });
   const row = opened(tool, result, "Check the notes");
   assert.equal(
     render(row),
@@ -74,7 +74,7 @@ test("Ctrl+T shows a comrade's thinking and splits its groups at it, as Pi's own
     beside: installMirage,
     settings: { hideThinkingBlock: true },
   });
-  const result = await call({ task: "Check the notes" });
+  const result = await call({ task: "Check the notes", wait: true });
   const row = opened(tool, result, "Check the notes");
   const hidden = render(row);
   // Ctrl+T: Pi changes its setting and draws a frame, rendering no tool afresh.

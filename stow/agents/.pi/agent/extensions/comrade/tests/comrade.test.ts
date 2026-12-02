@@ -1,3 +1,4 @@
+// Comrade on a fake Pi, its comrades run by the stand-in: calls, runs, rows, and deliveries.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -68,7 +69,7 @@ const answer = (result: Result) => text(result).replace(RUN, "");
 test("comrade sends the task verbatim as its prompt and the run settings as Pi flags", async (t) => {
   const { call, cwd, updates } = fixture(t, "echo");
   const task = `@notes.md -- $(rm -rf ~) "double" 'single' ✓ é\n  second line`;
-  const result = await call({ task });
+  const result = await call({ task, wait: true });
   assert.equal(result.isError, undefined);
   const echoed = JSON.parse(answer(result));
   assert.equal(echoed.task, task);
@@ -130,6 +131,7 @@ test("explicit settings override the caller's; an empty tool list means no tools
     model: "anthropic/claude-fable-5-1",
     thinking: "low",
     tools: [],
+    wait: true,
   });
   const { args } = JSON.parse(answer(result));
   assert.deepEqual(args.slice(4), [
@@ -166,7 +168,7 @@ test("invalid requests are rejected before anything starts", async (t) => {
 
 test("a long answer is truncated and saved in full beside the comrade's conversation", async (t) => {
   const { call, followUp, cwd, remember } = fixture(t, "long");
-  const result = await call({ task: "x" });
+  const result = await call({ task: "x", wait: true });
   const file = details(result).answer;
   assert.equal(file, join(cwd, "parent.comrades", "comrade-1.answer.md"));
   assert.match(text(result), /^line 1\n/u);
@@ -199,7 +201,7 @@ test("failures are errors that say why", async (t) => {
     ["echo", /^Could not start pi: .*ENOENT/u, { command: "/nonexistent/pi" }],
   ];
   for (const [scenario, message, options] of outcomes) {
-    const result = await fixture(t, scenario, options).call({ task: "✓" });
+    const result = await fixture(t, scenario, options).call({ task: "✓", wait: true });
     assert.equal(result.isError, true, scenario);
     assert.match(answer(result), message, scenario);
     // A script reads the same failure as fields, rather than a rejection.
@@ -214,7 +216,7 @@ test("aborting stops the comrade process where it could not go on without its ca
   const { call } = fixture(t, "hang", { mode: "print" });
   const controller = new AbortController();
   const started = Date.now();
-  const result = await call({ task: "x" }, controller.signal, () => controller.abort());
+  const result = await call({ task: "x", wait: true }, controller.signal, () => controller.abort());
   assert.equal(result.isError, true);
   assert.equal(text(result), "Comrade #1 stopped.");
   assert.deepEqual(
@@ -229,7 +231,7 @@ test("aborting stops the comrade process where it could not go on without its ca
   );
   assert(Date.now() - started < 4000, "stopped by SIGTERM, not the SIGKILL fallback");
   // An already-aborted signal starts nothing.
-  const again = await call({ task: "x" }, controller.signal);
+  const again = await call({ task: "x", wait: true }, controller.signal);
   assert.equal(text(again), "Comrade #2 stopped.");
 });
 
@@ -246,7 +248,7 @@ test("comrades do not offer comrade", () => {
 
 test("a comrade's calls are summarised like mirage's groups, with the ones worth naming", async (t) => {
   const { call } = fixture(t, "busy");
-  const work = details(await call({ task: "✓" })).work;
+  const work = details(await call({ task: "✓", wait: true })).work;
   assert.deepEqual(work?.tallies, [
     { kind: "read", calls: 4, failed: 1, files: 3, added: 0, removed: 0 },
     { kind: "search", calls: 1, failed: 0, files: 0, added: 0, removed: 0 },
@@ -277,6 +279,7 @@ test("one line at rest, three while running, and its work behind Ctrl+O or a cli
   const args = {
     title: "Review the diff",
     task: `Review the diff in ${homedir()}/notes\nwith care`,
+    wait: true,
   };
   const state = {};
   let redraws = 0;
@@ -425,7 +428,7 @@ test("a call Pi never finished, in a session opened again, is still", (t) => {
 test("a row without a title is named by its task's first line, dim", async (t) => {
   const { tool, call } = fixture(t, "echo");
   // A blank title, or a row saved before titles: nothing refuses it.
-  const args = { task: "Two files are attached.\nRead them.", title: " " };
+  const args = { task: "Two files are attached.\nRead them.", title: " ", wait: true };
   const result = await call(args);
   assert.equal(details(result).title, undefined);
   assert.match(
@@ -451,7 +454,7 @@ test("a row without a title is named by its task's first line, dim", async (t) =
 test("the header keeps how it went in view by cutting the title, narrow by dropping the cost", async (t) => {
   const { tool, call } = fixture(t, "echo");
   const args = { task: "✓ ".repeat(80) };
-  const result = await call({ ...args, model: "anthropic/claude-fable-5-1" });
+  const result = await call({ ...args, model: "anthropic/claude-fable-5-1", wait: true });
   const line = tool.renderResult?.(
     result,
     { expanded: false, isPartial: false },
@@ -486,14 +489,22 @@ test("the header keeps how it went in view by cutting the title, narrow by dropp
   assert.match(header(40), /✓… {2}1\.5s ▸$/u);
 });
 
+test("comrade takes wait, and no background parameter", (t) => {
+  const { tool } = fixture(t, "echo");
+  const { properties } = tool.parameters as { properties: Record<string, { type?: string }> };
+  assert.equal(properties.wait?.type, "boolean");
+  assert.equal(properties.background, undefined, "no background parameter, nor an alias");
+});
+
 test("a background comrade returns at once, then its answer arrives and wakes the agent", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "Date"] });
   const { tool, call, delivered, renderers, entries } = fixture(t, "echo");
-  const args = { task: "✓ survey the parser\nin detail", background: true };
+  // Without wait, a call hands its comrade off.
+  const args = { task: "✓ survey the parser\nin detail" };
   const result = await call(args);
   assert.equal(
     text(result),
-    "Comrade #1 started in the background. Keep working. Its answer will arrive as a [comrade #1 …] message, between your tool calls while you work or in a new turn if you have finished, so there is no need to check on it. Stop it with the comrades tool if you no longer need it.",
+    "Comrade #1 started in the background. Its answer will arrive as a [comrade #1 …] message, between your tool calls while you work or in a new turn if you have finished, so there is no need to check on it. Stop it with the comrades tool if you no longer need it.",
   );
   assert.equal(details(result).id, 1);
   assert.deepEqual(fields(result), { number: 1, background: true });
@@ -570,8 +581,8 @@ const click = (component: { handleMouse?: (event: never) => unknown } | undefine
 
 test("/comrades puts background comrades at the end of the thread, live, then as history", async (t) => {
   const { call, slash, delivered, notices, entries, entryRenderers, pi, ctx } = fixture(t, "hang");
-  const first = await call({ task: "first", background: true }, undefined, undefined, "call-1");
-  await call({ task: "second", background: true }, undefined, undefined, "call-2");
+  const first = await call({ task: "first" }, undefined, undefined, "call-1");
+  await call({ task: "second" }, undefined, undefined, "call-2");
   const said = notices.length;
   await slash("");
   assert.equal(notices.length, said, "nothing is said: the rows show it");
@@ -630,8 +641,8 @@ test("/comrades puts background comrades at the end of the thread, live, then as
 
 test("only the newest listing follows its runs; an older one is a line of how they stood", async (t) => {
   const { call, slash, entries, entryRenderers, comrades, delivered, pi } = fixture(t, "hang");
-  const first = await call({ task: "first", background: true }, undefined, undefined, "call-1");
-  await call({ task: "second", background: true }, undefined, undefined, "call-2");
+  const first = await call({ task: "first" }, undefined, undefined, "call-1");
+  await call({ task: "second" }, undefined, undefined, "call-2");
   const renderer = entryRenderers.get("comrades");
   const list = pi.tools.get("comrades");
   assert(renderer && list?.renderResult);
@@ -696,8 +707,8 @@ test("only the newest listing follows its runs; an older one is a line of how th
 test("/comrades lists background comrades as text outside the terminal", async (t) => {
   holdOpen(t);
   const { call, slash, notices, entries } = fixture(t, "hang", { mode: "rpc" });
-  await call({ task: "first", background: true });
-  await call({ task: "second", background: true });
+  await call({ task: "first" });
+  await call({ task: "second" });
   const before = entries.length;
   await slash("");
   assert.equal(entries.length, before, "no transcript to put rows in");
@@ -709,7 +720,7 @@ test("/comrades lists background comrades as text outside the terminal", async (
 
 test("an agent's comrades call reads text; its row shows the runs as their start rows do", async (t) => {
   const { call, comrades, pi, entries } = fixture(t, "hang");
-  const first = await call({ task: "first", background: true });
+  const first = await call({ task: "first" });
   const list = pi.tools.get("comrades");
   assert(list?.renderCall && list.renderResult);
   assert.equal(list.renderShell, "self");
@@ -777,9 +788,14 @@ test("an agent's comrades call reads text; its row shows the runs as their start
 test("at most four background comrades run; shutdown stops them silently", async (t) => {
   const { call, sent, shutdown } = fixture(t, "hang");
   for (let i = 0; i < 4; i++) {
-    await call({ task: `job ${i}`, background: true });
+    await call({ task: `job ${i}` });
   }
-  await assert.rejects(call({ task: "one more", background: true }), /4 background comrades/u);
+  await assert.rejects(
+    call({ task: "one more" }),
+    /^Error: 4 background comrades are already running\. .* Or start this one with wait: true\.$/u,
+  );
+  // One that waits runs beside them.
+  assert.match(answer(await call({ task: "#scenario echo\n✓", wait: true })), /^\{"args"/u);
   shutdown();
   await new Promise((wake) => setTimeout(wake, 300));
   assert.equal(sent.length, 0, "nothing is delivered into a closed session");
@@ -791,9 +807,9 @@ test("PI_COMRADE_MAX_BACKGROUND sets how many background comrades run at once", 
   });
   process.env.PI_COMRADE_MAX_BACKGROUND = "1";
   const one = fixture(t, "hang");
-  await one.call({ task: "job", background: true });
+  await one.call({ task: "job" });
   await assert.rejects(
-    one.call({ task: "one more", background: true }),
+    one.call({ task: "one more" }),
     /^Error: 1 background comrade is already running\./u,
   );
   assert.deepEqual(one.notices, []);
@@ -808,12 +824,9 @@ test("PI_COMRADE_MAX_BACKGROUND sets how many background comrades run at once", 
       `PI_COMRADE_MAX_BACKGROUND is "${value}", not a whole number of at least 1, so at most 4 background comrades run at once.`,
     ]);
     for (let i = 0; i < 4; i++) {
-      await invalid.call({ task: `job ${i}`, background: true });
+      await invalid.call({ task: `job ${i}` });
     }
-    await assert.rejects(
-      invalid.call({ task: "one more", background: true }),
-      /4 background comrades are/u,
-    );
+    await assert.rejects(invalid.call({ task: "one more" }), /4 background comrades are/u);
     invalid.shutdown();
   }
 });
@@ -831,20 +844,21 @@ test("comrades lost when Pi exited are reported, and numbering continues past th
     body(sent[0]),
     "[comrade #7 lost] Survey the parser\n\nPi exited or switched sessions while this comrade ran, so its answer will not arrive.",
   );
-  const result = await call({ task: "✓", background: true });
+  const result = await call({ task: "✓" });
   assert.equal(details(result).id, 9);
 });
 
-test("background runs in the foreground where no later message could arrive", async (t) => {
+test("a call waits where no later message could arrive, and says so unless asked to wait", async (t) => {
   const { call, sent } = fixture(t, "echo", { mode: "print" });
-  const result = await call({ task: "✓", background: true });
+  const result = await call({ task: "✓" });
   assert.match(text(result), /^\(Ran in the foreground: .*\)\n\n\{"args"/u);
+  assert.match(text(await call({ task: "✓", wait: true })), /^\{"args"/u);
   assert.equal(sent.length, 0);
 });
 
 test("in RPC mode, background runs only under a client that holds Pi open", async (t) => {
   const { call, sent, statuses } = fixture(t, "echo", { mode: "rpc" });
-  const result = await call({ task: "✓", background: true });
+  const result = await call({ task: "✓" });
   assert.match(
     text(result),
     /^\(Ran in the foreground: this Pi's client does not set PI_COMRADE_HOLD to keep it open while background comrades run\.\)\n\n\{"args"/u,
@@ -854,7 +868,7 @@ test("in RPC mode, background runs only under a client that holds Pi open", asyn
 
   holdOpen(t);
   const held = fixture(t, "echo", { mode: "rpc" });
-  const started = await held.call({ task: "✓", background: true });
+  const started = await held.call({ task: "✓" });
   assert.match(text(started), /^Comrade #1 started in the background\./u);
   const [answer] = await held.delivered(1);
   assert.match(body(answer), /^\[comrade #1 finished\] /u);
@@ -863,7 +877,7 @@ test("in RPC mode, background runs only under a client that holds Pi open", asyn
 test("the model is always provider/id, and the comrade runs it under that provider", async (t) => {
   const { call } = fixture(t, "echo");
   const flags = async (model: string, thinking?: string) => {
-    const result = await call({ task: "✓", model, thinking });
+    const result = await call({ task: "✓", model, thinking, wait: true });
     const { args } = JSON.parse(answer(result));
     return { args: args.slice(4, args.indexOf("--tools")), shown: details(result).model };
   };
@@ -908,7 +922,7 @@ test("bare or unknown model names are refused, with the names to use", async (t)
     "nope/claude-opus-5-5",
   ]) {
     await assert.rejects(
-      call({ task: "x", model }),
+      call({ task: "x", model, wait: true }),
       new RegExp(
         `^Error: Unknown model "${model}"\\. Pass comrade's model as provider/id, such as anthropic/claude-opus-5-5, anthropic/claude-fable-5-1\\.$`,
         "u",
@@ -922,7 +936,7 @@ test("only the enabled models are allowed, or with no scope, those with credenti
   const scopedRun = fixture(t, "echo", { scoped: [models[1], models[3]] });
   for (const model of ["anthropic/claude-opus-5-5", "openrouter/anthropic/claude-fable-5-1:high"]) {
     await assert.rejects(
-      scopedRun.call({ task: "x", model }),
+      scopedRun.call({ task: "x", model, wait: true }),
       new RegExp(
         `^Error: Model "${model}" is not enabled here, so a comrade cannot use it\\. Enabled: anthropic/claude-fable-5-1, openrouter/google/gemini-4-argon\\.$`,
         "u",
@@ -931,7 +945,7 @@ test("only the enabled models are allowed, or with no scope, those with credenti
     );
   }
   const run = async (call: typeof scopedRun.call, params: Record<string, unknown>) =>
-    JSON.parse(answer(await call({ task: "✓", ...params }))).args.slice(4, 8);
+    JSON.parse(answer(await call({ task: "✓", wait: true, ...params }))).args.slice(4, 8);
   assert.deepEqual(await run(scopedRun.call, { model: "anthropic/claude-fable-5-1:high" }), [
     "--provider",
     "anthropic",
@@ -948,7 +962,7 @@ test("only the enabled models are allowed, or with no scope, those with credenti
 
   const unscoped = fixture(t, "echo", { available: models.slice(0, 2) });
   await assert.rejects(
-    unscoped.call({ task: "x", model: "openrouter/google/gemini-4-argon" }),
+    unscoped.call({ task: "x", model: "openrouter/google/gemini-4-argon", wait: true }),
     /^Error: Model "openrouter\/google\/gemini-4-argon" is not available here, so a comrade cannot use it\. Available: anthropic\/claude-opus-5-5, anthropic\/claude-fable-5-1\.$/u,
   );
   assert.deepEqual(
@@ -1022,7 +1036,9 @@ test("the tools parameter names only the read-only tools active here", async (t)
 
 test("tool patterns must match a tool this Pi has", async (t) => {
   const { call } = fixture(t, "echo");
-  const { args } = JSON.parse(answer(await call({ task: "✓", tools: ["gr*", "bash"] })));
+  const { args } = JSON.parse(
+    answer(await call({ task: "✓", tools: ["gr*", "bash"], wait: true })),
+  );
   assert.deepEqual(args.slice(10, 12), ["--tools", "grep,bash"]);
 });
 
@@ -1031,8 +1047,8 @@ test("the comrades tool lists and stops background comrades, and a stop sends no
   const none = await comrades({});
   assert.equal(text(none), "No background comrades are running.");
   assert.deepEqual(none.structuredContent, { running: [], ended: [] });
-  await call({ task: "first", background: true });
-  await call({ task: "second", background: true });
+  await call({ task: "first" });
+  await call({ task: "second" });
   const listing = await comrades({});
   assert.match(text(listing), /^#1 · first · .*\n#2 · second · .*\n2 running · \$0\.00 so far$/u);
   // A script reads each run as fields.
@@ -1086,7 +1102,7 @@ test("a comrade the agent stopped is not reported lost later", (t) => {
 
 test("background comrades keep running across /reload and report to the reloaded extension", async (t) => {
   const before = fixture(t, "hang", { sessionId: "reloaded" });
-  await before.call({ task: "survives", background: true });
+  await before.call({ task: "survives" });
   before.shutdown("reload");
 
   const after = fixture(t, "hang", {
@@ -1096,14 +1112,14 @@ test("background comrades keep running across /reload and report to the reloaded
   });
   assert.equal(after.sent.length, 0, "still running, so not lost");
   assert.match(text(await after.comrades({})), /^#1 · survives · /u);
-  assert.equal(details(await after.call({ task: "next", background: true })).id, 2);
+  assert.equal(details(await after.call({ task: "next" })).id, 2);
   assert.equal(text(await after.comrades({ stop: [1, 2] })), "Stopped comrade #1, #2.");
   assert.equal(before.sent.length, 0);
 });
 
 test("a comrade that finishes during /reload is delivered once the extension is back", async (t) => {
   const before = fixture(t, "echo", { sessionId: "finished-while-parked" });
-  await before.call({ task: "✓ quick", background: true });
+  await before.call({ task: "✓ quick" });
   before.shutdown("reload");
   const parked = (globalThis as Record<symbol, Map<string, { done: Promise<void> }[]>>)[
     Symbol.for("comrade.parked-jobs.v1")
@@ -1123,7 +1139,7 @@ test("a comrade that finishes during /reload is delivered once the extension is 
 
 test("leaving the session, rather than reloading, stops background comrades", async (t) => {
   const before = fixture(t, "hang", { sessionId: "left" });
-  await before.call({ task: "abandoned", background: true });
+  await before.call({ task: "abandoned" });
   before.shutdown("new");
   const parked = (globalThis as Record<symbol, Map<string, unknown[]>>)[
     Symbol.for("comrade.parked-jobs.v1")
@@ -1150,7 +1166,7 @@ test("a file written and then edited keeps one row for each, as the summary coun
 test("a running comrade spins with Pi's working spinner until its result arrives", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "Date"] });
   const { tool, call } = fixture(t, "echo");
-  const args = { task: "Spin" };
+  const args = { task: "Spin", wait: true };
   const state = {};
   let redraws = 0;
   const context = (isPartial: boolean) =>
@@ -1304,7 +1320,7 @@ test("rows drawn after their session ended, as on a resume, never ask Pi's stale
 
 test("a turn ends while background comrades run, and an answer after it starts a new one", async (t) => {
   const { call, pi, ctx, sent, working, comrades } = fixture(t, "hang");
-  await call({ task: "slow", background: true });
+  await call({ task: "slow" });
   // Nothing holds the turn open: Pi settles it as it would without comrades, so /reload works.
   const started = Date.now();
   await pi.event("agent_before_settle", {}, ctx);
@@ -1317,7 +1333,7 @@ test("a turn ends while background comrades run, and an answer after it starts a
 test("jobs parked for a reload that nothing adopts are stopped", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { call, shutdown } = fixture(t, "hang", { sessionId: "orphaned" });
-  await call({ task: "orphan", background: true });
+  await call({ task: "orphan" });
   shutdown("reload");
   const parked = (globalThis as Record<symbol, Map<string, { done: Promise<void> }[]>>)[
     Symbol.for("comrade.parked-jobs.v1")
@@ -1332,7 +1348,9 @@ test("jobs parked for a reload that nothing adopts are stopped", async (t) => {
 
 test("a provider id may contain a slash", async (t) => {
   const { call } = fixture(t, "echo");
-  const { args } = JSON.parse(answer(await call({ task: "✓", model: "corp/proxy/big-model" })));
+  const { args } = JSON.parse(
+    answer(await call({ task: "✓", model: "corp/proxy/big-model", wait: true })),
+  );
   assert.deepEqual(args.slice(4, 8), ["--provider", "corp/proxy", "--model", "big-model"]);
 });
 
@@ -1385,7 +1403,7 @@ test("files follow the task as <file> blocks, as Pi's @file arguments build them
     ? `~${standIn.slice(homedir().length)}`
     : standIn;
   const files = ["notes.md", fromHome, "./notes.md", "empty.md", "pixel.png"];
-  const result = await call({ task: "✓", tools: [], files });
+  const result = await call({ task: "✓", tools: [], files, wait: true });
   const { args, task, images } = JSON.parse(answer(result));
   assert.deepEqual(args.slice(-2), ["--no-tools", "--approve"], "RPC mode takes no @file");
   // Text inline without its byte-order mark, the empty file skipped, the image attached.
@@ -1431,7 +1449,7 @@ test("missing files, directories and bad output paths are rejected before anythi
 
 test("a run line ends the result for the calling model, and the row does not repeat it", async (t) => {
   const { tool, call } = fixture(t, "busy");
-  const result = await call({ task: "✓" });
+  const result = await call({ task: "✓", wait: true });
   assert.match(
     text(result),
     /\n\n\[comrade #1: anthropic\/claude-opus-5-5:xhigh · 2 turns · 11 calls · read 3 files, ran 1 search, edited 1 file \(\+2 −1\), wrote 1 file \(\+2\), ran 4 commands · ↑300 ↓20 · \$0\.02 · \d+\.\ds · stop\]$/u,
@@ -1440,13 +1458,13 @@ test("a run line ends the result for the calling model, and the row does not rep
   assert.match(shown, /\n\n {2}Done\.$/u);
   assert.doesNotMatch(shown, /turn|calls|↑/u);
   // Failures that ran end with it too.
-  const failed = await fixture(t, "error").call({ task: "✓" });
+  const failed = await fixture(t, "error").call({ task: "✓", wait: true });
   assert.match(text(failed), /^Comrade failed: 529 overloaded\n\n\[comrade #1: .* · error\]$/u);
 });
 
 test("a partial answer at the output limit says so first, and is not an error", async (t) => {
   const { tool, call } = fixture(t, "length");
-  const result = await call({ task: "✓" });
+  const result = await call({ task: "✓", wait: true });
   assert.equal(result.isError, undefined);
   assert.match(
     text(result),
@@ -1472,7 +1490,7 @@ test("a partial answer at the output limit says so first, and is not an error", 
 
 test("output writes the whole answer to its file and returns the first lines and the path", async (t) => {
   const long = fixture(t, "long");
-  const result = await long.call({ task: "x", output: "out/answer.md" });
+  const result = await long.call({ task: "x", output: "out/answer.md", wait: true });
   const file = join(long.cwd, "out", "answer.md");
   assert.equal(
     readFileSync(file, "utf8"),
@@ -1489,7 +1507,7 @@ test("output writes the whole answer to its file and returns the first lines and
   assert.equal(value.answer, readFileSync(file, "utf8"), "a script reads it whole");
 
   const short = fixture(t, "echo");
-  const echoed = await short.call({ task: "✓", output: `${short.cwd}/a.md` });
+  const echoed = await short.call({ task: "✓", output: `${short.cwd}/a.md`, wait: true });
   const written = readFileSync(join(short.cwd, "a.md"), "utf8");
   assert.equal(JSON.parse(written).task, "✓");
   // A short answer is returned whole after the path.
@@ -1500,7 +1518,7 @@ test("output writes the whole answer to its file and returns the first lines and
 test("a comrade past its timeout is stopped, and its last text is marked as not final", async (t) => {
   const slow = fixture(t, "slow");
   const started = Date.now();
-  const result = await slow.call({ task: "x", timeout: 1 });
+  const result = await slow.call({ task: "x", timeout: 1, wait: true });
   assert(Date.now() - started < 4000, "stopped by SIGTERM, not the SIGKILL fallback");
   assert.equal(result.isError, true);
   assert.match(
@@ -1526,13 +1544,13 @@ test("a comrade past its timeout is stopped, and its last text is marked as not 
   assert.match(opened, /▾\n {2}Stopped at its 1\.0s limit\. Its last text is kept\.\n/u);
   assert.match(opened, /\n\n {2}Notes so far\.\n\n {2}✗ Read \/tmp\/forever\.md$/u);
 
-  const silent = await fixture(t, "hang").call({ task: "x", timeout: 1 });
+  const silent = await fixture(t, "hang").call({ task: "x", timeout: 1, wait: true });
   assert.match(text(silent), /^Comrade timed out after 1\.0s and was stopped\.\n\n\[comrade #1: /u);
 });
 
 test("a background comrade past its timeout is delivered as failed", async (t) => {
   const { call, delivered } = fixture(t, "slow");
-  await call({ task: "x", background: true, timeout: 1 });
+  await call({ task: "x", timeout: 1 });
   const [message] = await delivered(1);
   assert.deepEqual(message[1], { deliverAs: "steer", triggerTurn: true });
   assert.equal(delivery(message).status, "failed");
@@ -1581,7 +1599,7 @@ test("the progress line says what the comrade is doing, from its event stream", 
   const { tool, call, updates } = fixture(t, "stream");
   // Drawn as each update arrives, as Pi draws it.
   const lines: string[] = [];
-  const result = await call({ task: "x" }, undefined, () => {
+  const result = await call({ task: "x", wait: true }, undefined, () => {
     const update = updates.at(-1);
     if (update) {
       lines.push(progressOf(tool, lasted(update)).replace(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/gu, "⠋"));
@@ -1626,7 +1644,7 @@ test("the progress line says what the comrade is doing, from its event stream", 
 test("a running comrade's clock ticks in whole seconds beside its cost", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "Date"] });
   const { tool, call } = fixture(t, "echo");
-  const result = await call({ task: "x" });
+  const result = await call({ task: "x", wait: true });
   const running = {
     ...result,
     // Its wait began ten seconds before it is drawn.
@@ -1663,6 +1681,7 @@ test("to: N continues a comrade's conversation, with its own model, thinking and
     model: "anthropic/claude-fable-5-1",
     thinking: "low",
     tools: [],
+    wait: true,
   });
   remember(first);
   const conversation = join(cwd, "parent.comrades", "comrade-1.jsonl");
@@ -1713,7 +1732,7 @@ test("to: N continues a comrade's conversation, with its own model, thinking and
   assert.equal(fourth.args[fourth.args.indexOf("--thinking") + 1], "high");
 
   // A new comrade has the next number and a conversation of its own.
-  const fresh = await call({ task: "Unrelated" });
+  const fresh = await call({ task: "Unrelated", wait: true });
   assert.equal(details(fresh).id, 2);
   assert.deepEqual(JSON.parse(answer(fresh)).history, []);
   assert.equal(details(fresh).session, join(cwd, "parent.comrades", "comrade-2.jsonl"));
@@ -1742,16 +1761,16 @@ test("a follow-up needs a comrade on this branch that kept its conversation", as
     call({ task: "x", to: 8 }),
     /^Error: Comrade #8 cannot continue: its conversation was never saved, or was deleted \(\/nonexistent\/comrade-8\.jsonl\)\./u,
   );
-  const running = await call({ task: "slow", background: true });
+  const running = await call({ task: "slow" });
   assert.equal(details(running).id, 9, "numbered past every comrade the session has seen");
   await comrades({ stop: [9] });
 });
 
 test("a comrade continued in the background delivers each answer as #N", async (t) => {
   const { call, remember, delivered } = fixture(t, "echo");
-  remember(await call({ task: "first", background: true }));
+  remember(await call({ task: "first" }));
   await delivered(1);
-  const again = await call({ task: "second", to: 1, background: true });
+  const again = await call({ task: "second", to: 1 });
   assert.equal(details(again).id, 1);
   assert.equal(details(again).background, true);
   const [, message] = await delivered(2);
@@ -1765,12 +1784,12 @@ test("a comrade continued in the background delivers each answer as #N", async (
 
 test("a message to a comrade that has ended returns at once, and the comrade goes on in the background", async (t) => {
   const { call, remember, comrades, sent } = fixture(t, "echo");
-  remember(await call({ task: "Survey the parser" }));
+  remember(await call({ task: "Survey the parser", wait: true }));
   // Its run never ends, and the call returns all the same, whatever background says.
-  const handed = await call({ task: "#scenario hang\nThen the lexer", to: 1, background: false });
+  const handed = await call({ task: "#scenario hang\nThen the lexer", to: 1, wait: true });
   assert.equal(
     text(handed),
-    "Comrade #1 continues with your message in the background. Keep working. Its answer will arrive as a [comrade #1 …] message, between your tool calls while you work or in a new turn if you have finished, so there is no need to check on it. Stop it with the comrades tool if you no longer need it.",
+    "Comrade #1 continues with your message in the background. Its answer will arrive as a [comrade #1 …] message, between your tool calls while you work or in a new turn if you have finished, so there is no need to check on it. Stop it with the comrades tool if you no longer need it.",
   );
   assert.equal(details(handed).id, 1);
   assert.equal(details(handed).background, true);
@@ -1780,9 +1799,9 @@ test("a message to a comrade that has ended returns at once, and the comrade goe
   await comrades({ stop: [1] });
   assert.equal(sent.length, 0);
 
-  // Where no later message could arrive, it waits, and says so, as background: true does there.
+  // Where no later message could arrive, it waits, and says so, as a call without wait does there.
   const printed = fixture(t, "echo", { mode: "print" });
-  printed.remember(await printed.call({ task: "Survey the parser" }));
+  printed.remember(await printed.call({ task: "Survey the parser", wait: true }));
   const waited = await printed.call({ task: "Then the lexer", to: 1 });
   assert.match(
     text(waited),
@@ -1826,19 +1845,22 @@ test("conversations are kept beside the caller's session, or in tmp without one"
   // A number whose file exists is skipped, so no comrade continues another's conversation.
   mkdirSync(join(cwd, "parent.comrades"));
   writeFileSync(join(cwd, "parent.comrades", "comrade-1.jsonl"), "");
-  const result = await call({ task: "✓" });
+  const result = await call({ task: "✓", wait: true });
   assert.equal(details(result).id, 2);
 
   const sessionId = `no-parent-${process.pid}-${Date.now()}`;
   const dir = join(tmpdir(), "pi-comrades", sessionId);
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const unsaved = await fixture(t, "echo", { parent: null, sessionId }).call({ task: "✓" });
+  const unsaved = await fixture(t, "echo", { parent: null, sessionId }).call({
+    task: "✓",
+    wait: true,
+  });
   assert.equal(details(unsaved).session, join(dir, "comrade-1.jsonl"));
 });
 
 test("the comrades listing says what each background comrade is doing", async (t) => {
   const { call, comrades } = fixture(t, "hang");
-  await call({ task: "slow", background: true });
+  await call({ task: "slow" });
   assert.match(
     text(await comrades({})),
     /^#1 · slow · anthropic\/claude-opus-5-5:xhigh · turn 1 · starting · /u,
@@ -1857,7 +1879,7 @@ test("the comrades listing says what each background comrade is doing", async (t
 test("a message to a running comrade reaches it, and its answer comes as it would have", async (t) => {
   const { tool, call, delivered, sent } = fixture(t, "steer");
   // Foreground: sent at once, before its Pi has even started, and held until it has.
-  const running = call({ task: "Survey the parser" });
+  const running = call({ task: "Survey the parser", wait: true });
   const told = await call({ task: "Only the lexer", to: 1 }, undefined, undefined, "tell");
   assert.equal(
     text(told),
@@ -1875,7 +1897,7 @@ test("a message to a running comrade reaches it, and its answer comes as it woul
   assert.equal(answer(await running), `Heard: ${steering("Only the lexer")}`);
 
   // Background: its answer arrives as its message.
-  await call({ task: "Survey the tests", background: true });
+  await call({ task: "Survey the tests" });
   const later = await call({ task: "Only the slow ones", to: 2 });
   assert.match(text(later), /Its answer will arrive as a \[comrade #2 …\] message, as before\.$/u);
   const [message] = await delivered(1);
@@ -1888,7 +1910,7 @@ test("a message to a running comrade reaches it, and its answer comes as it woul
 
 test("a message to a running comrade carries only its task, and needs a comrade still running", async (t) => {
   const { call, comrades } = fixture(t, "hang");
-  await call({ task: "slow", background: true });
+  await call({ task: "slow" });
   await assert.rejects(
     call({ task: "x", to: 1, model: "anthropic/claude-fable-5-1", tools: [] }),
     /^Error: Comrade #1 is running, so a steer to it can carry only task\. Wait for its answer to change its model, tools\.$/u,
@@ -1900,7 +1922,7 @@ test("a message to a running comrade carries only its task, and needs a comrade 
 test("a message the comrade had not read when it answered is taken before it settles", async (t) => {
   // Pi takes what is still queued before the run settles.
   const { call } = fixture(t, "deaf");
-  const running = call({ task: "Survey the parser" });
+  const running = call({ task: "Survey the parser", wait: true });
   await call({ task: "Then the lexer", to: 1 });
   const result = await running;
   assert.equal(answer(result), `Heard late: ${steering("Then the lexer")}`);
@@ -1909,7 +1931,7 @@ test("a message the comrade had not read when it answered is taken before it set
 
 test("a message on its way as the comrade settles starts a run of its own", async (t) => {
   const { call } = fixture(t, "late");
-  const running = call({ task: "Survey the parser" });
+  const running = call({ task: "Survey the parser", wait: true });
   await call({ task: "Then the lexer", to: 1 });
   const result = await running;
   const echoed = JSON.parse(answer(result));
@@ -1920,7 +1942,7 @@ test("a message on its way as the comrade settles starts a run of its own", asyn
 
 test("a message an extension in the comrade takes instead is not reported as sent", async (t) => {
   const { call, comrades } = fixture(t, "ignored");
-  await call({ task: "Survey the parser", background: true });
+  await call({ task: "Survey the parser" });
   await assert.rejects(
     call({ task: "Then the lexer", to: 1 }),
     /^Error: Comrade #1 did not take your message: an extension in its Pi took it instead\.$/u,
@@ -1930,7 +1952,7 @@ test("a message an extension in the comrade takes instead is not reported as sen
 
 test("Esc ends the wait for a message to be taken, not the comrade", async (t) => {
   const { call, comrades } = fixture(t, "hang");
-  await call({ task: "slow", background: true });
+  await call({ task: "slow" });
   const controller = new AbortController();
   controller.abort();
   await assert.rejects(
@@ -1942,20 +1964,20 @@ test("Esc ends the wait for a message to be taken, not the comrade", async (t) =
 });
 
 test("a run that fails before it starts still ends, with why", async (t) => {
-  const result = await fixture(t, "unstarted").call({ task: "✓" });
+  const result = await fixture(t, "unstarted").call({ task: "✓", wait: true });
   assert.equal(answer(result), "Comrade failed: No model selected");
 });
 
 test("once a comrade has answered, its answer stands while its Pi shuts down", async (t) => {
   const began = Date.now();
-  const result = await fixture(t, "slowexit").call({ task: "✓", timeout: 1 });
+  const result = await fixture(t, "slowexit").call({ task: "✓", timeout: 1, wait: true });
   assert.equal(result.isError, undefined);
   assert.equal(answer(result), "All done.");
   assert(Date.now() - began >= 1400, "it waited for Pi to exit, past the timeout");
 });
 
 test("an extension's dialog in a comrade is cancelled, as no one can answer it", async (t) => {
-  const result = await fixture(t, "dialog").call({ task: "✓" });
+  const result = await fixture(t, "dialog").call({ task: "✓", wait: true });
   assert.deepEqual(JSON.parse(answer(result)), {
     type: "extension_ui_response",
     id: "ask-1",
@@ -1974,26 +1996,16 @@ test("comrades are numbered across branches, but continued only on the current o
   } as unknown as SessionEntry;
   const { call } = fixture(t, "echo", { entries: [elsewhere], branch: [] });
   await assert.rejects(call({ task: "x", to: 5 }), /^Error: No comrade #5 on this branch/u);
-  assert.equal(details(await call({ task: "✓" })).id, 6);
+  assert.equal(details(await call({ task: "✓", wait: true })).id, 6);
 });
 
 test("only the latest background run of a comrade shows live progress", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "Date"] });
   const { tool, call, remember, delivered, comrades } = fixture(t, "echo");
-  const first = await call(
-    { task: "#scenario echo\nfirst", background: true },
-    undefined,
-    undefined,
-    "a",
-  );
+  const first = await call({ task: "#scenario echo\nfirst" }, undefined, undefined, "a");
   remember(first);
   await delivered(1);
-  const second = await call(
-    { task: "#scenario hang\nsecond", to: 1, background: true },
-    undefined,
-    undefined,
-    "b",
-  );
+  const second = await call({ task: "#scenario hang\nsecond", to: 1 }, undefined, undefined, "b");
   const startRow = (result: Result, toolCallId: string) =>
     render(
       tool.renderResult?.(
@@ -2018,7 +2030,7 @@ test("only the latest background run of a comrade shows live progress", async (t
 
 test("nothing is reported after the result, even with streamed text pending", async (t) => {
   const { call, updates } = fixture(t, "unfinished");
-  const result = await call({ task: "x" });
+  const result = await call({ task: "x", wait: true });
   assert.match(text(result), /^Comrade finished without an answer\.\n\n\[comrade #1: /u);
   const count = updates.length;
   await new Promise((wake) => setTimeout(wake, 400));
@@ -2027,7 +2039,7 @@ test("nothing is reported after the result, even with streamed text pending", as
 
 test("a running job adopted from an older version shows its calls", async (t) => {
   const { tool, call } = fixture(t, "busy");
-  const result = await call({ task: "x" });
+  const result = await call({ task: "x", wait: true });
   // Older versions reported no activity.
   assert.equal(details(result).activity, undefined);
   const running = { ...result, details: { ...details(result), started: Date.now() } };
@@ -2038,30 +2050,33 @@ test("a running job adopted from an older version shows its calls", async (t) =>
 test("a comrade can have only the tools active here, and the default shrinks to them", async (t) => {
   const { call } = fixture(t, "echo", { inactive: ["bash", "ls"] });
   await assert.rejects(
-    call({ task: "x", tools: ["read", "bash"] }),
+    call({ task: "x", tools: ["read", "bash"], wait: true }),
     /^Error: Tool "bash" is not active here, so a comrade cannot have it\. Active: read, edit, write, grep, find, codemode\.$/u,
   );
-  await assert.rejects(call({ task: "x", tools: ["b*"] }), /Tool "b\*" is not active here/u);
-  const { args } = JSON.parse(answer(await call({ task: "x" })));
+  await assert.rejects(
+    call({ task: "x", tools: ["b*"], wait: true }),
+    /Tool "b\*" is not active here/u,
+  );
+  const { args } = JSON.parse(answer(await call({ task: "x", wait: true })));
   assert.equal(args[args.indexOf("--tools") + 1], "read,grep,find");
   // With nothing active, the default is no tools.
   const none = fixture(t, "echo", { inactive: toolNames });
-  const bare = JSON.parse(answer(await none.call({ task: "x" })));
+  const bare = JSON.parse(answer(await none.call({ task: "x", wait: true })));
   assert(bare.args.includes("--no-tools"));
-  await assert.rejects(none.call({ task: "x", tools: ["read"] }), /Active: none\.$/u);
+  await assert.rejects(none.call({ task: "x", tools: ["read"], wait: true }), /Active: none\.$/u);
 });
 
 test("a comrade's number is claimed with its empty conversation file, which Pi then starts", async (t) => {
   const { call, cwd, remember } = fixture(t, "echo");
-  const first = call({ task: "one" });
-  const second = call({ task: "two" });
+  const first = call({ task: "one", wait: true });
+  const second = call({ task: "two", wait: true });
   const ids = (await Promise.all([first, second])).map((result) => details(result).id);
   assert.deepEqual(ids, [1, 2]);
   // Another Pi on the same session cannot take a claimed number: the file is already there.
   assert(existsSync(join(cwd, "parent.comrades", "comrade-2.jsonl")));
   // A claimed file nothing ever ran in is not a conversation to continue.
   const rejected = fixture(t, "echo", { command: "/nonexistent/pi" });
-  const failed = await rejected.call({ task: "x" });
+  const failed = await rejected.call({ task: "x", wait: true });
   assert.equal(failed.isError, true);
   rejected.remember(failed);
   await assert.rejects(
@@ -2079,7 +2094,7 @@ test("cwd runs the comrade elsewhere, trusted only inside the caller's project",
   const elsewhere = realpathSync(mkdtempSync(join(tmpdir(), "comrade-elsewhere-")));
   t.after(() => rmSync(elsewhere, { recursive: true, force: true }));
 
-  const inside = await call({ task: "x", cwd: "packages/a" });
+  const inside = await call({ task: "x", cwd: "packages/a", wait: true });
   const ran = JSON.parse(answer(inside));
   assert.equal(ran.cwd, join(cwd, "packages", "a"));
   assert(ran.args.includes("--approve"), "the caller's trust covers its own project");
@@ -2087,7 +2102,7 @@ test("cwd runs the comrade elsewhere, trusted only inside the caller's project",
   // Named from the caller's directory, in its header.
   assert.match(row(tool, inside, "x"), /^✓ Comrade #1 {2}x {2}in packages\/a {2}\$/u);
 
-  const outside = await call({ task: "x", cwd: elsewhere });
+  const outside = await call({ task: "x", cwd: elsewhere, wait: true });
   const away = JSON.parse(answer(outside));
   assert.equal(away.cwd, elsewhere);
   assert(away.args.includes("--no-approve"), "no project-local files load elsewhere");
@@ -2096,15 +2111,18 @@ test("cwd runs the comrade elsewhere, trusted only inside the caller's project",
   remember(outside);
   const again = await followUp({ task: "y", to: 2 }, "again");
   assert.equal(JSON.parse(answer(again.result)).cwd, elsewhere);
-  const home = await call({ task: "x" });
+  const home = await call({ task: "x", wait: true });
   assert.equal(details(home).cwd, undefined);
   assert.doesNotMatch(row(tool, home, "x", true), / in /u);
 
-  await assert.rejects(call({ task: "x", cwd: "missing" }), /cwd "missing" is not a directory/u);
-  await assert.rejects(call({ task: "x", cwd: "  " }), /cwd needs a directory path/u);
+  await assert.rejects(
+    call({ task: "x", cwd: "missing", wait: true }),
+    /cwd "missing" is not a directory/u,
+  );
+  await assert.rejects(call({ task: "x", cwd: "  ", wait: true }), /cwd needs a directory path/u);
   const file = join(cwd, "file.txt");
   writeFileSync(file, "");
-  await assert.rejects(call({ task: "x", cwd: file }), /is not a directory/u);
+  await assert.rejects(call({ task: "x", cwd: file, wait: true }), /is not a directory/u);
 });
 
 test("a comrade stops once its parent is gone", async (t) => {
@@ -2156,14 +2174,14 @@ test("comrades run this Pi's script, under a runtime of the same name on PATH on
 test("the command that starts Pi is resolved again for each run", async (t) => {
   const commands = ["/nonexistent/node", process.execPath];
   const { call } = fixture(t, "echo", { command: () => commands.shift() ?? process.execPath });
-  assert.match(answer(await call({ task: "✓" })), /^Could not start pi: .*ENOENT/u);
-  const second = await call({ task: "✓" });
+  assert.match(answer(await call({ task: "✓", wait: true })), /^Could not start pi: .*ENOENT/u);
+  const second = await call({ task: "✓", wait: true });
   assert.notEqual(second.isError, true, answer(second));
 });
 
 test("a row never prints its conversation's path, nor the settings it shares with the caller", async (t) => {
   const { tool, call } = fixture(t, "busy");
-  const result = await call({ task: "✓" });
+  const result = await call({ task: "✓", wait: true });
   const expanded = row(tool, result, "✓", true);
   assert(!expanded.includes("comrade-1.jsonl"), expanded);
   assert(!expanded.includes("claude-opus-5-5"), "the caller's own model");
@@ -2197,7 +2215,7 @@ const records = (result: Result) => runs.readRuns<Delivery>(details(result).sess
 /** A background comrade whose Pi exited mid-call: its record, and its conversation as Pi left it. */
 async function cutMidCall(t: TestContext, task = "Survey the parser") {
   const first = fixture(t, "hang");
-  const started = await first.call({ task, background: true, timeout: 600 });
+  const started = await first.call({ task, timeout: 600 });
   await until(() => records(started)[0]?.phase === "asked");
   // Leaving the session waits for its comrades to stop, and Pi records, as each stops, the
   // aborted call and the reply it would have requested.
@@ -2209,7 +2227,7 @@ async function cutMidCall(t: TestContext, task = "Survey the parser") {
 test("a comrade's record says which Pi runs it, and goes once its answer is in the session", async (t) => {
   const { call, entries, pi, ctx } = fixture(t, "steer");
   // Foreground: recorded while it runs, gone once its call returns.
-  const running = call({ task: "Survey the parser" });
+  const running = call({ task: "Survey the parser", wait: true });
   const file = join(ctx.cwd, "parent.comrades", "comrade-1.jsonl");
   await until(() => runs.readRuns(file)[0]?.phase === "asked");
   const [record] = runs.readRuns(file);
@@ -2222,7 +2240,7 @@ test("a comrade's record says which Pi runs it, and goes once its answer is in t
 
   // Background: kept with its answer until the session holds the message.
   const echo = fixture(t, "echo");
-  const started = await echo.call({ task: "✓", background: true });
+  const started = await echo.call({ task: "✓" });
   const [message] = await echo.delivered(1);
   assert.equal(records(started)[0].phase, "done");
   assert.equal(
@@ -2239,7 +2257,7 @@ test("a comrade's record says which Pi runs it, and goes once its answer is in t
 test("an answer Pi exited before saving is delivered when the session next starts", async (t) => {
   // Sent, but the session never held it, as with an answer queued behind a turn Pi exited during.
   const first = fixture(t, "echo");
-  const started = await first.call({ task: "✓ survey", background: true });
+  const started = await first.call({ task: "✓ survey" });
   const [message] = await first.delivered(1);
   first.shutdown();
 
@@ -2257,7 +2275,7 @@ test("an answer Pi exited before saving is delivered when the session next start
 
 test("an answer the session dropped from behind a turn is sent again once the agent is idle", async (t) => {
   const { call, delivered, sent, pi, ctx, entries } = fixture(t, "echo");
-  await call({ task: "✓", background: true });
+  await call({ task: "✓" });
   const [message] = await delivered(1);
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
   // Esc, or Pi's dequeue key, which ends no turn: once the agent has settled, idle, a moment
@@ -2277,7 +2295,7 @@ test("an answer the session dropped from behind a turn is sent again once the ag
 
 test("an answer delivered on another branch is delivered here too, not run again", async (t) => {
   const first = fixture(t, "echo");
-  const started = await first.call({ task: "✓ survey", background: true });
+  const started = await first.call({ task: "✓ survey" });
   const [message] = await first.delivered(1);
   first.entries.push(saved(message));
   await first.pi.event("agent_settled", { aborted: false }, first.ctx);
@@ -2561,7 +2579,7 @@ function partialAnswer(file: string, cwd: string) {
 
 test("a comrade continued after an interrupted run first reads what may or may not have run", async (t) => {
   const { call, followUp, remember, cwd } = fixture(t, "echo");
-  remember(await call({ task: "Deploy it" }));
+  remember(await call({ task: "Deploy it", wait: true }));
   const conversation = join(cwd, "parent.comrades", "comrade-1.jsonl");
   partialAnswer(conversation, cwd);
   const hours = Date.now() / 1000 - 2 * 3600;
@@ -2726,7 +2744,6 @@ test("a background comrade has a line in the widget above the editor until its a
   const result = await call({
     task: "#scenario hang\nSurvey",
     title: "Survey the parser",
-    background: true,
   });
   const factory = widgets.at(-1);
   assert(factory, "set when a background comrade starts");
@@ -2755,7 +2772,7 @@ test("a background comrade has a line in the widget above the editor until its a
 
   // A finished one stays, its answer queued, until the session holds it.
   const finished = fixture(t, "echo");
-  await finished.call({ task: "Quick", background: true });
+  await finished.call({ task: "Quick" });
   const [message] = await finished.delivered(1);
   const line = finished.widgets.at(-1)?.({ requestRender() {} }, themes.theme);
   assert.match(
@@ -2774,7 +2791,7 @@ test("a background comrade has a line in the widget above the editor until its a
 
 test("the comrades tool lists runs whose answers are on their way, so none seems lost", async (t) => {
   const { call, delivered, comrades, entries, pi, ctx } = fixture(t, "echo");
-  await call({ task: "Quick", background: true });
+  await call({ task: "Quick" });
   const [message] = await delivered(1);
   // Ended, its answer sent but not yet in the session: queued behind the agent's calls.
   const listing = await comrades({});
@@ -2797,7 +2814,7 @@ test("the comrades tool lists runs whose answers are on their way, so none seems
   assert.equal(text(await comrades({})), "No background comrades are running.");
 
   const failed = fixture(t, "error");
-  await failed.call({ task: "Doomed", background: true });
+  await failed.call({ task: "Doomed" });
   await failed.delivered(1);
   assert.match(text(await failed.comrades({})), /^#1 · Doomed · failed, its answer on its way /u);
 });
@@ -2805,7 +2822,7 @@ test("the comrades tool lists runs whose answers are on their way, so none seems
 test("no widget where no one could see it", async (t) => {
   holdOpen(t);
   const { call, widgets, delivered } = fixture(t, "echo", { mode: "rpc" });
-  await call({ task: "✓", background: true });
+  await call({ task: "✓" });
   await delivered(1);
   assert.deepEqual(widgets, []);
 });
@@ -2813,7 +2830,7 @@ test("no widget where no one could see it", async (t) => {
 test("a delivered answer's row shows the task its start row was given, and opens on a click", async (t) => {
   const { call, delivered, renderers, entries } = fixture(t, "echo");
   const task = Array.from({ length: 9 }, (_, i) => `step ${i + 1}`).join("\n");
-  const result = await call({ task, title: "Many steps", background: true });
+  const result = await call({ task, title: "Many steps" });
   const [message] = await delivered(1);
   entries.push(
     fake<SessionEntry>({
@@ -3178,7 +3195,7 @@ test("a title is one line of at most 60 characters", () => {
 
 test("a new comrade's title names its row, and a follow-up keeps it unless given another", async (t) => {
   const { call, followUp, remember } = fixture(t, "echo");
-  const first = await call({ task: "x", title: "Map the lexer" });
+  const first = await call({ task: "x", title: "Map the lexer", wait: true });
   assert.equal(details(first).title, "Map the lexer");
   remember(first);
   const kept = await followUp({ task: "more", to: 1 }, "kept");
@@ -3210,7 +3227,7 @@ const opened = (tool: Tool, result: Result, task: string) =>
 
 test("an opened row shows its comrade's thinking as the thread shows thinking, by Ctrl+T", async (t) => {
   const { tool, call, settings } = fixture(t, "work", { settings: { hideThinkingBlock: true } });
-  const row = opened(tool, await call({ task: "Check the notes" }), "Check the notes");
+  const row = opened(tool, await call({ task: "Check the notes", wait: true }), "Check the notes");
   const hidden = render(row);
   assert(hidden.includes("Reading the notes."), hidden);
   assert(!hidden.includes("Notes first") && !hidden.includes("untitled musing"), hidden);
@@ -3229,7 +3246,7 @@ test("an opened row shows its comrade's thinking as the thread shows thinking, b
 
 test("without mirage, a comrade's calls are a row each, in mirage's words", async (t) => {
   const { tool, call } = fixture(t, "work", { settings: { hideThinkingBlock: true } });
-  const result = await call({ task: "Check the notes", title: "Check notes" });
+  const result = await call({ task: "Check the notes", title: "Check notes", wait: true });
   assert.match(
     render(opened(tool, result, "Check the notes")),
     /\n\n {2}✓ Read \/tmp\/notes\.md\n {2}\$ cd \/tmp && …\n {2}\$ false \(exit code: 1\)\n\n {2}All good/u,
@@ -3238,9 +3255,14 @@ test("without mirage, a comrade's calls are a row each, in mirage's words", asyn
 
 test("after a restart, an opened row reads what its comrade did from its conversation", async (t) => {
   const first = fixture(t, "work");
-  const started = await first.call({ task: "Check the notes", background: true });
+  const started = await first.call({ task: "Check the notes" });
   const [message] = await first.delivered(1);
-  const foreground = await first.call({ task: "Check again" }, undefined, undefined, "again");
+  const foreground = await first.call(
+    { task: "Check again", wait: true },
+    undefined,
+    undefined,
+    "again",
+  );
   // Pi opened again: nothing in memory, the session's entries and the comrades' conversations.
   const again = fixture(t, "echo", {
     entries: [startRow(started), saved(message), startRow(foreground, "again")],
@@ -3284,7 +3306,7 @@ test("a running row says its comrade's latest thought title, never its thinking'
   for (const hide of [true, false]) {
     const { tool, call, updates } = fixture(t, "thinks", { settings: { hideThinkingBlock: hide } });
     const lines: string[] = [];
-    await call({ task: "Plan it" }, undefined, () => {
+    await call({ task: "Plan it", wait: true }, undefined, () => {
       const update = updates.at(-1);
       if (update) {
         lines.push(progressOf(tool, update));
@@ -3436,12 +3458,7 @@ test("an opened row shows its own run of a conversation, not the run next to it"
 
 test("a running background comrade's open start row shows its work after /reload", async (t) => {
   const before = fixture(t, "hang", { sessionId: "reloaded-work" });
-  const result = await before.call(
-    { task: "survives", background: true },
-    undefined,
-    undefined,
-    "s",
-  );
+  const result = await before.call({ task: "survives" }, undefined, undefined, "s");
   await until(() => records(result)[0]?.phase === "asked");
   before.shutdown("reload");
   const after = fixture(t, "hang", {
@@ -3476,7 +3493,7 @@ test("a running background comrade's open start row shows its work after /reload
 test("outside the terminal, an answer is not sent again after the agent settles", async (t) => {
   holdOpen(t);
   const { call, delivered, sent, pi, ctx } = fixture(t, "echo", { mode: "rpc" });
-  await call({ task: "✓", background: true });
+  await call({ task: "✓" });
   await delivered(1);
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
   await pi.event("agent_settled", { aborted: true }, ctx);
@@ -3589,7 +3606,7 @@ test("a comrade's message is read only when it is in the shape its row draws", (
 
 test("messages out of shape from a comrade's Pi are passed over, and its run goes on", async (t) => {
   const { call } = fixture(t, "misshapen");
-  const result = await call({ task: "Carry on" });
+  const result = await call({ task: "Carry on", wait: true });
   assert.equal(result.isError, undefined);
   assert.equal(answer(result), "Still here.");
   // Only the reply in shape is a turn.
@@ -3636,7 +3653,7 @@ test("without mirage, rows ask for it once, not on every draw", async (t) => {
   const { tool, call, pi } = fixture(t, "work");
   let asked = 0;
   pi.events.on("mirage:nested-rows", () => void asked++);
-  const result = await call({ task: "Check the notes" });
+  const result = await call({ task: "Check the notes", wait: true });
   const row = opened(tool, result, "Check the notes");
   for (let i = 0; i < 5; i++) {
     row?.invalidate();
@@ -3648,7 +3665,7 @@ test("without mirage, rows ask for it once, not on every draw", async (t) => {
 test("a client that holds Pi open reads each run in the status until the session holds its answer", async (t) => {
   holdOpen(t);
   const { call, delivered, statuses, entries, pi, ctx } = fixture(t, "echo", { mode: "rpc" });
-  await call({ task: "✓", background: true });
+  await call({ task: "✓" });
   const [answer] = await delivered(1);
   // Ended, with its answer on its way: still counted.
   assert.deepEqual(
@@ -3684,8 +3701,8 @@ test("a client that holds Pi open reads each run in the status until the session
 test("a run that ends with its session is counted until Pi exits, and its usage stays", async (t) => {
   holdOpen(t);
   const { call, statuses, pi, ctx } = fixture(t, "hang", { mode: "rpc" });
-  await call({ task: "Survey the parser", background: true });
-  await call({ task: "Read the docs", background: true });
+  await call({ task: "Survey the parser" });
+  await call({ task: "Read the docs" });
   assert.deepEqual(
     statuses.map((status) => status.running),
     [1, 2],
@@ -3706,11 +3723,11 @@ test("the status lists each comrade this Pi hosts by number, until the session h
     statuses.map((status) => status.running).filter((count, i, all) => count !== all[i - 1]);
   const listed = () =>
     statuses.at(-1)?.comrades.map((comrade) => [comrade.number, comrade.state, comrade.background]);
-  await call({ title: "Survey the parser", task: "Survey the parser", background: true });
-  await call({ title: "Say it back", task: "#scenario echo\n✓", background: true });
+  await call({ title: "Survey the parser", task: "Survey the parser" });
+  await call({ title: "Say it back", task: "#scenario echo\n✓" });
   // #2 has ended, and its answer is on its way: counted, and listed as answered.
   const [answer] = await delivered(1);
-  await call({ task: "Read the docs\nThen the tests", background: true });
+  await call({ task: "Read the docs\nThen the tests" });
   // A foreground comrade is listed too, though it is not counted.
   const controller = new AbortController();
   let showing = () => {};
@@ -3718,12 +3735,12 @@ test("the status lists each comrade this Pi hosts by number, until the session h
     showing = wake;
   });
   const foreground = call(
-    { title: "", task: "Watch the build\nand report", thinking: "low" },
+    { title: "", task: "Watch the build\nand report", thinking: "low", wait: true },
     controller.signal,
     () => showing(),
   );
   await shown;
-  await call({ title: "Check the lexer", task: "Check the lexer", background: true });
+  await call({ title: "Check the lexer", task: "Check the lexer" });
   assert.deepEqual(counts(), [1, 2, 3, 4], "the count as before: background runs alone");
   assert.deepEqual(listed(), [
     [1, "running", true],

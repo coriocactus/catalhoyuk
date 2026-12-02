@@ -42,7 +42,7 @@ function reply(
   const said = textOf(last?.content);
   if (said.startsWith("#start ") || said.startsWith("#work ")) {
     const task = said.slice(said.indexOf(" ") + 1);
-    return { call: "comrade", args: { title: "Wait for the gate", task, background: true } };
+    return { call: "comrade", args: { title: "Wait for the gate", task } };
   }
   return JSON.stringify({ heard: users.map((message) => textOf(message.content).split("\n")[0]) });
 }

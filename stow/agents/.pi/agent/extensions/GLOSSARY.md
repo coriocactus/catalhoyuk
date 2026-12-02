@@ -139,10 +139,10 @@ One stretch of a comrade's work, from a task to an ending.
 _Avoid_: turn, tool run
 
 **Foreground run**:
-A run the caller waits for. Its answer is the result of the call that started it.
+A run the caller waits for, because its call asked to wait or no later answer could be delivered. Its answer is the result of the call that started it.
 
 **Background run**:
-A run the caller does not wait for. Its answer is delivered later.
+A run the caller does not wait for, as a call starts one by default. Its answer is delivered later.
 _Avoid_: detached run
 
 **Job**:

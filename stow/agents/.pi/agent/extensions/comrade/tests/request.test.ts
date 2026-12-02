@@ -19,13 +19,17 @@ const toolsOf = (result: Result) => {
 
 test("a pattern gives a comrade the active tools it matches, each by name", async (t) => {
   const { call } = fixture(t, "echo", { inactive: ["bash", "ls"] });
-  const tools = async (asked: string[]) => toolsOf(await call({ task: "x", tools: asked }));
+  const tools = async (asked: string[]) =>
+    toolsOf(await call({ task: "x", tools: asked, wait: true }));
   // Passed on as a pattern, the comrade's Pi would match its own tools, bash and ls among them.
   assert.equal(await tools(["*"]), "read,edit,write,grep,find,codemode");
   assert.equal(await tools(["*a*"]), "read");
   // Each tool once, in the order asked, a pattern's in the order they are active.
   assert.equal(await tools(["write", "*e*", "grep"]), "write,read,edit,grep,codemode");
-  await assert.rejects(call({ task: "x", tools: ["*sh"] }), /Tool "\*sh" is not active here/u);
+  await assert.rejects(
+    call({ task: "x", tools: ["*sh"], wait: true }),
+    /Tool "\*sh" is not active here/u,
+  );
 });
 
 test("a timeout longer than a timer can hold is refused", async (t) => {
@@ -34,7 +38,7 @@ test("a timeout longer than a timer can hold is refused", async (t) => {
   const schema = tool.parameters as { properties: { timeout: { maximum?: number } } };
   assert.equal(schema.properties.timeout.maximum, 2_147_483);
   await assert.rejects(
-    call({ task: "x", timeout: 2_147_484 }),
+    call({ task: "x", timeout: 2_147_484, wait: true }),
     /^Error: comrade's timeout is at most 2147483 seconds, about 24 days\. Leave it unset for no limit\.$/u,
   );
 });

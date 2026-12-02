@@ -1,6 +1,6 @@
 # Comrade
 
-Comrade adds two tools. `comrade` hands a self-contained task to a fresh Pi process, a comrade, and returns its answer. `comrades` lists the background runs in progress and stops them.
+Comrade adds two tools. `comrade` hands a self-contained task to a fresh Pi process, a comrade. The call returns at once and the answer arrives later as a message, or with `wait`, the call returns the answer. `comrades` lists the background runs in progress and stops them.
 
 Every comrade has a number (`#N`) and keeps its conversation. The caller continues it with `to: N` instead of starting a new comrade with a new task, and the same call reaches a comrade while it runs. Either way the call returns at once: a message to a comrade hands the work over. A background run that Pi exited during is resumed when its session next starts.
 
@@ -26,7 +26,7 @@ pi -p --model anthropic/claude-opus-5-5 --thinking xhigh --session comrade-3.jso
 | `output` | None. Writes the whole answer to this file, creating its directory, and returns only the answer's first 20 lines, at most 50KB of them, and the path. For an answer that feeds a file or a build. A run that timed out has no answer, so nothing is written: the result gives its last text as it would without `output`, and says the file was not written. |
 | `cwd` | The caller's working directory. The directory the comrade runs in, resolved from the working directory, with `~` as the home directory. It must exist. `files` and `output` still resolve from the caller's directory. With `to`, the comrade runs in its own directory, and a `cwd` naming another is refused (see [Follow-ups](#follow-ups)). The caller's project trust is passed on only for a directory inside the caller's own, as the file system resolves both: a symlink inside it to a directory elsewhere does not count. Elsewhere the comrade runs with `--no-approve`, so no project-local files load there. The row's header says `in <dir>` when the directory is not the caller's, relative to the caller's directory when inside it. |
 | `timeout` | None: a comrade runs until it answers, and only `comrades` with `stop` ends it sooner, or `Esc` where it cannot go on in the background (see [Foreground runs](#foreground-runs)). Seconds before the comrade is stopped, as `comrades` stops it, at most 2,147,483 (about 24 days), the longest Node's timers hold. It is for a hard stop only, and the parameter's description tells the model to leave it unset for open-ended work. The result then says the comrade timed out and gives the text it had. The comrade can be continued with `to`. |
-| `background` | `false`: the call waits for the answer and returns it. A call with `to` never waits, whatever `background` says. |
+| `wait` | `false`: the call returns at once, and the answer arrives later as a `[comrade #N …]` delivery (see [Background runs](#background-runs)). `true`: the call waits for the answer and returns it (see [Foreground runs](#foreground-runs)). Where no later answer could be delivered, every call waits. A call with `to` never waits, whatever `wait` says. |
 
 ## How a run works
 
@@ -65,7 +65,7 @@ A truncated answer ends with `[Answer truncated: 2000 of 3000 lines (50.0KB of 5
 
 ### In a codemode script
 
-A codemode script reads the same as fields, in place of the text. `tools.comrade(...)` resolves to:
+A codemode script reads the same as fields, in place of the text. `tools.comrade({ ..., wait: true })` resolves to:
 
 | Field | What it holds |
 | --- | --- |
@@ -76,7 +76,7 @@ A codemode script reads the same as fields, in place of the text. `tools.comrade
 | `error` | Why the run failed or timed out, as its row says, or why `output` could not be written. |
 | `cost`, `seconds` | What the run cost in US dollars, and how long it took. |
 
-A run that failed, timed out, or was stopped still resolves, with its `ending`: Pi's codemode resolves a call on failure too when the tool returns its fields, so a script checks `ending` instead of catching. A call refused before any run, such as one naming an unknown model or a missing file, or a background run past the limit, rejects with the reason the model would read. A background start resolves to `{ number, background: true }`, and a steer to `{ number, steered: true }`. Pi hands the fields to the script only: the session keeps the text.
+A run that failed, timed out, or was stopped still resolves, with its `ending`: Pi's codemode resolves a call on failure too when the tool returns its fields, so a script checks `ending` instead of catching. A call refused before any run, such as one naming an unknown model or a missing file, or a background run past the limit, rejects with the reason the model would read. A call without `wait` resolves at once to `{ number, background: true }`, and a steer to `{ number, steered: true }`. Pi hands the fields to the script only: the session keeps the text.
 
 A comrade that a script starts is continued with `to`, and resumed after Pi exits, as one started directly. Pi saves the script's result in the session in place of each call's, so Comrade finds the comrade from its start entry (see [Follow-ups](#follow-ups)).
 
@@ -90,7 +90,7 @@ Each comrade's conversation is a Pi session file beside the caller's session. Fo
 
 A call with `to: N` runs Pi again on comrade #N's file, with `task` as the next message. The comrade still has its first task, its attached files, what it read, and what it answered, so the caller sends only the new message: a correction, a question about the answer, or the next step. The comrade keeps its model, thinking level, and tools unless the call passes others, which then become its own. It always runs in its own directory: Pi takes a conversation's directory from its file, whatever directory it is started in, so the follow-up runs there, with the trust that directory gets. `files`, `output`, and `timeout` apply to that run as usual.
 
-A follow-up is a background run, whatever `background` says. The call returns at once with the comrade's number, and the answer arrives as another `[comrade #N …]` delivery. Sending a comrade a message hands the work over: a caller that waited for the answer would read nothing meanwhile, not even a message from the user. The limit on background runs applies. Where a background run cannot outlive the turn, as in print mode, the follow-up waits in the foreground and says so in its result, as `background: true` does (see [Background runs](#background-runs)). The follow-up's row shows that run alone.
+A follow-up is a background run, whatever `wait` says. The call returns at once with the comrade's number, and the answer arrives as another `[comrade #N …]` delivery. Sending a comrade a message hands the work over. The limit on background runs applies. Where a background run cannot outlive the turn, as in print mode, the follow-up waits in the foreground and says so in its result, as any call that did not ask to wait does (see [Background runs](#background-runs)). The follow-up's row shows that run alone.
 
 Comrade finds comrade #N on the current branch of the caller's session. When a call starts a run, Comrade adds a start entry to the session, which holds the comrade's number, its conversation, and its settings. Pi saves the entry with the branch and never sends it to the model, and the thread does not show it. A call's row holds the same details, but only a call made directly leaves a row: a call from a codemode script leaves the script's result instead. In a session saved before Comrade added start entries, a comrade is found from its row.
 
@@ -129,7 +129,7 @@ Each steer goes as an RPC `prompt` with `streamingBehavior: "steer"`, so none is
 
 ## Foreground runs
 
-By default (`background: false`) the call waits until the comrade finishes. Several `comrade` calls in one message run in parallel.
+With `wait: true` the call waits until the comrade finishes, and its row shows the comrade's progress. Several waiting calls in one message run in parallel.
 
 The wait never holds back a message for the caller. In the terminal, or under a client that holds Pi open, the call stops waiting as soon as one arrives:
 
@@ -137,7 +137,7 @@ The wait never holds back a message for the caller. In the terminal, or under a 
 - a message that Pi already holds behind the caller's calls when the call starts (`hasPendingMessages`);
 - another comrade's delivery.
 
-The comrade then goes on as a background run, as if `background: true` had started it. The call returns saying why, its row becomes a background start row, a script's call resolves as a background start does, and the answer arrives as a `[comrade #N …]` delivery. Elsewhere the call waits, since an answer that arrived later could not be delivered.
+The comrade then goes on as a background run, as if the call had not asked to wait. The call returns saying why, its row becomes a background start row, a script's call resolves as a background start does, and the answer arrives as a `[comrade #N …]` delivery. Elsewhere the call waits, since an answer that arrived later could not be delivered.
 
 An interrupted wait never stops the comrade. When the caller's turn is aborted while the call waits, by `Esc` or a client's `abort`, the call returns at once, saying so, and the comrade goes on as a background run, as when a message arrives. Only `comrades` with `stop` stops it then. Where it cannot go on in the background, the abort stops it with `SIGTERM`, and with `SIGKILL` five seconds later if it has not exited. So does a call aborted before its comrade started.
 
@@ -145,18 +145,16 @@ The tokens and cost of foreground runs count in the caller's session totals. Tho
 
 ## Background runs
 
-Background is for a caller with other work to do before it needs the answer. A caller that would only wait does better in the foreground, which shows progress, and several foreground calls in one message already run in parallel.
-
-With `background: true` the call returns at once with the comrade's number, and the caller works on. When the run ends, its answer arrives as a `[comrade #N finished]` (or `failed`) delivery. A caller at work gets it as a steer: Pi gives it to the caller once its current calls end, before its next model request, so the caller can use it in the work it is doing. An idle caller gets it at once, and starts a turn to handle it. A delivery that waited until the caller stopped working would never reach a caller with more work to do before it stops, which then took the answer for lost and asked for it again.
+By default the call returns at once with the comrade's number, and the comrade runs in the background. When the run ends, its answer arrives as a `[comrade #N finished]` (or `failed`) delivery. A caller at work gets it as a steer: Pi gives it to the caller once its current calls end, before its next model request, so the caller can use it in the work it is doing. An idle caller gets it at once, and starts a turn to handle it. A delivery that waited until the caller stopped working would never reach a caller with more work to do before it stops, which then took the answer for lost and asked for it again.
 
 A caller's turn ends as usual while its background runs go on, so `/reload` and anything else that waits for the turn is never held up. An answer that arrives once the turn has ended starts a new turn to handle it.
 
 - **Listing and stopping.** `comrades` tells the caller the runs in progress by number and title, with what each is doing and its cost so far, and a total when there are several, since background costs are not in the session's totals. Under them, it names each run that has ended whose answer the session does not hold yet, as finished or failed with its answer on its way, so the caller never takes an answer queued behind its calls for lost. `comrades` with `stop: [N]` stops runs the caller no longer needs: the call waits for them to exit, and no delivery arrives for them. A stop entry in the session records the stop, also when a script made the call, so the session's next start does not resume them. `/comrades` puts the runs in progress at the end of the thread for you (see [Listings](#listings)), and `/comrades stop <n|all>` stops them. When you stop a comrade, the caller is told without a turn starting.
-- **Limits.** At most four background runs go on at once, or as many as `PI_COMRADE_MAX_BACKGROUND` says, a whole number of at least 1. Any other value is told once, as a warning, and the limit stays four. A background run's `timeout` still applies, and one that runs out is delivered as `failed`.
+- **Limits.** At most four background runs go on at once, or as many as `PI_COMRADE_MAX_BACKGROUND` says, a whole number of at least 1. Any other value is told once, as a warning, and the limit stays four. A call that would start one more is refused, and says that a call with `wait: true` can still run. A background run's `timeout` still applies, and one that runs out is delivered as `failed`.
 - **`/reload`.** Background runs keep going, and the reloaded extension delivers their answers, including any that finished during the reload.
 - **Leaving the session.** Quitting Pi, `/new`, `/resume`, and `/fork` stop the runs and wait for their Pis to exit. Each Pi records the calls it interrupted as it stops. A run that ends only once the next session has started, as one whose Pi is slow to exit after answering can, still belongs to its own session: when that session next starts, it delivers the answer, or resumes the run if it was interrupted.
-- **Print and JSON modes.** These exit when the turn ends, before a delivery could arrive, so a `background: true` call or a follow-up there waits in the foreground and says so in its result.
-- **RPC mode.** Pi's `agent_settled` tells an RPC client that Pi will not continue by itself, so a client may close Pi then, which would cut a background run off. In RPC mode a `background: true` call or a follow-up therefore waits in the foreground and says so in its result, unless the client sets `PI_COMRADE_HOLD` to keep Pi open while background runs go on (see [Holding Pi open](#holding-pi-open)). Several foreground calls in one message still run in parallel.
+- **Print and JSON modes.** These exit when the turn ends, before a delivery could arrive, so every call there waits in the foreground, and one that did not ask to wait says so in its result.
+- **RPC mode.** Pi's `agent_settled` tells an RPC client that Pi will not continue by itself, so a client may close Pi then, which would cut a background run off. In RPC mode every call therefore waits in the foreground, and one that did not ask to wait says so in its result, unless the client sets `PI_COMRADE_HOLD` to keep Pi open while background runs go on (see [Holding Pi open](#holding-pi-open)). Several waiting calls in one message still run in parallel.
 - **Cost.** Pi leaves custom messages out of session usage totals, so a background run's cost shows on its delivery and is not added to the session's totals. A client that holds Pi open reads it in the comrade status.
 
 ### Run records

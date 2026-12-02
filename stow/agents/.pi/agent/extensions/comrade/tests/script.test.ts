@@ -43,12 +43,7 @@ const scriptResult = (script: string, calls: string[]) =>
 
 test("a background comrade from a script is listed, resumed after Pi exits, and continued", async (t) => {
   const first = fixture(t, "hang");
-  const started = await first.call(
-    { task: "Survey the parser", background: true },
-    undefined,
-    undefined,
-    "script/1",
-  );
+  const started = await first.call({ task: "Survey the parser" }, undefined, undefined, "script/1");
   first.entries.push(scriptResult("script", ["comrade"]));
   const { running } = (await first.comrades({})).structuredContent as {
     running: { number: number }[];
@@ -80,7 +75,7 @@ test("a background comrade from a script is listed, resumed after Pi exits, and 
 
 test("a foreground comrade from a script is continued with to: N", async (t) => {
   const { call, followUp, entries } = fixture(t, "echo");
-  await call({ task: "Read the parser" }, undefined, undefined, "script/1");
+  await call({ task: "Read the parser", wait: true }, undefined, undefined, "script/1");
   entries.push(scriptResult("script", ["comrade"]));
   const next = await followUp({ task: "Now the lexer", to: 1 }, "next/1");
   assert.deepEqual(echoed(next.result).history, ["Read the parser"]);
@@ -88,12 +83,7 @@ test("a foreground comrade from a script is continued with to: N", async (t) => 
 
 test("a comrade a script stopped is not resumed after Pi exits", async (t) => {
   const first = fixture(t, "hang");
-  const started = await first.call(
-    { task: "Survey the parser", background: true },
-    undefined,
-    undefined,
-    "script/1",
-  );
+  const started = await first.call({ task: "Survey the parser" }, undefined, undefined, "script/1");
   await until(() => runs.readRuns(conversationOf(started))[0]?.phase === "asked");
   await first.comrades({ stop: [1] });
   first.entries.push(scriptResult("script", ["comrade", "comrades"]));

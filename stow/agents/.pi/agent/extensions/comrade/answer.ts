@@ -27,11 +27,18 @@ export const ENDINGS = ["finished", "partial", "timed out", "failed", "stopped"]
 export type Ending = (typeof ENDINGS)[number];
 
 /**
- * What a codemode script's comrade call resolves to, in place of the text the model reads: how
- * the run ended and the whole answer, as fields, or that a run started in the background or a
- * steer was sent. Pi hands it to the script and keeps it out of the session.
+ * What a codemode script's comrade call resolves to, in place of the text the model reads: for a
+ * call that waits, how the run ended and the whole answer, as fields, and otherwise that the
+ * comrade went on in the background or a steer was sent. Pi hands it to the script and keeps it
+ * out of the session.
  */
 export const scriptValue = Type.Union([
+  Type.Object({
+    number: Type.Integer({ description: "The comrade's number: continue it with to" }),
+    background: Type.Literal(true, {
+      description: "Its answer arrives later as a message. Pass wait: true to get it here",
+    }),
+  }),
   Type.Object({
     number: Type.Integer({ description: "The comrade's number: continue it with to" }),
     ending: Type.Unsafe<Ending>({
@@ -52,10 +59,6 @@ export const scriptValue = Type.Union([
     ),
     cost: Type.Number({ description: "In US dollars" }),
     seconds: Type.Number({ description: "How long the run took" }),
-  }),
-  Type.Object({
-    number: Type.Integer(),
-    background: Type.Literal(true, { description: "Its answer arrives later as a message" }),
   }),
   Type.Object({
     number: Type.Integer(),

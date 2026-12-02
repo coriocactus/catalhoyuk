@@ -75,7 +75,7 @@ test("a run whose answer and end reach the host in one chunk ends", async (t) =>
 });
 
 test("an answer stands however its Pi exits once the run has settled", async (t) => {
-  const result = await fixture(t, "dirtyexit").call({ task: "✓" });
+  const result = await fixture(t, "dirtyexit").call({ task: "✓", wait: true });
   assert.equal(result.isError, undefined);
   const [first] = result.content;
   assert(first?.type === "text");

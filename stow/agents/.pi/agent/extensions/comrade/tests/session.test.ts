@@ -31,10 +31,14 @@ test("a codemode script reads a comrade's run as fields, and its failure too", a
     ],
   });
   model.setResponses([
-    script(`return await tools.comrade({ title: "Echo", task: "Say what reached you" });`),
+    script(
+      `return await tools.comrade({ title: "Echo", task: "Say what reached you", wait: true });`,
+    ),
     () => {
       scenario.name = "error";
-      return script(`return await tools.comrade({ title: "Fail", task: "Fail at once" });`);
+      return script(
+        `return await tools.comrade({ title: "Fail", task: "Fail at once", wait: true });`,
+      );
     },
     script(
       `try { await tools.comrade({ title: "Bad", task: "x", model: "nowhere/none" }); return {}; }
@@ -102,7 +106,9 @@ test("a comrade a codemode script started is continued with to: N from another s
     factories: [comrade({ name: "echo" })],
   });
   model.setResponses([
-    script(`return await tools.comrade({ title: "Echo", task: "Say what reached you" });`),
+    script(
+      `return await tools.comrade({ title: "Echo", task: "Say what reached you", wait: true });`,
+    ),
     script(`return await tools.comrade({ title: "Echo", task: "And now this", to: 1 });`),
     ai.fauxAssistantMessage("Sent."),
     ai.fauxAssistantMessage("It answered."),
@@ -139,12 +145,12 @@ test("a background comrade a codemode script started is resumed when its session
   const scenario = { name: "hang" };
   const first = await startSession(t, { codemode: true, factories: [comrade(scenario)] });
   first.model.setResponses([
-    script(
-      `return await tools.comrade({ title: "Survey", task: "Survey the parser", background: true });`,
-    ),
+    script(`return await tools.comrade({ title: "Survey", task: "Survey the parser" });`),
     ai.fauxAssistantMessage("It runs."),
   ]);
   await first.session.prompt("Start a comrade from a script");
+  // Without wait, the script's call resolves at once, and the answer arrives as a message.
+  assert.deepEqual(scriptReturns(first.session), [{ number: 1, background: true }]);
   const file = first.session.sessionManager.getSessionFile() ?? "";
   const conversation = join(file.replace(/\.jsonl$/u, ".comrades"), "comrade-1.jsonl");
   await until(() => runs.readRuns(conversation)[0]?.phase === "asked", "the comrade starting");
@@ -187,9 +193,7 @@ test("a background answer arrives after the caller settles, starts a turn, and a
     return ai.fauxAssistantMessage(text);
   };
   model.setResponses([
-    ai.fauxAssistantMessage(
-      ai.fauxToolCall("comrade", { title: "Wait for the gate", task: gate, background: true }),
-    ),
+    ai.fauxAssistantMessage(ai.fauxToolCall("comrade", { title: "Wait for the gate", task: gate })),
     reply("It runs in the background."),
     reply("It answered."),
   ]);
@@ -224,7 +228,9 @@ test("a message the user sends while a comrade call waits reaches the agent at o
     return ai.fauxAssistantMessage(text);
   };
   model.setResponses([
-    ai.fauxAssistantMessage(ai.fauxToolCall("comrade", { title: "Wait for the gate", task: gate })),
+    ai.fauxAssistantMessage(
+      ai.fauxToolCall("comrade", { title: "Wait for the gate", task: gate, wait: true }),
+    ),
     reply("Looking at it."),
     reply("It answered."),
   ]);
@@ -258,7 +264,9 @@ test("aborting the caller's turn while a comrade call waits leaves the comrade r
   const gate = join(cwd, "gate");
   const requests: Message[][] = [];
   model.setResponses([
-    ai.fauxAssistantMessage(ai.fauxToolCall("comrade", { title: "Wait for the gate", task: gate })),
+    ai.fauxAssistantMessage(
+      ai.fauxToolCall("comrade", { title: "Wait for the gate", task: gate, wait: true }),
+    ),
     (context) => {
       requests.push(context.messages);
       return ai.fauxAssistantMessage("It answered.");
@@ -317,9 +325,7 @@ test("a background answer reaches a caller still at work, before its next model 
   gate = join(cwd, "gate");
   const requests: Message[][] = [];
   model.setResponses([
-    ai.fauxAssistantMessage(
-      ai.fauxToolCall("comrade", { title: "Wait for the gate", task: gate, background: true }),
-    ),
+    ai.fauxAssistantMessage(ai.fauxToolCall("comrade", { title: "Wait for the gate", task: gate })),
     ai.fauxAssistantMessage(ai.fauxToolCall("work", {})),
     (context) => {
       requests.push(context.messages);

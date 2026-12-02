@@ -166,8 +166,8 @@ test("a session start resumes at most PI_COMRADE_MAX_BACKGROUND runs, and leaves
     delete process.env.PI_COMRADE_MAX_BACKGROUND;
   });
   const first = fixture(t, "hang");
-  const a = await first.call({ task: "First", background: true }, undefined, undefined, "a");
-  const b = await first.call({ task: "Second", background: true }, undefined, undefined, "b");
+  const a = await first.call({ task: "First" }, undefined, undefined, "a");
+  const b = await first.call({ task: "Second" }, undefined, undefined, "b");
   for (const started of [a, b]) {
     const session = conversationOf(started);
     await until(() => runs.readRuns(session)[0]?.phase === "asked");

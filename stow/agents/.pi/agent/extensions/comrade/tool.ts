@@ -119,11 +119,12 @@ const parameters = (models: string, tools: string) =>
           "had, and the comrade can be continued with to.",
       }),
     ),
-    background: Type.Optional(
+    wait: Type.Optional(
       Type.Boolean({
         description:
-          "Return at once and deliver the answer later as a [comrade #N …] message. Only when you " +
-          "have other work to do before you need it. A message with to always returns at once.",
+          "Wait for the answer and return it, showing the comrade's progress. A message for you " +
+          "still ends the wait. Default: return at once, and the answer arrives later as a " +
+          "[comrade #N …] message. A message with to always returns at once.",
       }),
     ),
   });
@@ -280,9 +281,11 @@ export function registerComrade(deps: ToolDeps): { arrived: () => void } {
     name: "comrade",
     label: "Comrade",
     description:
-      "Run a task in a fresh pi process and return its final answer. The comrade sees nothing " +
-      "of this conversation. Several calls in one message run in parallel. A message for you " +
-      "ends the wait, and the comrade goes on in the background. Every comrade is " +
+      "Hand a task to a fresh pi process, a comrade, which sees nothing of this conversation. " +
+      "The call returns at once, and the comrade's final answer arrives later as a " +
+      "[comrade #N …] message. With wait, the call returns the answer instead, and waiting " +
+      "calls in one message run in parallel. A message for you ends the wait, and the comrade " +
+      "goes on in the background. Every comrade is " +
       "numbered #N and keeps its conversation: send it a message with to: N, which returns at " +
       "once. While it runs, the message steers it. Once it has ended, it continues in the " +
       "background. " +
@@ -294,7 +297,7 @@ export function registerComrade(deps: ToolDeps): { arrived: () => void } {
     promptGuidelines: [
       "A comrade sees none of this conversation: put every path, constraint, and the expected answer format in its task.",
       "To follow up with a comrade (a correction, a question, the next step), call comrade with to: N and only your new message. The call returns at once. While the comrade runs, the message reaches it before its next model request, so a running comrade can be redirected rather than waited for. Once it has ended, it continues in the background, and its answer arrives as a [comrade #N …] message. Start a new comrade for unrelated work, or once the conversation has grown long: each follow-up resends all of it.",
-      "Leave background off unless you have other work to do before you need the answer; foreground calls in one message already run in parallel. A background answer arrives later as a [comrade #N …] message: never guess it. When your other work is done, end your reply: the answer starts a new turn when it arrives.",
+      "A comrade's answer arrives later as a [comrade #N …] message: never guess it. When you have nothing left to do, end your reply: the answer starts a new turn when it arrives. With wait: true, the call shows the comrade's progress and returns its answer, and waiting calls in one message run in parallel. A message for you still ends the wait, and the comrade goes on in the background.",
       'comrade is read-only by default. Add "edit" and "write" when it must change files, or "bash" to run commands.',
       "When a comrade needs more than a few files, pass them in files with tools: []. When its answer feeds a file or a build, set output and ask for the exact text, with no fences or commentary.",
       "A result whose first line starts [Comrade's answer is partial or [Comrade timed out is not a finished answer.",
@@ -344,12 +347,12 @@ export function registerComrade(deps: ToolDeps): { arrived: () => void } {
         prepared.task = `${interruptionNote(cut)}\n\n${prepared.task}`;
       }
       const detached = canRunInBackground(ctx.mode);
-      // A message to a comrade hands it over: it never waits for the comrade's answer.
-      const handOff = Boolean(params.background) || previous !== undefined;
+      // A call hands its comrade over unless it asks to wait. A message to a comrade always does.
+      const handOff = !params.wait || previous !== undefined;
       const inBackground = handOff && detached;
       if (inBackground && background.jobs.size >= background.limit) {
         throw new Error(
-          `${atLimit(background.limit)} already running. Wait for one to finish, or stop one with the comrades tool.`,
+          `${atLimit(background.limit)} already running. Wait for one to finish, or stop one with the comrades tool.${previous ? "" : " Or start this one with wait: true."}`,
         );
       }
       const id = to ?? numbers.reserve(ctx);
@@ -374,7 +377,7 @@ export function registerComrade(deps: ToolDeps): { arrived: () => void } {
           content: [
             {
               type: "text",
-              text: `Comrade #${job.id} ${previous ? "continues with your message" : "started"} in the background. Keep working. Its answer will arrive as a [comrade #${job.id} …] message, between your tool calls while you work or in a new turn if you have finished, so there is no need to check on it. Stop it with the comrades tool if you no longer need it.`,
+              text: `Comrade #${job.id} ${previous ? "continues with your message" : "started"} in the background. Its answer will arrive as a [comrade #${job.id} …] message, between your tool calls while you work or in a new turn if you have finished, so there is no need to check on it. Stop it with the comrades tool if you no longer need it.`,
             },
           ],
           details,
@@ -541,7 +544,8 @@ export function registerComrade(deps: ToolDeps): { arrived: () => void } {
         ctx.mode === "rpc"
           ? `this Pi's client does not set ${HOLD} to keep it open while background comrades run`
           : "background comrades need an interactive session";
-      const note = handOff ? `(Ran in the foreground: ${why}.)\n\n` : "";
+      // Where no later answer could arrive, every call waits, and one that did not ask to says so.
+      const note = params.wait ? "" : `(Ran in the foreground: ${why}.)\n\n`;
       return {
         content: [{ type: "text", text: note + reply.text }],
         details: { ...details, answer: reply.file },

@@ -13,7 +13,7 @@ const runs = await load<typeof import("../runs.ts")>("../runs.ts", import.meta.u
 
 test("a job that ends after its session was left keeps its answer for that session", async (t) => {
   const first = fixture(t, "slowexit", { sessionId: "left" });
-  const started = await first.call({ task: "Survey the parser", background: true });
+  const started = await first.call({ task: "Survey the parser" });
   const session = conversationOf(started);
   // It has answered and settled, and its Pi takes a while to exit.
   await until(() => readFileSync(session, "utf8").includes("All done."));
