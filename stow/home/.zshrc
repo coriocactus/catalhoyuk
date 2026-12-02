@@ -272,7 +272,7 @@ if command -v eza >/dev/null 2>&1; then
   }
   (( $+_comps[eza] )) && compdef ls=eza
 fi
-if command -v mise >/dev/null 2>&1; then eval "$(mise activate zsh)"; source <(mise completion zsh); fi
+if command -v mise >/dev/null 2>&1; then eval "$(mise activate zsh)"; fi
 if command -v just >/dev/null 2>&1; then source <(JUST_COMPLETE=zsh just); fi
 
 export TRY_PATH=$HOME/arena

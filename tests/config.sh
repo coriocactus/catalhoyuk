@@ -524,21 +524,19 @@ zsh_runtime_manager() {
         'printf "%s\n" "$*" >> "$MISE_CALLS"' \
         'case "$*" in' \
         '  "activate zsh") printf '\''path=("$RUNTIME_BIN" $path)\n'\'' ;;' \
-        '  "completion zsh") printf "typeset -g MISE_COMPLETION_LOADED=1\n" ;;' \
         '  *) exit 99 ;;' \
         'esac' > "$BREW_PREFIX/bin/mise"
     printf '%s\n' \
         'source "$HOME/.zshrc"' \
         '[[ ${commands[node]} == "$RUNTIME_BIN/node" ]] || exit 11' \
-        '[[ ${MISE_COMPLETION_LOADED:-} == 1 ]] || exit 12' \
         '(( ! $+functions[fnm-purge] )) || exit 13' \
         'source "$HOME/.zshrc"' \
         '[[ ${commands[node]} == "$RUNTIME_BIN/node" ]] || exit 14' \
         > "$case_dir/runtime.zsh"
     "$zsh_binary" -f -i "$case_dir/runtime.zsh" > "$output" 2>&1
     absent "$CALLS"
-    printf '%s\n' 'activate zsh' 'completion zsh' 'activate zsh' 'completion zsh' > "$case_dir/expected"
-    cmp "$case_dir/expected" "$MISE_CALLS" || fail 'mise activation or completion was not initialized correctly'
+    printf '%s\n' 'activate zsh' 'activate zsh' > "$case_dir/expected"
+    cmp "$case_dir/expected" "$MISE_CALLS" || fail 'mise activation was not initialized correctly'
 }
 
 zsh_reload() {
