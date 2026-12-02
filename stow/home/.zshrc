@@ -96,11 +96,6 @@ setopt prompt_subst
 # zsh completions
 autoload -Uz compinit && compinit
 
-# comrade's Tab completion, which asks comrade for commands and values
-if command -v comrade >/dev/null 2>&1; then
-  source <(comrade completion zsh)
-fi
-
 # history search (fallback if fzf unavailable)
 autoload -U history-search-end
 zle -N history-beginning-search-backward-end history-search-end
@@ -274,6 +269,7 @@ if command -v eza >/dev/null 2>&1; then
 fi
 if command -v mise >/dev/null 2>&1; then eval "$(mise activate zsh)"; fi
 if command -v just >/dev/null 2>&1; then source <(JUST_COMPLETE=zsh just); fi
+if command -v comrade >/dev/null 2>&1; then source <(comrade completion zsh); fi
 
 export TRY_PATH=$HOME/arena
 if command -v try >/dev/null 2>&1; then eval "$(command try init $TRY_PATH)"; fi
