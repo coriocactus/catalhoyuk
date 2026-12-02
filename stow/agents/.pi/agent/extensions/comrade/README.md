@@ -126,7 +126,7 @@ A call with `to: N` while comrade #N runs sends `task` to it as a steer and star
 - Only `task` may be given. A running comrade's model, tools, files, directory, output, and timeout are fixed until its answer arrives.
 - Its row is one line, `→ Comrade #N  <message>  sent`. Expanded, it shows the whole message.
 
-Each steer goes as an RPC `prompt` with `streamingBehavior: "steer"`, so none is left in a queue that nothing reads. One that arrives while the comrade works joins that work, and Pi takes what is still queued before it settles. One that arrives as the comrade's Pi settles makes it work again, and Comrade waits for Pi's answer to every steer before it closes the comrade's standard input, so the run takes it in. A steer sent before the comrade's Pi has started is held, and sent once Pi has answered the task: Pi does not order two prompts that reach it while it is idle, and loses the second, so Comrade sends each only once Pi has answered the one before. A steer that an extension in the comrade takes instead (Pi answers `handled`) is an error. So is one sent after the comrade has ended, which says its answer is on its way. `Esc` ends the wait for Pi to take a steer, not the comrade, and the steer may still reach it.
+Each steer goes as an RPC `prompt` with `streamingBehavior: "steer"`, so none is left in a queue that nothing reads. One that arrives while the comrade works joins that work, and Pi takes what is still queued before it settles. One that arrives as the comrade's Pi settles makes it work again, and Comrade waits for Pi's answer to every steer before it closes the comrade's standard input, so the run takes it in. A steer sent before the comrade's Pi has started is held, and sent once Pi has answered the task: Pi does not order two prompts that reach it while it is idle, and loses the second, so Comrade sends each only once Pi has answered the one before. So is a steer to a resumed run whose Pi has yet to start (see [Reconciling](#reconciling)): the call returns once that Pi has taken it, or fails if the run ends without one. A steer that an extension in the comrade takes instead (Pi answers `handled`) is an error. So is one sent after the comrade has ended, which says its answer is on its way. `Esc` ends the wait for Pi to take a steer, not the comrade, and the steer may still reach it.
 
 ## Foreground runs
 
@@ -181,11 +181,19 @@ When the session starts again, in the terminal or under a client that holds Pi o
 | Another branch holds its answer. | The answer is delivered here too. |
 | Another live Pi hosts it, or a run that resumed it, now. | It is left to that Pi, with a notice. |
 | Its conversation shows that it answered: Pi exited before the answer came back. | The answer is delivered from the conversation, without running again. |
-| No live Pi hosts it, but the comrade's Pi of an interrupted run still runs, as it does for a moment after its host crashes. | It is checked again every second, and resumed once that Pi has exited. One still running after 15 seconds is left, with a notice that it can be continued with `to: N` once that Pi has exited. |
 | It was interrupted within the last day. | It is resumed: see below. |
 | It was interrupted longer ago, or cannot be resumed. | It is reported `lost` with the reason, and with `Continue it with to: N` when its conversation is saved. |
 
 A resumed run continues in its conversation with its model, thinking level, tools, and directory, and with its call's `output` and `timeout`. If its task never reached the comrade, the task is sent again. Otherwise the comrade reads the note described in [After an interrupted run](#after-an-interrupted-run) and is asked to resume its task and end with its final answer. A `[comrade #N resumed]` message records this. The answer arrives as another `[comrade #N …]` delivery, which does start a turn. Expanded, that delivery shows what both runs did, with the note between them.
+
+The session's start resumes a run at once, and never waits. From then on the run counts against the limit and in the comrade status, shows in its start row, and takes steers. The idle session stores its `[comrade #N resumed]` message at once, so the caller reads it ahead of whatever it is sent next.
+
+The comrade's Pi of the interrupted run may still run, as it does for a moment after its host crashes. Two Pis must never work in one conversation, so the resumed run then waits for that Pi to exit before it starts its own, and says `starting` meanwhile:
+
+- **The note.** That Pi records the calls it interrupted as it stops, so the note is built once it has exited. If that Pi answered before it exited, its answer is delivered and no Pi starts.
+- **Steers.** A steer sent meanwhile is held, and reaches the run's Pi once it has started.
+- **A session that ends first.** It stops the run as it stops any run. The session's next start resumes the run again, and waits again if that Pi still runs.
+- **A Pi that never exits.** After 15 seconds the run ends as a `[comrade #N failed]` delivery, which names the process that still runs. The interrupted run's record stays, so `to: N` is refused until that process has exited (see [Refused follow-ups](#refused-follow-ups)). Comrade never signals that process, since another program may have taken its process id. While any process has that id, the comrade cannot be continued, and a new comrade takes the work.
 
 A run cannot be resumed when its directory or an attached file is gone, or when it ran before comrades kept run records and its conversation shows no interruption. Runs are resumed up to the limit on background runs, four or `PI_COMRADE_MAX_BACKGROUND`, and the rest wait for the session's next start. Print and JSON modes end with their turn, and so may RPC mode without `PI_COMRADE_HOLD`, so nothing is resumed there, and such runs are left for a session that can. Saved answers are still delivered there. Comrade numbers stay unique across the session.
 
@@ -223,7 +231,7 @@ Under the hold, Comrade sends Pi's RPC `setStatus` request with `statusKey` `"co
 - **When.** A status goes at once when `running` changes: at the first background start, as each run leaves the count, and with `0` as the last one leaves. Otherwise it goes when the usage or the list changes, or when a comrade's Pi writes anything, at most once every five seconds. The first status goes when a run is first counted or listed, so a foreground comrade alone sends one. A comrade at work therefore keeps the status coming, its `doing`, `seconds`, and `cost` with it. One that runs a long command with no output sends nothing meanwhile, so its `seconds` stand still until the next status.
 - **Closing.** Close Pi only once it has settled and the last status said `"running":0`. An answer that arrives after Pi settled starts a turn, which the status waits for.
 - **Shutdown.** Closing Pi's standard input stops the background comrades. Each gets `SIGTERM`, then `SIGKILL` five seconds later, and Pi waits for them for up to eight seconds, so they are gone before a client's `SIGTERM` at ten seconds. Where comrades ran, a status with `"running":0`, the final usage, and an empty list goes before Pi exits.
-- **Restart.** A Pi started again on the same session resumes each interrupted run once, as [Reconciling](#reconciling) describes, and a Pi that starts while another runs the resumed run leaves it to that Pi. Pi handles no RPC command until its session has started, so the agent reads each `[comrade #N resumed]` message before the client's first prompt. Where the comrade's Pi of an interrupted run is still shutting down, the start waits up to 3 seconds for it, so that the client's first prompt is not held up longer. A run whose Pi still runs then is resumed once that Pi has exited, and its `[comrade #N resumed]` message may follow the prompt.
+- **Restart.** A Pi started again on the same session resumes each interrupted run once, as [Reconciling](#reconciling) describes, and a Pi that starts while another runs the resumed run leaves it to that Pi. The session's start resumes them at once and holds up no command. Each `[comrade #N resumed]` message goes as the session starts, so the agent reads it before the client's first prompt. The first status counts every resumed run, also one that waits for the comrade's Pi of its interrupted run to exit, so `running` is not `0` while a run has yet to start.
 
 ## Rows
 
@@ -260,7 +268,7 @@ A run in progress shows Pi's working spinner in the terminal's cyan, as mirage's
 
 | What it waits on | While |
 | --- | --- |
-| `starting` | Pi loads. |
+| `starting` | Pi loads, or a resumed run waits for the comrade's Pi of the interrupted run to exit. |
 | `waiting` | A request is out and nothing has streamed back yet. After the first turn it says how long: `waiting 48s`. |
 | `thinking`, `writing` | The reply streams. Streamed text updates the row at most every 250ms. |
 | `calling edit` | The model writes a call's arguments. |

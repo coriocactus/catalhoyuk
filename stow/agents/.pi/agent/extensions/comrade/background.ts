@@ -130,6 +130,16 @@ export interface Job {
 }
 
 /**
+ * What a job does before its comrade's Pi starts, in place of starting it at once. It calls
+ * `launch` with the request to run once the run can start, or resolves with how the job ended
+ * without a run. `signal` aborts when the job is stopped.
+ */
+export type FirstStep = (
+  launch: (request: Request) => Promise<Outcome>,
+  signal: AbortSignal,
+) => Promise<Outcome>;
+
+/**
  * Background comrades outlive /reload: the outgoing extension leaves its running jobs here,
  * keyed by session id, and the reloaded one adopts them. Bump the key if `Job` changes.
  */
@@ -433,13 +443,17 @@ export function createBackground(deps: BackgroundDeps) {
         );
       });
 
-  /** Starts a background run. `task` is the task line it shows. */
+  /**
+   * Starts a background run. `task` is the task line it shows. With `first`, the job counts, holds
+   * its slot, and takes steers from now on, and its comrade's Pi starts when `first` launches it.
+   */
   function start(
     request: Request,
     id: number,
     run: string,
     toolCallId?: string,
     task?: string,
+    first?: FirstStep,
   ): Job {
     const progress = emptyProgress();
     const started = Date.now();
@@ -460,13 +474,16 @@ export function createBackground(deps: BackgroundDeps) {
     jobs.set(job.id, job);
     hosted.going.add(job);
     refreshWidget();
-    quietly(() => saveRun<Delivery>(request.session, launched(request, run, true, started)));
-    const watch = follow(request.session, run);
-    job.done = ending(
-      job,
-      runComrade(
+    let ran = false;
+    /** Starts its comrade's Pi. Its run record says what it sends, and that this Pi runs it. */
+    const launch = (next: Request) => {
+      ran = true;
+      job.request = next;
+      quietly(() => saveRun<Delivery>(next.session, launched(next, run, true, started)));
+      const watch = follow(next.session, run);
+      return runComrade(
         deps.resolve(),
-        request,
+        next,
         job.controller.signal,
         (update) => {
           watch(update);
@@ -475,7 +492,24 @@ export function createBackground(deps: BackgroundDeps) {
         },
         job.channel,
         deps.heard,
-      ),
+      );
+    };
+    if (!first) {
+      job.done = ending(job, launch(request));
+      return job;
+    }
+    // Its run record says that this Pi runs it from now on, so no other Pi takes it meanwhile.
+    quietly(() => saveRun<Delivery>(request.session, launched(request, run, true, started)));
+    job.done = ending(
+      job,
+      first(launch, job.controller.signal).finally(() => {
+        // A job that ends without a Pi of its own takes no steer, so those held for that Pi are
+        // refused. It used nothing here either, whatever its conversation shows it used before.
+        job.channel?.close();
+        if (!ran) {
+          hosted.going.delete(job);
+        }
+      }),
     );
     return job;
   }

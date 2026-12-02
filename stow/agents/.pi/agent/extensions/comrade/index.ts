@@ -117,7 +117,7 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
   });
   const reconciler = createReconciler(pi, background, outbox);
 
-  pi.on("session_start", async (event, ctx) => {
+  pi.on("session_start", (event, ctx) => {
     session.ui = ctx.ui;
     session.id = ctx.sessionManager.getSessionId();
     session.entries = () => ctx.sessionManager.getEntries();
@@ -161,6 +161,8 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
       }
     }
     const detached = canRunInBackground(ctx.mode);
+    // Each is settled before this returns: a resumed run counts, and the idle session holds its
+    // message, ahead of anything the user or a client then sends.
     for (const [id, pending] of pendingRuns(ctx.sessionManager.getBranch())) {
       try {
         reconciler.reconcile(id, pending, ctx, delivered, detached);
@@ -178,12 +180,6 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
     refresh();
     // Pi drew the transcript before this ran, when start rows could not look their runs up.
     rows.redrawStartRows();
-    // Pi handles no RPC command before this returns. A client that holds Pi open restarts it to
-    // resume its runs, so the agent learns they resumed before it reads the client's prompt, which
-    // waits a few seconds at most.
-    if (held(ctx.mode)) {
-      await reconciler.waited();
-    }
   });
 
   // An answer that started a turn is in the session as soon as Pi has taken it, and a stop the

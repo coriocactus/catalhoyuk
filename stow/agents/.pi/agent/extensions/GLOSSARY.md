@@ -182,7 +182,7 @@ Said of an answer shortened for the caller because of its length, with the whole
 _Avoid_: cut off, clipped
 
 **Resume**:
-To start a run that carries an interrupted background run through to its answer.
+To start a run that carries an interrupted background run through to its answer. A session's start does so at once, and the run's Pi starts once the comrade's Pi of the interrupted run has exited.
 _Avoid_: carry on, recover, continue
 
 **Lost**:

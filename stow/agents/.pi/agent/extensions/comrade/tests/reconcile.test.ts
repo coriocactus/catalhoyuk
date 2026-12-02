@@ -1,31 +1,61 @@
 // Reconciling a background run that never answered, when its session next starts: which run
-// records hold it back, and what an answer found in its conversation needs.
+// records hold it back, what an answer found in its conversation needs, and how a run resumes
+// while the Pi of the run it resumes still runs.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { Tool } from "../../test/fake-pi.ts";
-import { load } from "../../test/pi.ts";
-import { fixture, holdOpen } from "./fixture.ts";
-import { conversationOf, cutMidCall, startRow, until } from "./interrupted.ts";
+import { fake, type Tool } from "../../test/fake-pi.ts";
+import { load, themes } from "../../test/pi.ts";
+import { fixture, holdOpen, render } from "./fixture.ts";
+import { conversationOf, cutMidCall, savedMessage, startRow, until } from "./interrupted.ts";
 
 const runs = await load<typeof import("../runs.ts")>("../runs.ts", import.meta.url);
+const { steering } = await load<typeof import("../run.ts")>("../run.ts", import.meta.url);
+const { hostedUsage } = await load<typeof import("../background.ts")>(
+  "../background.ts",
+  import.meta.url,
+);
 type Delivery = import("../index.ts").Delivery;
 type Sent = Parameters<ExtensionAPI["sendMessage"]>;
 type Result = Awaited<ReturnType<Tool["execute"]>>;
+type RenderContext = Parameters<NonNullable<Tool["renderResult"]>>[3];
 
 const delivery = (sent: Sent) => sent[0].details as Delivery;
+const body = (sent: Sent) => {
+  const [message] = sent;
+  assert(typeof message.content === "string");
+  return message.content;
+};
 const text = (result: Result) => {
   const [first] = result.content;
   assert(first?.type === "text");
   return first.text;
 };
+/** What reached a comrade's Pi, as the echo scenario answers. */
+const echoed = (answer: string) =>
+  JSON.parse(/\{"args".*\}/u.exec(answer)?.[0] ?? "{}") as {
+    args: string[];
+    task: string;
+    cwd: string;
+  };
 /** A process id no process has: past the largest any system gives. */
 const GONE = 2 ** 22 + 12_345;
+/** The note a comrade resumed mid-call reads, naming the call its conversation shows. */
+const noted = (call: string) =>
+  `[Your previous run was interrupted before it finished: the Pi that started you exited. These calls had not finished cleanly when it stopped, so each may or may not have taken effect: \`${call}\`. Check what they did before repeating any that change files or run commands.]\n\nResume your task from where you stopped, and end with your final answer as before.`;
 
 /** A comrade's Pi that has not yet noticed its host is gone. */
 function outliving(t: TestContext) {
@@ -58,6 +88,48 @@ function counted() {
   return { pis, command };
 }
 
+/** Saves messages in a conversation as its comrade's Pi does, each after the last. */
+function append(session: string, ...messages: object[]) {
+  const last = readFileSync(session, "utf8").trimEnd().split("\n").at(-1) ?? "{}";
+  let parent = (JSON.parse(last) as { id?: string }).id ?? null;
+  for (const message of messages) {
+    const id = randomUUID();
+    const entry = {
+      type: "message",
+      id,
+      parentId: parent,
+      timestamp: new Date().toISOString(),
+      message: { ...message, timestamp: Date.now() },
+    };
+    appendFileSync(session, `${JSON.stringify(entry)}\n`);
+    parent = id;
+  }
+}
+/** A call's result. `error`: what its Pi records for a call it interrupts. */
+const resultOf = (toolCallId: string, error?: string) => ({
+  role: "toolResult",
+  toolCallId,
+  isError: error !== undefined,
+  content: error === undefined ? [] : [{ type: "text", text: error }],
+});
+/** A reply that asks for one call. */
+const asks = (id: string, name: string, args: object) => ({
+  role: "assistant",
+  stopReason: "toolUse",
+  content: [{ type: "toolCall", id, name, arguments: args }],
+});
+/** What a comrade was told, in order, as its conversation holds it. */
+const told = (session: string) =>
+  readFileSync(session, "utf8")
+    .trimEnd()
+    .split("\n")
+    .flatMap((line) => {
+      const { message } = JSON.parse(line) as {
+        message?: { role: string; content: { text?: string }[] };
+      };
+      return message?.role === "user" ? [message.content.map((part) => part.text).join("")] : [];
+    });
+
 test("a comrade another Pi resumed under a run of its own is left to that Pi", async (t) => {
   const { started, session } = await cutMidCall(t);
   // A fork's Pi resumed it, and replaced the start row's run record with its own.
@@ -72,46 +144,271 @@ test("a comrade another Pi resumed under a run of its own is left to that Pi", a
   );
 });
 
-test("a comrade whose Pi outlived its host is resumed once that Pi has exited", async (t) => {
-  const { started, session } = await cutMidCall(t);
-  // Its host crashed, and the comrade's Pi runs on for a moment.
-  const comrade = outliving(t);
-  runs.saveRun(session, { ...runs.readRuns(session)[0], owner: GONE, child: comrade.pid });
-  const again = fixture(t, "echo", { entries: [startRow(started)] });
-  await new Promise((wake) => setTimeout(wake, 1200));
-  assert.equal(again.sent.length, 0, "not while it runs");
+test("a comrade whose Pi outlived its host resumes at once, and runs once that Pi has exited", async (t) => {
+  const { started, session, old } = await crashed(t);
+  holdOpen(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { pis, command } = counted();
+  const again = fixture(t, "echo", { entries: [startRow(started)], mode: "rpc", command });
+  // The session's start resumes it: the idle session holds its message ahead of any prompt, and
+  // it counts, so a client that holds Pi open does not take Pi for done.
   assert.deepEqual(again.notices, []);
-  comrade.kill();
-  await until(() => again.sent.length > 0);
-  assert.equal(delivery(again.sent[0]).status, "resumed");
-  await again.delivered(2);
+  assert.equal(again.sent.length, 1);
+  const [resumed] = again.sent;
+  assert.equal(delivery(resumed).status, "resumed");
+  assert.deepEqual(resumed[1], { deliverAs: "steer", triggerTurn: false });
+  const status = again.statuses.at(-1);
+  assert.equal(status?.running, 1);
+  assert.deepEqual(
+    status?.comrades.map(({ number, doing, state, pid }) => ({ number, doing, state, pid })),
+    [{ number: 1, doing: "starting", state: "running", pid: undefined }],
+  );
+  assert.match(
+    text(await again.comrades({})),
+    /^#1 · Survey the parser · [^·]+ · turn 1 · starting · /u,
+  );
+  // Its run record says that this Pi runs it. The interrupted run's stays while its Pi runs.
+  assert.deepEqual(
+    runs.readRuns(session).map(({ run, owner, child, phase }) => ({ run, owner, child, phase })),
+    [
+      { run: "call", owner: GONE, child: old.pid, phase: "asked" },
+      { run: delivery(resumed).run, owner: process.pid, child: undefined, phase: "asked" },
+    ],
+  );
+  // Its own Pi does not start while that Pi runs.
+  for (let second = 0; second < 5; second++) {
+    t.mock.timers.tick(1000);
+  }
+  await new Promise(setImmediate);
+  assert.equal(pis.started, 0);
+
+  // That Pi ends the call it was making and starts another, which it records as interrupted as
+  // it stops. The note names what the conversation shows once that Pi has exited.
+  append(
+    session,
+    resultOf("h1"),
+    asks("h2", "bash", { command: "npm test" }),
+    resultOf("h2", "Operation aborted"),
+    { role: "assistant", content: [], stopReason: "aborted" },
+  );
+  old.kill();
+  await once(old, "exit");
+  t.mock.timers.tick(1000);
+  t.mock.timers.reset();
+  const [, answer] = await again.delivered(2);
+  assert.equal(pis.started, 1);
+  assert.equal(delivery(answer).status, "finished");
+  assert.equal(delivery(answer).run, delivery(resumed).run);
+  assert.equal(echoed(body(answer)).task, noted("$ npm test"));
+  assert.deepEqual(
+    runs.readRuns(session).map(({ run, phase }) => ({ run, phase })),
+    [{ run: delivery(resumed).run, phase: "done" }],
+    "the interrupted run's record went once its Pi had exited",
+  );
 });
 
-test("a comrade whose Pi outlives its host is left with a notice, or with its session", async (t) => {
-  const { started, session } = await cutMidCall(t);
-  const comrade = outliving(t);
-  runs.saveRun(session, { ...runs.readRuns(session)[0], owner: GONE, child: comrade.pid });
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const again = fixture(t, "echo", { entries: [startRow(started)] });
-  for (let second = 0; second < 30; second++) {
-    t.mock.timers.tick(1000);
-  }
-  assert.equal(again.sent.length, 0);
-  assert.match(
-    again.notices.at(-1) ?? "",
-    /^Comrade #1 was not resumed: the Pi of its interrupted run \(process \d+\) is still running\. Continue it with to: 1 once that process has exited\.$/u,
+test("a message to a comrade that waits for its old Pi is held, and steers its run once it starts", async (t) => {
+  const { started, session, old } = await crashed(t);
+  const { pis, command } = counted();
+  // The session opens again, in its own directory.
+  const home = dirname(dirname(session));
+  const again = fixture(t, "steer", { entries: [startRow(started)], command, home });
+  // It reaches the job, which holds it: no second Pi starts in the comrade's conversation.
+  let taken = false;
+  const sent = again.call({ task: "Only the lexer", to: 1 }).then((result) => {
+    taken = true;
+    return result;
+  });
+  await new Promise(setImmediate);
+  assert.equal(taken, false);
+  assert.equal(pis.started, 0);
+  // Its start row shows the run from the session's start.
+  const row = again.tool.renderResult?.(
+    started,
+    { expanded: false, isPartial: false },
+    themes.theme,
+    fake<RenderContext>({
+      args: { title: "Survey the parser", task: "Survey the parser" },
+      state: {},
+      toolCallId: "call",
+      isPartial: false,
+      expanded: false,
+      isError: false,
+      outputPad: 0,
+      invalidate() {},
+    }),
   );
+  assert.match(
+    render(row),
+    /^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Comrade #1 {2}Survey the parser {2}background · \d+s ▸$/u,
+  );
+  old.kill();
+  await once(old, "exit");
+  assert.match(
+    text(await sent),
+    /^Sent to comrade #1\. .* as a \[comrade #1 …\] message, as before\.$/u,
+  );
+  const [, answer] = await again.delivered(2);
+  assert.equal(pis.started, 1, "one Pi, which read the note and then the message");
+  assert.deepEqual(told(session), [
+    "Survey the parser",
+    noted("Read /tmp/forever.md"),
+    steering("Only the lexer"),
+  ]);
+  assert.equal(
+    body(answer).startsWith(
+      `[comrade #1 finished] Survey the parser\n\nHeard: ${steering("Only the lexer")}\n\n`,
+    ),
+    true,
+  );
+});
 
-  // Its session ends while it waits: nothing is resumed into the next one.
-  const third = fixture(t, "echo", { entries: [startRow(started)] });
-  third.shutdown("new");
-  comrade.kill();
-  await once(comrade, "exit");
-  for (let second = 0; second < 30; second++) {
+test("a comrade whose old Pi never exits is delivered as failed, and takes no message meanwhile", async (t) => {
+  const { started, session, old } = await crashed(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { pis, command } = counted();
+  const again = fixture(t, "echo", { entries: [startRow(started)], command });
+  // A message held for its Pi is refused once the job ends without one.
+  const refused = assert.rejects(
+    again.call({ task: "Only the lexer", to: 1 }),
+    /^Error: Comrade #1 did not take your message: it finished before your message reached it\.$/u,
+  );
+  for (let second = 0; second < 200; second++) {
     t.mock.timers.tick(1000);
   }
-  assert.equal(third.sent.length, 0);
-  assert.deepEqual(third.notices, []);
+  t.mock.timers.reset();
+  // An ordinary delivery, which starts a turn: the agent reads why.
+  const [, failed] = await again.delivered(2);
+  await refused;
+  assert.equal(delivery(failed).status, "failed");
+  assert.deepEqual(failed[1], { deliverAs: "steer", triggerTurn: true });
+  assert.match(
+    body(failed),
+    /^\[comrade #1 failed\] Survey the parser\n\nNot resumed: the Pi of its interrupted run \(process \d+\) was still running after 15 seconds\. Continue it with to: 1 once that process has exited\.\n\n\[comrade #1: /u,
+  );
+  assert.match(text(await again.comrades({})), /^#1 · Survey the parser · failed, its answer on /u);
+
+  // The interrupted run's record stays while its Pi runs, so a message starts no second Pi.
+  assert.equal(runs.readRuns(session).find((saved) => saved.run === "call")?.child, old.pid);
+  await assert.rejects(
+    again.call({ task: "Only the lexer", to: 1 }),
+    /^Error: The Pi of comrade #1's interrupted run \(process \d+\) is still running\. Send your message again once that process has exited, or start a new comrade\.$/u,
+  );
+  assert.equal(pis.started, 0);
+  // Once it has exited, the comrade is continued as any other.
+  old.kill();
+  await once(old, "exit");
+  const { result } = await again.followUp({ task: "Only the lexer", to: 1 });
+  assert.equal(pis.started, 1);
+  assert.match(
+    echoed(text(result)).task,
+    /^\[Your previous run was interrupted before it finished\. .*`Read \/tmp\/forever\.md`.*\]\n\nOnly the lexer$/u,
+  );
+});
+
+test("a session that ends while a comrade waits for its old Pi stops the wait, and its next start resumes it", async (t) => {
+  const { started, session, old } = await crashed(t);
+  const { pis, command } = counted();
+  process.env.PI_COMRADE_MAX_BACKGROUND = "1";
+  t.after(() => {
+    delete process.env.PI_COMRADE_MAX_BACKGROUND;
+  });
+  const again = fixture(t, "echo", { entries: [startRow(started)], command });
+  const [resumed] = again.sent;
+  // It holds its slot from the session's start.
+  await assert.rejects(
+    again.call({ task: "Then the lexer" }),
+    /^Error: 1 background comrade is already running\. /u,
+  );
+  // Leaving the session stops the job as it stops any job, and waits for it.
+  await again.pi.event("session_shutdown", { reason: "new" }, again.ctx);
+  assert.equal(text(await again.comrades({})), "No background comrades are running.");
+  old.kill();
+  await once(old, "exit");
+  assert.equal(again.sent.length, 1, "nothing is delivered into a session that ended");
+  assert.equal(pis.started, 0);
+
+  // Its message and its run record are what the session's next start resumes it from.
+  const third = fixture(t, "echo", { entries: [startRow(started), savedMessage(resumed)] });
+  assert.equal(delivery(third.sent[0]).status, "resumed");
+  assert.equal(delivery(third.sent[0]).row, "call", "it keeps its start row");
+  const [, answer] = await third.delivered(2);
+  assert.equal(echoed(body(answer)).task, noted("Read /tmp/forever.md"));
+  assert.equal(pis.started, 0, "the session that ended started no Pi");
+  assert.deepEqual(
+    runs.readRuns(session).map((saved) => saved.run),
+    [delivery(third.sent[0]).run],
+  );
+});
+
+test("a second restart while a comrade waits for its old Pi waits for that Pi in turn", async (t) => {
+  const { started, session, old } = await crashed(t);
+  const again = fixture(t, "echo", { entries: [startRow(started)] });
+  const [resumed] = again.sent;
+  // That Pi exits in turn, as on a crash: its run record names a host that is gone.
+  await again.pi.event("session_shutdown", { reason: "quit" }, again.ctx);
+  const waiting = runs.readRuns(session).find((saved) => saved.run === delivery(resumed).run);
+  assert(waiting);
+  runs.saveRun(session, { ...waiting, owner: GONE });
+
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { pis, command } = counted();
+  const entries = [startRow(started), savedMessage(resumed)];
+  const third = fixture(t, "echo", { entries, command });
+  assert.equal(third.sent.length, 1);
+  assert.equal(delivery(third.sent[0]).status, "resumed");
+  assert.notEqual(delivery(third.sent[0]).run, delivery(resumed).run);
+  assert.equal(delivery(third.sent[0]).row, "call", "it keeps its start row");
+  assert.equal(delivery(third.sent[0]).from, delivery(resumed).from);
+  // The first run's record still names its Pi, and this run takes over from the one that waited.
+  assert.deepEqual(
+    runs.readRuns(session).map(({ run, owner, child }) => ({ run, owner, child })),
+    [
+      { run: "call", owner: GONE, child: old.pid },
+      { run: delivery(third.sent[0]).run, owner: process.pid, child: undefined },
+    ],
+  );
+  for (let second = 0; second < 5; second++) {
+    t.mock.timers.tick(1000);
+  }
+  await new Promise(setImmediate);
+  assert.equal(pis.started, 0, "not while the first run's Pi runs");
+  old.kill();
+  await once(old, "exit");
+  t.mock.timers.tick(1000);
+  t.mock.timers.reset();
+  const [, answer] = await third.delivered(2);
+  assert.equal(pis.started, 1);
+  assert.equal(echoed(body(answer)).task, noted("Read /tmp/forever.md"));
+});
+
+test("a comrade whose old Pi answered before it exited is delivered that answer, without running again", async (t) => {
+  const { started, session, old } = await crashed(t);
+  const { pis, command } = counted();
+  const hosted = hostedUsage().cost.total;
+  const again = fixture(t, "echo", { entries: [startRow(started)], command });
+  append(session, resultOf("h1"), {
+    role: "assistant",
+    stopReason: "stop",
+    provider: "anthropic",
+    model: "claude-opus-5-5",
+    content: [{ type: "text", text: "The parser is fine." }],
+    usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 15 },
+  });
+  old.kill();
+  await once(old, "exit");
+  const [resumed, answer] = await again.delivered(2);
+  assert.equal(pis.started, 0);
+  assert.equal(delivery(answer).status, "finished");
+  assert.equal(delivery(answer).run, delivery(resumed).run);
+  assert.deepEqual(answer[1], { deliverAs: "steer", triggerTurn: true });
+  assert.match(
+    body(answer),
+    /^\[comrade #1 finished\] Survey the parser\n\nThe parser is fine\.\n\n\[comrade #1: anthropic\/claude-opus-5-5:xhigh · 2 turns · 1 call · /u,
+  );
+  // Its delivery says what the run cost, which the Pi that hosted it spent, not this one.
+  assert.equal(delivery(answer).usage.cost.total, 0.011);
+  assert.equal(hostedUsage().cost.total, hosted);
 });
 
 test("a message to a comrade whose old Pi still runs is refused where nothing resumes it", async (t) => {
@@ -261,44 +558,4 @@ test("a session start resumes at most PI_COMRADE_MAX_BACKGROUND runs, and leaves
     [[1, "resumed"]],
   );
   assert.deepEqual(again.notices, ["Comrade #2 was not resumed: 1 background comrade is running."]);
-});
-
-test("under a client that holds Pi open, a session's start waits for an outliving run to resume", async (t) => {
-  const { started, session } = await cutMidCall(t);
-  const comrade = outliving(t);
-  runs.saveRun(session, { ...runs.readRuns(session)[0], owner: GONE, child: comrade.pid });
-  holdOpen(t);
-  const again = fixture(t, "echo", { entries: [startRow(started)], mode: "rpc" });
-  // Pi handles no command until the session's start is done: the client's prompt waits.
-  let done = false;
-  const starting = again.pi.event("session_start", { reason: "startup" }, again.ctx);
-  void starting.then(() => {
-    done = true;
-  });
-  await new Promise((wake) => setTimeout(wake, 1200));
-  assert.equal(done, false, "not while the Pi of its interrupted run runs");
-  assert.equal(again.sent.length, 0);
-  comrade.kill();
-  await starting;
-  assert.equal(delivery(again.sent[0]).status, "resumed");
-  assert.equal(again.statuses.at(-1)?.running, 1);
-  await again.delivered(2);
-});
-
-test("a session's start waits a few seconds at most, and the run resumes once its Pi has exited", async (t) => {
-  const { started, session } = await cutMidCall(t);
-  const comrade = outliving(t);
-  runs.saveRun(session, { ...runs.readRuns(session)[0], owner: GONE, child: comrade.pid });
-  holdOpen(t);
-  const again = fixture(t, "echo", { entries: [startRow(started)], mode: "rpc" });
-  const began = Date.now();
-  // The client's prompt is handled once the start is done, though that Pi still runs.
-  await again.pi.event("session_start", { reason: "startup" }, again.ctx);
-  const waited = Date.now() - began;
-  assert(waited >= 2500 && waited < 6000, `waited ${waited}ms`);
-  assert.equal(again.sent.length, 0);
-  comrade.kill();
-  await until(() => again.sent.length > 0);
-  assert.equal(delivery(again.sent[0]).status, "resumed");
-  await again.delivered(2);
 });

@@ -5,7 +5,7 @@ import { statSync } from "node:fs";
 import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { formatDuration } from "../shared/format.ts";
 import { respond } from "./answer.ts";
-import { atLimit, type Background } from "./background.ts";
+import { atLimit, type Background, type FirstStep } from "./background.ts";
 import { conversationCwd, saved } from "./conversation.ts";
 import {
   backgroundStart,
@@ -22,30 +22,22 @@ import { within } from "./request.ts";
 import { type Finished, finished, interruption, interruptionNote } from "./resume.ts";
 import { emptyUsage, type Outcome, type Request } from "./run.ts";
 import {
+  alive,
   dropRuns,
+  EXIT_WAIT_MS,
   elsewhere,
+  exited,
   modified,
   outlived,
   quietly,
   type RunRecord,
   readRuns,
   saveRun,
+  updateRun,
 } from "./runs.ts";
 
 /** How recently a background run must have been interrupted for the session to resume it. */
 const RESUME_WITHIN_MS = 24 * 60 * 60_000;
-/**
- * How often a run whose comrade's Pi outlived its host is checked again, and how many times:
- * past a comrade's two seconds to notice, and the time it may take to shut down.
- */
-const OUTLIVED_MS = 1000;
-const OUTLIVED_CHECKS = 15;
-/**
- * How long a session's start under a client that holds Pi open waits for those runs. Pi handles no
- * command meanwhile, the client's next prompt included. Past it, they are still checked, and
- * resumed once their Pi has exited.
- */
-const START_WAIT_MS = 3000;
 /** What a resumed comrade is asked, after the note on what was interrupted. */
 const RESUME_TASK =
   "Resume your task from where you stopped, and end with your final answer as before.";
@@ -99,37 +91,29 @@ export function pendingRuns(branch: SessionEntry[]): Map<number, Pending> {
   return pending;
 }
 
-export function createReconciler(pi: ExtensionAPI, background: Background, outbox: Outbox) {
-  /** The runs checked again later, by comrade. Their session's end ends the wait. */
-  const waits = new Map<number, ReturnType<typeof setTimeout>>();
-  /** What waits for those runs to be resumed or left. */
-  const waiting: (() => void)[] = [];
-  const settle = () => {
-    if (!waits.size) {
-      for (const wake of waiting.splice(0)) {
-        wake();
-      }
-    }
-  };
-  /**
-   * Resolves once no run is checked again later, as each has been resumed or left, or after
-   * START_WAIT_MS, whichever comes first.
-   */
-  const waited = () =>
-    waits.size
-      ? new Promise<void>((wake) => {
-          waiting.push(wake);
-          setTimeout(wake, START_WAIT_MS).unref();
-        })
-      : Promise.resolve();
-  pi.on("session_shutdown", () => {
-    for (const wait of waits.values()) {
-      clearTimeout(wait);
-    }
-    waits.clear();
-    settle();
+/** How a run ended that its comrade's Pi did not report: without one, or as its conversation shows. */
+const ended = (how: Partial<Outcome>): Outcome => ({
+  ...emptyProgress(),
+  stderr: "",
+  exitCode: null,
+  aborted: false,
+  timedOut: false,
+  ...how,
+});
+
+/** A run as its conversation shows it finished, with its answer. */
+const answered = (done: Finished): Outcome =>
+  ended({
+    turns: done.turns,
+    calls: done.calls,
+    usage: done.usage,
+    text: done.text,
+    ...(done.model ? { model: done.model } : {}),
+    stopReason: done.stopReason,
+    exitCode: 0,
   });
 
+export function createReconciler(pi: ExtensionAPI, background: Background, outbox: Outbox) {
   const lost = (id: number, pending: Pending, why?: string) => {
     const session = pending.details.session;
     const continuable = Boolean(session && pending.details.requested && saved(session));
@@ -230,19 +214,7 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
     if (typeof request === "string") {
       return request;
     }
-    const outcome: Outcome = {
-      ...emptyProgress(),
-      turns: done.turns,
-      calls: done.calls,
-      usage: done.usage,
-      text: done.text,
-      ...(done.model ? { model: done.model } : {}),
-      stopReason: done.stopReason,
-      stderr: "",
-      exitCode: 0,
-      aborted: false,
-      timedOut: false,
-    };
+    const outcome = answered(done);
     const base = {
       ...summary({ ...request, resumed: false }, outcome),
       stopReason: done.stopReason,
@@ -272,40 +244,87 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
    * Resumes a background run that Pi exited during, in its conversation, with what it ran
    * with. One whose task never reached the comrade is sent it again. One interrupted mid-run is
    * told so, and which of its calls may or may not have taken effect. Returns why it could not.
+   *
+   * `interrupted`: the comrade's runs that never ended, which this one carries through. The Pi
+   * of one may still run, as it does for a moment after its host crashes. The job starts all the
+   * same, so it counts, holds its slot, and takes steers, and its first step is to wait for that
+   * Pi to exit: two Pis never work in one conversation.
    */
   const resume = (
     id: number,
     pending: Pending,
     saved: RunRecord<Delivery> | undefined,
     ctx: ExtensionContext,
+    interrupted: RunRecord<Delivery>[],
   ): string | undefined => {
     const session = pending.details.session;
-    let task: string;
-    let files: string[] = [];
-    if (saved?.phase === "starting") {
-      task = saved.task;
-      files = saved.files;
-    } else {
+    const leaving = interrupted.filter(outlived);
+    const again = saved?.phase === "starting";
+    /** What a comrade interrupted mid-run reads, as its conversation shows that run now. */
+    const note = () => {
       const cut = session ? interruption(session) : undefined;
       // With no run record, only its conversation could say where it stopped.
-      if (!saved && !cut) {
-        return "Comrade could not tell where it stopped";
-      }
-      task = `${interruptionNote(cut, "the Pi that started you exited")}\n\n${RESUME_TASK}`;
+      return saved || cut
+        ? `${interruptionNote(cut, "the Pi that started you exited")}\n\n${RESUME_TASK}`
+        : undefined;
+    };
+    // A Pi records the calls it interrupted as it stops, so the note is built once it has exited.
+    const task = again ? saved.task : leaving.length ? RESUME_TASK : note();
+    if (task === undefined) {
+      return "Comrade could not tell where it stopped";
     }
-    const request = requestOf(pending.details, saved, ctx, task, files);
+    const request = requestOf(pending.details, saved, ctx, task, again ? saved.files : []);
     if (typeof request === "string") {
       return request;
     }
     const run = randomUUID();
     // The run it resumes started first: its answer shows what both did.
     const from = pending.details.from ?? saved?.started ?? pending.details.started;
-    const job = background.start(request, id, run, pending.row, pending.task);
+    const wait: FirstStep = async (launch, signal) => {
+      const pids = leaving.flatMap((record) => record.child ?? []);
+      if (!(await exited(pids, signal))) {
+        // Stopped, or its session ended, which leaves it for that session's next start.
+        return signal.aborted
+          ? ended({ aborted: true })
+          : ended({
+              errorMessage: `Not resumed: the Pi of its interrupted run (process ${pids.find(alive) ?? pids[0]}) was still running after ${EXIT_WAIT_MS / 1000} seconds. Continue it with to: ${id} once that process has exited.`,
+            });
+      }
+      quietly(() => dropRuns(request.session, new Set(leaving.map((record) => record.run))));
+      if (again) {
+        return launch(request);
+      }
+      // That Pi may have answered before it exited: the answer is in its conversation.
+      const done = from === undefined ? undefined : finished(request.session, from);
+      if (done) {
+        return answered(done);
+      }
+      const noted = note();
+      return noted === undefined
+        ? ended({ errorMessage: "Not resumed: Comrade could not tell where it stopped." })
+        : launch({ ...request, task: noted });
+    };
+    const job = background.start(
+      request,
+      id,
+      run,
+      pending.row,
+      pending.task,
+      leaving.length ? wait : undefined,
+    );
     if (from !== undefined) {
       job.from = from;
     }
-    if (saved) {
-      quietly(() => dropRuns(request.session, new Set([saved.run])));
+    // The runs it carries through end here. One whose Pi still runs ends once that Pi has exited:
+    // until then its run record tells every Pi that the comrade's conversation is in use.
+    const over = interrupted.filter((record) => !leaving.includes(record));
+    if (over.length) {
+      quietly(() => dropRuns(request.session, new Set(over.map((record) => record.run))));
+    }
+    // While it waits, its run record stands for a run whose task reached the comrade: a session
+    // that starts meanwhile builds the note itself, once it has waited in turn.
+    if (leaving.length && !again) {
+      quietly(() => updateRun(request.session, run, { phase: "asked" }));
     }
     outbox.deliver(
       {
@@ -323,60 +342,9 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
   };
 
   /**
-   * Reconciles a run again a little later, while the comrade's Pi of an interrupted run is still
-   * shutting down. That process is never signalled: its id may have been reused since. One still
-   * running after the last check is left, with a notice, for the session's next start.
-   */
-  const later = (
-    id: number,
-    pending: Pending,
-    ctx: ExtensionContext,
-    delivered: ReturnType<typeof deliveries>,
-    outliving: RunRecord,
-    checks: number,
-  ) => {
-    if (checks >= OUTLIVED_CHECKS) {
-      return ctx.ui.notify(
-        `Comrade #${id} was not resumed: the Pi of its interrupted run (process ${outliving.child}) is still running. Continue it with to: ${id} once that process has exited.`,
-        "warning",
-      );
-    }
-    const session = pending.details.session;
-    clearTimeout(waits.get(id));
-    const check = () => {
-      // The comrade moved on meanwhile, continued here or resumed by another Pi: not ours now.
-      const now = session
-        ? readRuns(session).find((item) => item.run === outliving.run)
-        : undefined;
-      if (now?.at !== outliving.at) {
-        return;
-      }
-      try {
-        reconcile(id, pending, ctx, delivered, true, checks + 1);
-      } catch (error) {
-        try {
-          ctx.ui.notify(
-            `comrade #${id}: ${error instanceof Error ? error.message : error}`,
-            "error",
-          );
-        } catch {
-          // A context gone stale: the session's next start reconciles it.
-        }
-      }
-    };
-    const wait = setTimeout(() => {
-      waits.delete(id);
-      check();
-      settle();
-    }, OUTLIVED_MS);
-    wait.unref();
-    waits.set(id, wait);
-  };
-
-  /**
    * A background run on this branch that never answered, at the session's start: delivered if it
    * had answered, left alone if another Pi runs it, resumed if it was interrupted in the last day,
-   * and reported otherwise. `checks`: how often it has waited for a comrade that outlived its host.
+   * and reported otherwise.
    */
   const reconcile = (
     id: number,
@@ -384,7 +352,6 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
     ctx: ExtensionContext,
     delivered: ReturnType<typeof deliveries>,
     detached: boolean,
-    checks = 0,
   ) => {
     if (background.jobs.has(id)) {
       return;
@@ -430,12 +397,6 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
     if (Date.now() - cutAt > RESUME_WITHIN_MS) {
       return lost(id, pending, `it stopped ${formatDuration(Date.now() - cutAt)} ago`);
     }
-    // The comrade's Pi of an interrupted run may still be shutting down, and resumed now, two Pis
-    // would work in one conversation.
-    const outliving = records.find(outlived);
-    if (outliving) {
-      return later(id, pending, ctx, delivered, outliving, checks);
-    }
     // At the limit, it waits for the session's next start.
     if (background.jobs.size >= background.limit) {
       return ctx.ui.notify(
@@ -443,11 +404,12 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
         "warning",
       );
     }
-    const why = resume(id, pending, saved, ctx);
+    const interrupted = records.filter((item) => item.phase !== "done");
+    const why = resume(id, pending, saved, ctx, interrupted);
     if (why) {
       lost(id, pending, why);
     }
   };
 
-  return { reconcile, waited };
+  return { reconcile };
 }

@@ -179,6 +179,49 @@ export const outlived = (record: RunRecord) =>
   (record.owner === process.pid || !alive(record.owner)) &&
   alive(record.child);
 
+/** How often a process that is waited for is looked at. */
+const EXIT_CHECK_MS = 100;
+/**
+ * How long a process is waited for at most: past a comrade's two seconds to notice that its host
+ * is gone, and the time it may take to shut down.
+ */
+export const EXIT_WAIT_MS = 15_000;
+
+/**
+ * Waits for these processes to exit. True once none of them exists. False when one still does
+ * after EXIT_WAIT_MS, or once `signal` aborts. None is ever signalled: its id may have been
+ * reused since.
+ */
+export function exited(pids: readonly number[], signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let waited = 0;
+    const settle = (gone: boolean) => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", stop);
+      resolve(gone);
+    };
+    const stop = () => settle(false);
+    const check = () => {
+      if (!pids.some(alive)) {
+        return settle(true);
+      }
+      if (waited >= EXIT_WAIT_MS) {
+        return settle(false);
+      }
+      waited += EXIT_CHECK_MS;
+      timer = setTimeout(check, EXIT_CHECK_MS);
+      // Never hold Pi open on exit just to finish the wait.
+      timer.unref();
+    };
+    if (signal.aborted) {
+      return resolve(false);
+    }
+    signal.addEventListener("abort", stop, { once: true });
+    check();
+  });
+}
+
 /** When the conversation was last written, or never. */
 export function modified(file: string): number {
   return statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { TestContext } from "node:test";
-import type { SessionEntry } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, SessionEntry } from "@earendil-works/pi-coding-agent";
 import type { Tool } from "../../test/fake-pi.ts";
 import { load } from "../../test/pi.ts";
 import { fixture } from "./fixture.ts";
@@ -25,6 +25,16 @@ export const startRow = (result: Result, toolCallId = "call") =>
   ({
     type: "message",
     message: { role: "toolResult", toolName: "comrade", toolCallId, details: result.details },
+  }) as unknown as SessionEntry;
+
+/** A message Comrade sent, such as the one that says a run resumed, as Pi saves it. */
+export const savedMessage = ([message]: Parameters<ExtensionAPI["sendMessage"]>) =>
+  ({
+    type: "custom_message",
+    customType: "comrade",
+    content: message.content,
+    display: true,
+    details: message.details,
   }) as unknown as SessionEntry;
 
 /** The file of the conversation a comrade's call ran in. */

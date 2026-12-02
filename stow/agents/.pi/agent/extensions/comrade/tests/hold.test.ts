@@ -1,6 +1,7 @@
 // A lead in the installed Pi's RPC mode under a client that holds Pi open (PI_COMRADE_HOLD), read
 // as that client reads it, on Pi's standard output: the comrade status against Pi's own events,
-// and a restart, which closes the lead's Pi and starts another on the same session.
+// and a restart, which closes the lead's Pi and starts another on the same session, also while
+// the comrade's Pi of the interrupted run still runs.
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -24,6 +25,22 @@ type Record = {
 } & { [key: string]: unknown };
 
 const lead = fileURLToPath(new URL("./lead.ts", import.meta.url));
+
+/** Resolves with the first run record of a conversation that `matches`, once one does. */
+async function recorded(
+  conversation: string,
+  matches: (saved: ReturnType<typeof runs.readRuns>[number]) => boolean,
+  what: string,
+) {
+  for (let waited = 0; waited < 10_000; waited += 10) {
+    const saved = runs.readRuns(conversation).find(matches);
+    if (saved) {
+      return saved;
+    }
+    await new Promise((wake) => setTimeout(wake, 10));
+  }
+  assert.fail(what);
+}
 
 /** A directory for the project, Pi's own files, and the lead's session. */
 function workspace(t: TestContext) {
@@ -215,16 +232,11 @@ test("a restart resumes an interrupted run once, before the client's first promp
   const first = startLead(t, place);
   first.send({ type: "prompt", message: "#start #scenario hang\nSurvey the parser" });
   await first.when(is("agent_settled"), "the lead settling");
-  const record = await (async () => {
-    for (let waited = 0; waited < 10_000; waited += 10) {
-      const [saved] = runs.readRuns(conversation);
-      if (saved?.phase === "asked" && saved.child) {
-        return saved;
-      }
-      await new Promise((wake) => setTimeout(wake, 10));
-    }
-    assert.fail("the comrade never started");
-  })();
+  const record = await recorded(
+    conversation,
+    (saved) => saved.phase === "asked" && saved.child !== undefined,
+    "the comrade never started",
+  );
 
   // The client closes the lead's Pi: it stops its comrade well within the client's ten seconds
   // before SIGTERM, and the comrade's Pi records the call it cut off.
@@ -270,6 +282,66 @@ test("a restart resumes an interrupted run once, before the client's first promp
     .split("\n")
     .filter((line) => line.includes('"customType":"comrade"') && line.includes('"resumed"'));
   assert.equal(resumes.length, 1);
+  second.close();
+  await second.exited;
+});
+
+test("a restart counts a run that waits for the Pi of its interrupted run, and starts it after", async (t) => {
+  const place = workspace(t);
+  const conversation = join(place.root, "lead.comrades", "comrade-1.jsonl");
+  const first = startLead(t, place);
+  first.send({ type: "prompt", message: "#start #scenario hang\nSurvey the parser" });
+  await first.when(is("agent_settled"), "the lead settling");
+  const interrupted = await recorded(
+    conversation,
+    (saved) => saved.phase === "asked" && saved.child !== undefined,
+    "the comrade never started",
+  );
+  first.close();
+  await first.exited;
+  // As after a crash of the lead's Pi: the comrade's Pi of the interrupted run still runs.
+  const old = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60_000)"]);
+  t.after(() => old.kill());
+  runs.saveRun(conversation, { ...interrupted, child: old.pid });
+
+  // The client starts a Pi on the same session and prompts it at once. The session's start
+  // resumes the run without waiting for that Pi, so the lead reads so, and the status counts it.
+  const second = startLead(t, place);
+  second.send({ type: "prompt", message: "Carry on" });
+  const resumed = await second.when(comradeMessage("[comrade #1 resumed]"), "the resume");
+  const counted = await second.when(running(1), "a status counting the run that waits");
+  const turn = await second.when(is("agent_start"), "the prompt's turn");
+  const settled = await second.when(is("agent_settled"), "the prompt's turn ending");
+  assert(resumed < turn, "the lead reads the resume first");
+  assert(counted < settled, "counted before the client could take Pi for done");
+  assert.deepEqual(heard(second.records), [
+    "#start #scenario hang",
+    "[comrade #1 resumed] Wait for the gate",
+    "Carry on",
+  ]);
+  const hosted = (saved: { owner: number }) => saved.owner === second.child.pid;
+  assert.deepEqual(
+    statusOf(second.records[counted]).comrades.map(({ number, doing, state, pid }) => ({
+      number,
+      doing,
+      state,
+      pid,
+    })),
+    [{ number: 1, doing: "starting", state: "running", pid: undefined }],
+    "it has no Pi of its own while that Pi runs",
+  );
+  assert.equal(runs.readRuns(conversation).find(hosted)?.child, undefined);
+
+  // Its Pi starts once that Pi has exited, and takes the note.
+  old.kill();
+  const run = await recorded(
+    conversation,
+    (saved) => hosted(saved) && saved.phase === "asked" && saved.child !== undefined,
+    "the resumed run never started",
+  );
+  assert.doesNotThrow(() => process.kill(run.child ?? 0, 0), "its Pi runs");
+  assert.match(readFileSync(conversation, "utf8"), /Resume your task from where you stopped/u);
+  assert.equal(second.records.filter(isStatus).map(statusOf).at(-1)?.running, 1);
   second.close();
   await second.exited;
 });
