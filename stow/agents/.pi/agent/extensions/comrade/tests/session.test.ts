@@ -213,6 +213,44 @@ test("a background answer arrives after the caller settles, starts a turn, and a
   assert.deepEqual(readdirSync(file.replace(/\.jsonl$/u, ".comrades")), ["comrade-1.jsonl"]);
 });
 
+test("a message the user sends while a comrade call waits reaches the agent at once", async (t) => {
+  const { session, model, cwd } = await startSession(t, {
+    factories: [comrade({ name: "gated" })],
+  });
+  const gate = join(cwd, "gate");
+  const requests: Message[][] = [];
+  const reply = (text: string) => (context: { messages: Message[] }) => {
+    requests.push(context.messages);
+    return ai.fauxAssistantMessage(text);
+  };
+  model.setResponses([
+    ai.fauxAssistantMessage(ai.fauxToolCall("comrade", { title: "Wait for the gate", task: gate })),
+    reply("Looking at it."),
+    reply("It answered."),
+  ]);
+  const turn = session.prompt("Run a comrade");
+  const file = session.sessionManager.getSessionFile() ?? "";
+  const conversation = join(file.replace(/\.jsonl$/u, ".comrades"), "comrade-1.jsonl");
+  await until(() => runs.readRuns(conversation)[0]?.phase === "asked", "the comrade starting");
+  await session.steer("Stop and look at this");
+  await turn;
+  // The request after the call has the user's message, behind a result saying the comrade goes on.
+  assert.equal(requests.length, 1);
+  const [after] = requests;
+  const result = after.findLast((message) => message.role === "toolResult");
+  assert(result?.role === "toolResult");
+  assert.match(
+    result.content.map((part) => (part.type === "text" ? part.text : "")).join(""),
+    /^A message for you arrived, so comrade #1 goes on in the background\./u,
+  );
+  assert.equal(userTexts(after).at(-1), "Stop and look at this");
+  // The comrade went on, and its answer starts a turn.
+  writeFileSync(gate, "");
+  await until(() => requests.length === 2, "the answer starts a turn");
+  await session.waitForIdle();
+  assert.match(userTexts(requests[1]).at(-1) ?? "", /^\[comrade #1 finished\] Wait for the gate/u);
+});
+
 test("a background answer reaches a caller still at work, before its next model request", async (t) => {
   let gate = "";
   // A call that runs on until the comrade's answer has been sent, as a caller's work outlasts a

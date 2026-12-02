@@ -85,6 +85,8 @@ export function fixture(
     settings = {} as ReturnType<ExtensionAPI["getSettings"]>,
     /** The caller's directory, as when a session is opened again. Default: a new one. */
     home = undefined as string | undefined,
+    /** Whether a message waits for the agent behind its calls, as Pi's ctx says. */
+    queued = (): boolean => false,
   } = {},
 ) {
   const pi = fakePi();
@@ -175,6 +177,7 @@ export function fixture(
       buildContextEntries: () => branch ?? entries,
     },
     isIdle: () => true,
+    hasPendingMessages: () => queued(),
     model: current,
     thinkingLevel: "xhigh",
     scopedModels: scoped.map((model) => ({ model })),

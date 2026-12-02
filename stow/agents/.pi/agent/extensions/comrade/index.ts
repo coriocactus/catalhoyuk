@@ -66,6 +66,8 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
   const outbox = createOutbox(pi, session, {
     redrawStartRows: (id) => rows.redrawStartRows(id),
     refreshWidget: () => refresh(),
+    // An answer for the agent ends any foreground wait, which would otherwise hold it back.
+    sent: () => comrade.arrived(),
   });
   const background = createBackground({
     pi,
@@ -267,7 +269,7 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
 
   pi.registerMessageRenderer<Delivery>(MESSAGE, rows.renderMessage);
   pi.registerEntryRenderer(LISTING, rows.renderListing);
-  registerComrade({
+  const comrade = registerComrade({
     pi,
     resolve,
     background,

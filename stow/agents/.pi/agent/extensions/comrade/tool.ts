@@ -16,6 +16,7 @@ import {
   canRunInBackground,
   type ForegroundRun,
   HOLD,
+  type Job,
 } from "./background.ts";
 import { conversation, type Numbers, sessionFile } from "./conversation.ts";
 import {
@@ -38,7 +39,14 @@ import {
 } from "./request.ts";
 import { interruption, interruptionNote } from "./resume.ts";
 import type { Rows } from "./rows.ts";
-import { Channel, type Invocation, type Progress, type Request, run as runComrade } from "./run.ts";
+import {
+  Channel,
+  type Invocation,
+  type Outcome,
+  type Progress,
+  type Request,
+  run as runComrade,
+} from "./run.ts";
 import { dropRuns, elsewhere, follow, launched, quietly, readRuns, saveRun } from "./runs.ts";
 import type { Transcripts } from "./transcripts.ts";
 import { type Face, taskLine } from "./view.ts";
@@ -136,9 +144,36 @@ export interface ToolDeps {
   rows: Rows;
 }
 
-/** Registers the comrade tool, and keeps its description in step with the session. */
-export function registerComrade(deps: ToolDeps): void {
+/** Whether a message waits for the agent behind the calls it is making, as Pi says. */
+function pending(ctx: ExtensionContext): boolean {
+  try {
+    return ctx.hasPendingMessages();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Registers the comrade tool, and keeps its description in step with the session. `arrived` tells
+ * the tool that a message for the agent has gone out.
+ */
+export function registerComrade(deps: ToolDeps): { arrived: () => void } {
   const { pi, background, foreground, returned, numbers, transcripts, rows, status } = deps;
+
+  /** What ends each foreground wait in progress once a message for the agent arrives. */
+  const waits = new Set<() => void>();
+  const arrived = () => {
+    for (const wake of [...waits]) {
+      wake();
+    }
+  };
+  // A message from the user, or one a client or an extension sends as the user, while the agent
+  // works. Pi gives it to the agent between its calls, so no call should wait for a comrade then.
+  pi.on("input", (event) => {
+    if (event?.streamingBehavior) {
+      arrived();
+    }
+  });
 
   /**
    * How a comrade's row names it: its title, then its model and thinking level, and what it may
@@ -247,6 +282,7 @@ export function registerComrade(deps: ToolDeps): void {
     description:
       "Run a task in a fresh pi process and return its final answer. The comrade sees nothing " +
       "of this conversation. Several calls in one message run in parallel. Every comrade is " +
+      "A message for you ends the wait, and the comrade goes on in the background. Every comrade is " +
       "numbered #N and keeps its conversation: send it a message with to: N, which returns at " +
       "once. While it runs, the message steers it. Once it has ended, it continues in the " +
       "background. " +
@@ -353,6 +389,15 @@ export function registerComrade(deps: ToolDeps): void {
       recordStart({ ...summary(request, emptyProgress()), id, started: began }, toolCallId);
       const watch = follow(request.session, toolCallId);
       const channel = new Channel();
+      // Esc stops the comrade while its call waits for it. Once the call no longer does, the
+      // comrade is a background run, which the comrades tool stops.
+      const controller = new AbortController();
+      const stop = () => controller.abort();
+      if (signal?.aborted) {
+        stop();
+      } else {
+        signal?.addEventListener("abort", stop, { once: true });
+      }
       const running: ForegroundRun = {
         channel,
         title: request.face?.title,
@@ -361,10 +406,16 @@ export function registerComrade(deps: ToolDeps): void {
         started: began,
         progress: emptyProgress(),
       };
+      /** The background run it became, once its call stopped waiting. */
+      let job: Job | undefined;
       const update = (progress: Progress) => {
         running.progress = progress;
         watch(progress);
         transcripts.track(toolCallId, progress.messages, true);
+        if (job) {
+          job.progress = progress;
+          return;
+        }
         onUpdate?.({
           content: [{ type: "text", text: progress.text }],
           details: { ...live(request, progress, began), id },
@@ -374,19 +425,81 @@ export function registerComrade(deps: ToolDeps): void {
       status.update();
       // Show the row, and the model it will use, before the comrade has started.
       update(emptyProgress());
-      const outcome = await runComrade(
+      const ran = runComrade(
         deps.resolve(),
         request,
-        signal,
+        controller.signal,
         update,
         channel,
         status.heard,
-      ).finally(() => {
-        foreground.delete(id);
-        status.update();
-        returned.add(toolCallId);
-        quietly(() => dropRuns(request.session, new Set([toolCallId])));
+      );
+      // Where the comrade can go on without its call, a message for the agent ends the wait, so
+      // the agent reads it at once rather than after the comrade's answer: one that arrives now,
+      // or one already waiting behind this call.
+      let wake: (() => void) | undefined;
+      const message = new Promise<"message">((resolve) => {
+        if (detached) {
+          wake = () => resolve("message");
+          waits.add(wake);
+          if (pending(ctx)) {
+            wake();
+          }
+        }
       });
+      /** The call returns, and the comrade goes on as a background run: why, as the agent reads it. */
+      const handOver = (why: string) => {
+        foreground.delete(id);
+        returned.add(toolCallId);
+        job = background.takeOver({
+          id,
+          run: toolCallId,
+          task: running.task,
+          request,
+          started: began,
+          progress: running.progress,
+          controller,
+          channel,
+          ran,
+        });
+        const details = {
+          ...summary(request, running.progress),
+          id,
+          task: job.task,
+          background: true,
+          started: began,
+        };
+        recordStart(details, toolCallId);
+        const value: ScriptValue = { number: id, background: true };
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: `${why}, so comrade #${id} goes on in the background. Its answer will arrive as a [comrade #${id} …] message, between your tool calls while you work or in a new turn if you have finished, so there is no need to check on it. Stop it with the comrades tool if you no longer need it.`,
+            },
+          ],
+          details,
+          structuredContent: value,
+        };
+      };
+      let outcome: Outcome;
+      try {
+        const first = await Promise.race([ran, message]);
+        if (first === "message" && !controller.signal.aborted) {
+          return handOver("A message for you arrived");
+        }
+        outcome = await ran;
+      } finally {
+        if (wake) {
+          waits.delete(wake);
+        }
+        signal?.removeEventListener("abort", stop);
+        if (!job) {
+          foreground.delete(id);
+          status.update();
+          returned.add(toolCallId);
+          quietly(() => dropRuns(request.session, new Set([toolCallId])));
+        }
+      }
       transcripts.track(toolCallId, outcome.messages, false);
       const details: Details = {
         ...summary(request, outcome),
@@ -443,4 +556,5 @@ export function registerComrade(deps: ToolDeps): void {
   };
   pi.on("session_start", describe);
   pi.on("before_agent_start", describe);
+  return { arrived };
 }

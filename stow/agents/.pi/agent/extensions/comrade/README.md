@@ -129,7 +129,15 @@ Each steer goes as an RPC `prompt` with `streamingBehavior: "steer"`, so none is
 
 ## Foreground runs
 
-By default (`background: false`) the call waits until the comrade finishes. Several `comrade` calls in one message run in parallel. `Esc` stops the running comrade with `SIGTERM`, and with `SIGKILL` five seconds later if it has not exited. The tokens and cost of foreground runs count in the caller's session totals.
+By default (`background: false`) the call waits until the comrade finishes. Several `comrade` calls in one message run in parallel.
+
+The wait never holds back a message for the caller. In the terminal, or under a client that holds Pi open, the call stops waiting as soon as one arrives:
+
+- a message from the user, or one that a client or an extension sends as the user, while the caller works (Pi's `input` event, as a steer or a follow-up);
+- a message that Pi already holds behind the caller's calls when the call starts (`hasPendingMessages`);
+- another comrade's delivery.
+
+The comrade then goes on as a background run, as if `background: true` had started it. The call returns saying why, its row becomes a background start row, a script's call resolves as a background start does, and the answer arrives as a `[comrade #N …]` delivery. Elsewhere the call waits, since an answer that arrived later could not be delivered. `Esc` stops the running comrade with `SIGTERM`, and with `SIGKILL` five seconds later if it has not exited. The tokens and cost of foreground runs count in the caller's session totals.
 
 ## Background runs
 

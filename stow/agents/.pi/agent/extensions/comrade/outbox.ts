@@ -33,6 +33,8 @@ export interface OutboxHooks {
   /** Redraws comrade #id's background start rows, which say how its runs went. */
   redrawStartRows: (id: number) => void;
   refreshWidget: () => void;
+  /** A message for the agent went out. */
+  sent: () => void;
 }
 
 export type Outbox = ReturnType<typeof createOutbox>;
@@ -61,6 +63,7 @@ export function createOutbox(pi: ExtensionAPI, session: Session, hooks: OutboxHo
       },
       { deliverAs: "steer", triggerTurn: wake },
     );
+    hooks.sent();
   };
 
   /** Drops the run records of runs whose answer the session now holds. */
@@ -113,7 +116,7 @@ export function createOutbox(pi: ExtensionAPI, session: Session, hooks: OutboxHo
   };
 
   /** Sends the message another branch holds again, here, without starting a turn. */
-  const redeliver = (entry: SessionEntry & { type: "custom_message" }) =>
+  const redeliver = (entry: SessionEntry & { type: "custom_message" }) => {
     pi.sendMessage(
       {
         customType: MESSAGE,
@@ -123,6 +126,8 @@ export function createOutbox(pi: ExtensionAPI, session: Session, hooks: OutboxHo
       },
       { deliverAs: "steer", triggerTurn: false },
     );
+    hooks.sent();
+  };
 
   // Pi takes an answer queued behind the agent's calls once they end; in the terminal, Esc or the
   // dequeue key drops it instead. Once the agent has been idle a moment, so an answer sent as it

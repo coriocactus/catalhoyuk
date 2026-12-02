@@ -415,6 +415,24 @@ export function createBackground(deps: BackgroundDeps) {
     refreshWidget();
   }
 
+  /** What a job's run comes to: its answer is delivered once it ends. */
+  const ending = (job: Job, ran: Promise<Outcome>) =>
+    ran
+      .then((outcome) => {
+        job.outcome = outcome;
+        retire(job, outcome.usage);
+        job.owner?.(job, outcome);
+      })
+      .catch((error: unknown) => {
+        retire(job, job.progress.usage);
+        jobs.delete(job.id);
+        refreshWidget();
+        session.ui?.notify(
+          `comrade #${job.id}: ${error instanceof Error ? error.message : error}`,
+          "error",
+        );
+      });
+
   /** Starts a background run. `task` is the task line it shows. */
   function start(
     request: Request,
@@ -444,32 +462,55 @@ export function createBackground(deps: BackgroundDeps) {
     refreshWidget();
     quietly(() => saveRun<Delivery>(request.session, launched(request, run, true, started)));
     const watch = follow(request.session, run);
-    job.done = runComrade(
-      deps.resolve(),
-      request,
-      job.controller.signal,
-      (update) => {
-        watch(update);
-        transcripts.track(run, update.messages, true);
-        job.progress = update;
-      },
-      job.channel,
-      deps.heard,
-    )
-      .then((outcome) => {
-        job.outcome = outcome;
-        retire(job, outcome.usage);
-        job.owner?.(job, outcome);
-      })
-      .catch((error: unknown) => {
-        retire(job, job.progress.usage);
-        jobs.delete(job.id);
-        refreshWidget();
-        session.ui?.notify(
-          `comrade #${job.id}: ${error instanceof Error ? error.message : error}`,
-          "error",
-        );
-      });
+    job.done = ending(
+      job,
+      runComrade(
+        deps.resolve(),
+        request,
+        job.controller.signal,
+        (update) => {
+          watch(update);
+          transcripts.track(run, update.messages, true);
+          job.progress = update;
+        },
+        job.channel,
+        deps.heard,
+      ),
+    );
+    return job;
+  }
+
+  /**
+   * Takes over a foreground run that its call no longer waits for: from now on it is a job, run
+   * `run` of its start row. Whoever follows its progress keeps `progress` current.
+   */
+  function takeOver(
+    run: Pick<Job, "id" | "task" | "request" | "started" | "progress" | "controller"> & {
+      run: string;
+      channel: Channel;
+      ran: Promise<Outcome>;
+    },
+  ): Job {
+    const job: Job = {
+      id: run.id,
+      toolCallId: run.run,
+      run: run.run,
+      channel: run.channel,
+      sessionId: session.id,
+      task: run.task,
+      request: run.request,
+      started: run.started,
+      progress: run.progress,
+      controller: run.controller,
+      done: Promise.resolve(),
+      owner: finish,
+    };
+    jobs.set(job.id, job);
+    hosted.going.add(job);
+    // A background run: the session resumes it if Pi exits during it.
+    quietly(() => updateRun(run.request.session, run.run, { background: true }));
+    job.done = ending(job, run.ran);
+    refreshWidget();
     return job;
   }
 
@@ -538,6 +579,7 @@ export function createBackground(deps: BackgroundDeps) {
     comrades,
     working,
     start,
+    takeOver,
     finish,
     adopt,
     park,
