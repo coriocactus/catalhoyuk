@@ -83,4 +83,5 @@ Keep the first sentence short, under 80 characters if you can, because the list 
 - Keep each doc in one Diátaxis mode: a tutorial, a how-to guide, reference, or explanation.
 - Write short sentences to the reader as "you". Do not use semicolons, dashes as punctuation, or Latin abbreviations.
 - Treat tool descriptions, help text, and messages that users read as product text. Change them only when the behavior changes.
+- Write what a command prints, such as its status, progress, and errors, in the project's own output style. Use short phrases there, not sentences, and keep whole sentences for what needs explaining. The rules above for prose do not apply to it.
 - Write a rule or an instruction for agents in general terms, so that it holds wherever it applies. Leave out narrow examples, quoted phrases, named systems and folders, and exceptions that nobody asked for. An agent repeats a quoted phrase word for word, and reads an example as the whole rule.
