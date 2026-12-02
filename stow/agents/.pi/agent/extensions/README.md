@@ -68,7 +68,7 @@ Node runs the TypeScript tests directly, with its own type stripping and no buil
 - `<extension>/tests/*.ts` without `.test` are that extension's fixtures.
 - `test/*.test.ts` cover more than one extension: the `shared/` protocols, including two extensions meeting through separate copies of `shared/`; `mirage` with `rearview`; `comrade` with `mirage`; and `comrade` with `prose`. Two guards sit beside them. Pi must autoload the seven extensions and never `test/` or `shared/`, which hold no `index.ts`, and `pi-diff` must trace every Pi import.
 - `test/e2e/` holds the terminal and budget suites, with their offline providers.
-- `test/pi.ts`, `test/fake-pi.ts`, `test/session.ts`, `test/transcript.ts`, and `test/headless-terminal.ts` are test support. Extension code loads through `jiti` against the installed Pi, as Pi loads it. The fakes are typed against Pi's own declarations, so a renamed Pi API fails `npm run typecheck` at the fake.
+- `test/pi.ts`, `test/fake-pi.ts`, `test/session.ts`, `test/cleanup.ts`, `test/transcript.ts`, and `test/headless-terminal.ts` are test support. Extension code loads through `jiti` against the installed Pi, as Pi loads it. The fakes are typed against Pi's own declarations, so a renamed Pi API fails `npm run typecheck` at the fake. A fixture that makes a temporary folder leaves the folder's removal to `test/cleanup.ts`, which first ends what the test started, such as its sessions, and waits for it.
 
 ### Terminal suite
 
