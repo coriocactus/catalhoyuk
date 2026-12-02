@@ -25,7 +25,7 @@ pi -p --model anthropic/claude-opus-5-5 --thinking xhigh --session comrade-3.jso
 | `files` | None. Files to attach, text or images. Each follows the task as a `<file name="...">` block, as Pi's `@file` arguments build them, so the comrade has them without reading them. Paths resolve from the working directory, and `~` is the home directory. A missing file or a directory is refused before the comrade starts. Prefer `files` with `tools: []` to letting the comrade read many files: a model reading on its own can loop. |
 | `output` | None. Writes the whole answer to this file, creating its directory, and returns only the answer's first 20 lines, at most 50KB of them, and the path. For an answer that feeds a file or a build. A run that timed out has no answer, so nothing is written: the result gives its last text as it would without `output`, and says the file was not written. |
 | `cwd` | The caller's working directory. The directory the comrade runs in, resolved from the working directory, with `~` as the home directory. It must exist. `files` and `output` still resolve from the caller's directory. With `to`, the comrade runs in its own directory, and a `cwd` naming another is refused (see [Follow-ups](#follow-ups)). The caller's project trust is passed on only for a directory inside the caller's own, as the file system resolves both: a symlink inside it to a directory elsewhere does not count. Elsewhere the comrade runs with `--no-approve`, so no project-local files load there. The row's header says `in <dir>` when the directory is not the caller's, relative to the caller's directory when inside it. |
-| `timeout` | None: a comrade runs until it answers, and only `Esc` or `comrades` with `stop` ends it sooner. Seconds before the comrade is stopped, as `Esc` stops it, at most 2,147,483 (about 24 days), the longest Node's timers hold. It is for a hard stop only, and the parameter's description tells the model to leave it unset for open-ended work. The result then says the comrade timed out and gives the text it had. The comrade can be continued with `to`. |
+| `timeout` | None: a comrade runs until it answers, and only `comrades` with `stop` ends it sooner, or `Esc` where it cannot go on in the background (see [Foreground runs](#foreground-runs)). Seconds before the comrade is stopped, as `comrades` stops it, at most 2,147,483 (about 24 days), the longest Node's timers hold. It is for a hard stop only, and the parameter's description tells the model to leave it unset for open-ended work. The result then says the comrade timed out and gives the text it had. The comrade can be continued with `to`. |
 | `background` | `false`: the call waits for the answer and returns it. A call with `to` never waits, whatever `background` says. |
 
 ## How a run works
@@ -59,7 +59,7 @@ The number at its start is what a follow-up's `to` takes. Its last part is the s
 | Finished | The answer, then the run line. |
 | Partial answer: the last turn ended for a reason other than `stop`, usually `length`, the model's output token limit | A result, not an error, since partial text can be useful. Its first line says so: `[Comrade's answer is partial: its last turn ended with stopReason "length", the model's output token limit. It is not a final answer.]` |
 | Timed out | An error. Its first line is `[Comrade timed out after 10m 0s and was stopped. Its last text follows. It is not a final answer.]`, then that text. With `output`, the first line ends `It is not a final answer, so it was not written to <file>.]` instead, and the file is left as it was. With no text: `Comrade timed out after 10m 0s and was stopped.` |
-| Stopped with `Esc`, in the foreground | `Comrade #N stopped.` |
+| Stopped with `Esc`, in the foreground where it cannot go on in the background | `Comrade #N stopped.` |
 
 A truncated answer ends with `[Answer truncated: 2000 of 3000 lines (50.0KB of 58.6KB). Full answer: <file>]`. When its first line alone is over 50KB, the caller reads as much of that line as fits. When the whole answer cannot be saved, as on a full disk, the note says so and why in place of the file, and the truncated answer still comes back. With `output`, an answer whose first line alone is over 50KB comes back as the path and its size alone.
 
@@ -137,7 +137,11 @@ The wait never holds back a message for the caller. In the terminal, or under a 
 - a message that Pi already holds behind the caller's calls when the call starts (`hasPendingMessages`);
 - another comrade's delivery.
 
-The comrade then goes on as a background run, as if `background: true` had started it. The call returns saying why, its row becomes a background start row, a script's call resolves as a background start does, and the answer arrives as a `[comrade #N …]` delivery. Elsewhere the call waits, since an answer that arrived later could not be delivered. `Esc` stops the running comrade with `SIGTERM`, and with `SIGKILL` five seconds later if it has not exited. The tokens and cost of foreground runs count in the caller's session totals.
+The comrade then goes on as a background run, as if `background: true` had started it. The call returns saying why, its row becomes a background start row, a script's call resolves as a background start does, and the answer arrives as a `[comrade #N …]` delivery. Elsewhere the call waits, since an answer that arrived later could not be delivered.
+
+An interrupted wait never stops the comrade. When the caller's turn is aborted while the call waits, by `Esc` or a client's `abort`, the call returns at once, saying so, and the comrade goes on as a background run, as when a message arrives. Only `comrades` with `stop` stops it then. Where it cannot go on in the background, the abort stops it with `SIGTERM`, and with `SIGKILL` five seconds later if it has not exited. So does a call aborted before its comrade started.
+
+The tokens and cost of foreground runs count in the caller's session totals. Those of a run that went on in the background count as a background run's do.
 
 ## Background runs
 
@@ -203,7 +207,7 @@ Under the hold, Comrade sends Pi's RPC `setStatus` request with `statusKey` `"co
 
 - **`running`** counts this Pi's background runs that go on, and those that have ended whose answer the session does not hold yet. A run leaves the count only once the session holds its answer. By then Pi's `agent_start` for the turn the answer starts, or the answer's `message_end` in a turn under way, is on standard output ahead of the status.
 - **`usage`** sums the tokens, and the cost in US dollars, of every background run this Pi process has hosted, those still running included. It never goes down while the process lives.
-- **`comrades`** lists each comrade run that this Pi hosts now, in order of `number`: the background runs that `running` counts, and the foreground runs, which it does not. A run leaves the list when it leaves the count, once the session holds its answer. A foreground run leaves it when its call returns. Each entry has these fields:
+- **`comrades`** lists each comrade run that this Pi hosts now, in order of `number`: the background runs that `running` counts, and the foreground runs, which it does not. A run leaves the list when it leaves the count, once the session holds its answer. A foreground run leaves it when its call returns, or stays as a background run when its comrade goes on in the background (see [Foreground runs](#foreground-runs)). Each entry has these fields:
 
 	| Field | Meaning |
 	| --- | --- |

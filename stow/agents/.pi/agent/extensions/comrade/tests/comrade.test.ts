@@ -210,8 +210,8 @@ test("failures are errors that say why", async (t) => {
   }
 });
 
-test("aborting stops the comrade process", async (t) => {
-  const { call } = fixture(t, "hang");
+test("aborting stops the comrade process where it could not go on without its call", async (t) => {
+  const { call } = fixture(t, "hang", { mode: "print" });
   const controller = new AbortController();
   const started = Date.now();
   const result = await call({ task: "x" }, controller.signal, () => controller.abort());
@@ -3766,10 +3766,18 @@ test("the status lists each comrade this Pi hosts by number, until the session h
     [4, "running", false],
     [5, "running", true],
   ]);
-  // The foreground comrade leaves the list once its call returns. A run stopped leaves both.
+  // An abort ends the foreground comrade's call, not the comrade: it goes on in the background,
+  // counted and listed as such. A run stopped leaves both.
   controller.abort();
   await foreground;
-  await comrades({ stop: [5] });
+  await until(() => statuses.at(-1)?.running === 4);
+  assert.deepEqual(listed(), [
+    [1, "running", true],
+    [3, "running", true],
+    [4, "running", true],
+    [5, "running", true],
+  ]);
+  await comrades({ stop: [4, 5] });
   await until(() => statuses.at(-1)?.running === 2);
   assert.deepEqual(listed(), [
     [1, "running", true],

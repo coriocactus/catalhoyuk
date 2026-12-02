@@ -1,5 +1,6 @@
-// A comrade call never holds back a message for the agent: a message that arrives while a call
-// waits for a comrade's answer ends the wait, and the comrade goes on in the background.
+// A comrade call never holds back a message for the agent, and an interrupted call never stops its
+// comrade: a message that arrives while a call waits for a comrade's answer ends the wait, as does
+// an abort, and the comrade goes on in the background.
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -30,9 +31,9 @@ const typed = (streamingBehavior?: "steer" | "followUp") => ({
   ...(streamingBehavior ? { streamingBehavior } : {}),
 });
 
-/** What the agent reads once a message has ended its wait for comrade #id. */
-const handed = (id: number) =>
-  `A message for you arrived, so comrade #${id} goes on in the background. Its answer will arrive as a [comrade #${id} …] message, between your tool calls while you work or in a new turn if you have finished, so there is no need to check on it. Stop it with the comrades tool if you no longer need it.`;
+/** What the agent reads once a message, or an abort, has ended its wait for comrade #id. */
+const handed = (id: number, why = "A message for you arrived") =>
+  `${why}, so comrade #${id} goes on in the background. Its answer will arrive as a [comrade #${id} …] message, between your tool calls while you work or in a new turn if you have finished, so there is no need to check on it. Stop it with the comrades tool if you no longer need it.`;
 
 /** Whether a call is still waiting after a moment. */
 const stillWaiting = async (call: Promise<unknown>) => {
@@ -114,4 +115,27 @@ test("the wait goes on where no message is queued, or where the comrade could no
   assert(await stillWaiting(printing));
   writeFileSync(printGate, "");
   assert.match(text(await printing), /^Opened\./u);
+});
+
+test("an aborted call stops waiting at once, and its comrade goes on in the background", async (t) => {
+  const { call, comrades, delivered, cwd } = fixture(t, "gated");
+  const gate = join(cwd, "gate");
+  const controller = new AbortController();
+  const waiting = call({ task: gate }, controller.signal);
+  const conversation = join(cwd, "parent.comrades", "comrade-1.jsonl");
+  await until(() => runs.readRuns(conversation)[0]?.phase === "asked");
+  const began = Date.now();
+  controller.abort();
+  const result = await waiting;
+  assert(Date.now() - began < 1000, "without waiting for the comrade");
+  assert.equal(text(result), handed(1, "The call was interrupted"));
+  assert.equal(details(result).background, true);
+  assert.equal(result.isError, undefined);
+  assert.deepEqual(result.structuredContent, { number: 1, background: true });
+  assert.match(text(await comrades({})), /^#1 · /u);
+  writeFileSync(gate, "");
+  const [message] = await delivered(1);
+  assert.match(String(message[0].content), /^\[comrade #1 finished\] .*\n\nOpened\./u);
+  // A call aborted before it started starts nothing.
+  assert.equal(text(await call({ task: "x" }, controller.signal)), "Comrade #2 stopped.");
 });

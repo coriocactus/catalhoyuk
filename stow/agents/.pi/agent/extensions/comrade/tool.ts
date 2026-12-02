@@ -389,13 +389,14 @@ export function registerComrade(deps: ToolDeps): { arrived: () => void } {
       recordStart({ ...summary(request, emptyProgress()), id, started: began }, toolCallId);
       const watch = follow(request.session, toolCallId);
       const channel = new Channel();
-      // Esc stops the comrade while its call waits for it. Once the call no longer does, the
-      // comrade is a background run, which the comrades tool stops.
+      // Aborting the call, as Esc or a client's abort does, ends the wait, not the comrade: where
+      // the comrade can go on without its call, it goes on as a background run, which the comrades
+      // tool stops. Elsewhere, or when the call was aborted before it started, it stops the comrade.
       const controller = new AbortController();
       const stop = () => controller.abort();
       if (signal?.aborted) {
         stop();
-      } else {
+      } else if (!detached) {
         signal?.addEventListener("abort", stop, { once: true });
       }
       const running: ForegroundRun = {
@@ -435,10 +436,13 @@ export function registerComrade(deps: ToolDeps): { arrived: () => void } {
       );
       // Where the comrade can go on without its call, a message for the agent ends the wait, so
       // the agent reads it at once rather than after the comrade's answer: one that arrives now,
-      // or one already waiting behind this call.
+      // or one already waiting behind this call. So does an abort.
       let wake: (() => void) | undefined;
-      const message = new Promise<"message">((resolve) => {
-        if (detached) {
+      let aborted: (() => void) | undefined;
+      const interrupted = new Promise<"message" | "aborted">((resolve) => {
+        if (detached && !controller.signal.aborted) {
+          aborted = () => resolve("aborted");
+          signal?.addEventListener("abort", aborted, { once: true });
           wake = () => resolve("message");
           waits.add(wake);
           if (pending(ctx)) {
@@ -483,14 +487,20 @@ export function registerComrade(deps: ToolDeps): { arrived: () => void } {
       };
       let outcome: Outcome;
       try {
-        const first = await Promise.race([ran, message]);
-        if (first === "message" && !controller.signal.aborted) {
+        const first = await Promise.race([ran, interrupted]);
+        if (first === "message") {
           return handOver("A message for you arrived");
         }
-        outcome = await ran;
+        if (first === "aborted") {
+          return handOver("The call was interrupted");
+        }
+        outcome = first;
       } finally {
         if (wake) {
           waits.delete(wake);
+        }
+        if (aborted) {
+          signal?.removeEventListener("abort", aborted);
         }
         signal?.removeEventListener("abort", stop);
         if (!job) {
