@@ -281,8 +281,8 @@ export function registerComrade(deps: ToolDeps): { arrived: () => void } {
     label: "Comrade",
     description:
       "Run a task in a fresh pi process and return its final answer. The comrade sees nothing " +
-      "of this conversation. Several calls in one message run in parallel. Every comrade is " +
-      "A message for you ends the wait, and the comrade goes on in the background. Every comrade is " +
+      "of this conversation. Several calls in one message run in parallel. A message for you " +
+      "ends the wait, and the comrade goes on in the background. Every comrade is " +
       "numbered #N and keeps its conversation: send it a message with to: N, which returns at " +
       "once. While it runs, the message steers it. Once it has ended, it continues in the " +
       "background. " +
