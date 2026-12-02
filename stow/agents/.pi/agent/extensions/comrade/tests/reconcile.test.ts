@@ -203,3 +203,21 @@ test("under a client that holds Pi open, a session's start waits for an outlivin
   assert.equal(again.statuses.at(-1)?.running, 1);
   await again.delivered(2);
 });
+
+test("a session's start waits a few seconds at most, and the run resumes once its Pi has exited", async (t) => {
+  const { started, session } = await cutMidCall(t);
+  const comrade = outliving(t);
+  runs.saveRun(session, { ...runs.readRuns(session)[0], owner: GONE, child: comrade.pid });
+  holdOpen(t);
+  const again = fixture(t, "echo", { entries: [startRow(started)], mode: "rpc" });
+  const began = Date.now();
+  // The client's prompt is handled once the start is done, though that Pi still runs.
+  await again.pi.event("session_start", { reason: "startup" }, again.ctx);
+  const waited = Date.now() - began;
+  assert(waited >= 2500 && waited < 6000, `waited ${waited}ms`);
+  assert.equal(again.sent.length, 0);
+  comrade.kill();
+  await until(() => again.sent.length > 0);
+  assert.equal(delivery(again.sent[0]).status, "resumed");
+  await again.delivered(2);
+});

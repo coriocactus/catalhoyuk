@@ -176,7 +176,8 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
     // Pi drew the transcript before this ran, when start rows could not look their runs up.
     rows.redrawStartRows();
     // Pi handles no RPC command before this returns. A client that holds Pi open restarts it to
-    // resume its runs, so the agent learns they resumed before it reads the client's prompt.
+    // resume its runs, so the agent learns they resumed before it reads the client's prompt, which
+    // waits a few seconds at most.
     if (held(ctx.mode)) {
       await reconciler.waited();
     }

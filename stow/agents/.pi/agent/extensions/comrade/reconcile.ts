@@ -40,6 +40,12 @@ const RESUME_WITHIN_MS = 24 * 60 * 60_000;
  */
 const OUTLIVED_MS = 1000;
 const OUTLIVED_CHECKS = 15;
+/**
+ * How long a session's start under a client that holds Pi open waits for those runs. Pi handles no
+ * command meanwhile, the client's next prompt included. Past it, they are still checked, and
+ * resumed once their Pi has exited.
+ */
+const START_WAIT_MS = 3000;
 /** What a resumed comrade is asked, after the note on what was interrupted. */
 const RESUME_TASK =
   "Resume your task from where you stopped, and end with your final answer as before.";
@@ -105,9 +111,17 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
       }
     }
   };
-  /** Resolves once no run is checked again later: each has been resumed or left by then. */
+  /**
+   * Resolves once no run is checked again later, as each has been resumed or left, or after
+   * START_WAIT_MS, whichever comes first.
+   */
   const waited = () =>
-    waits.size ? new Promise<void>((wake) => waiting.push(wake)) : Promise.resolve();
+    waits.size
+      ? new Promise<void>((wake) => {
+          waiting.push(wake);
+          setTimeout(wake, START_WAIT_MS).unref();
+        })
+      : Promise.resolve();
   pi.on("session_shutdown", () => {
     for (const wait of waits.values()) {
       clearTimeout(wait);
