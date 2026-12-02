@@ -27,6 +27,9 @@ Search for files from the project's folder, or from a specific folder that you k
 
 - Run the project's formatter, linter, and tests, as its docs say, and fix what they find.
 - Do not run checks that cost money, such as tests against a paid model, unless the user asks.
+- Run only one full test suite or load test on the machine at a time. Several at once overload it and cause timeouts.
+- Run a check as soon as it is your turn. Do not wait or poll for the machine's load to drop first.
+- Do not run a check again for the same change unless something changed.
 
 ## Do not hard-code
 
