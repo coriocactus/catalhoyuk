@@ -271,8 +271,7 @@ if command -v mise >/dev/null 2>&1; then eval "$(mise activate zsh)"; fi
 if command -v just >/dev/null 2>&1; then source <(JUST_COMPLETE=zsh just); fi
 if command -v comrade >/dev/null 2>&1; then source <(comrade completion zsh); fi
 
-export TRY_PATH=$HOME/arena
-if command -v try >/dev/null 2>&1; then eval "$(command try init $TRY_PATH)"; fi
+if command -v try >/dev/null 2>&1; then export TRY_PATH=$HOME/arena; eval "$(command try init $TRY_PATH)"; fi
 
 # Also make the variables available immediately after sourcing this file.
 update_git_branch
