@@ -16,6 +16,7 @@ import type {
   ExtensionUIContext,
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
+import { atEnd } from "./cleanup.ts";
 import { ai, core, themes } from "./pi.ts";
 
 export { ai } from "./pi.ts";
@@ -94,6 +95,10 @@ export async function startSession(t: TestContext, options: SessionOptions = {})
   const { paths = [], factories = [], codemode = false, mode = "tui", settings = {} } = options;
   const { reopen } = options;
   const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-session-")));
+  // Its files stay until the test ends, for a session that opens them again. They go once every
+  // session of the test has quit, also one that opened them.
+  const end = atEnd(t);
+  end.last.push(() => rmSync(root, { recursive: true, force: true }));
   const agentDir = join(root, "agent");
   const cwd = reopen?.cwd ?? join(root, "project");
   mkdirSync(agentDir);
@@ -123,9 +128,17 @@ export async function startSession(t: TestContext, options: SessionOptions = {})
   });
   await resourceLoader.reload();
   assert.deepEqual(resourceLoader.getExtensions().errors, [], "every extension loads");
+  // Pi reads its credentials and its model catalogue again, unawaited, each time a provider is
+  // registered, and creates their files where they are missing. Kept in the agent directory, they
+  // would come back after the test's end has removed it, so this Pi keeps both in memory.
+  const modelRuntime = await core.ModelRuntime.create({
+    credentials: new ai.InMemoryCredentialStore(),
+    modelsPath: null,
+  });
   const { session } = await core.createAgentSession({
     cwd,
     agentDir,
+    modelRuntime,
     resourceLoader,
     settingsManager,
     sessionManager: file
@@ -144,11 +157,7 @@ export async function startSession(t: TestContext, options: SessionOptions = {})
     })();
     return quitting;
   };
-  // Its files stay until the test ends, for a session that opens them again.
-  t.after(async () => {
-    await quit();
-    rmSync(root, { recursive: true, force: true });
-  });
+  end.first.push(quit);
   await session.bindExtensions({ mode, uiContext: { ...quietUi(), ...options.ui } });
   return { session, model, cwd, quit };
 }
