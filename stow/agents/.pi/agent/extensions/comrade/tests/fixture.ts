@@ -216,6 +216,24 @@ export function fixture(
     }
     return sent;
   };
+  /**
+   * A message to a comrade that has ended: the call returns at once, as a background start, and
+   * the answer arrives as a message. `result` holds the answer as the call's result would.
+   */
+  const followUp = async (params: Record<string, unknown>, toolCallId?: string) => {
+    const before = sent.length;
+    const started = await call(params, undefined, undefined, toolCallId);
+    assert.equal((started.details as Delivery).background, true, "the call returned at once");
+    const message = (await delivered(before + 1))[before];
+    const content = message[0].content;
+    assert(typeof content === "string");
+    const result: Result = {
+      // Its text, after the line that names the comrade.
+      content: [{ type: "text", text: content.slice(content.indexOf("\n\n") + 2) }],
+      details: message[0].details,
+    };
+    return { started, message, result };
+  };
   const slash = (args: string) => {
     const comrades = commands.get("comrades");
     assert(comrades, "/comrades registered");
@@ -238,6 +256,7 @@ export function fixture(
     tool,
     cwd,
     call,
+    followUp,
     updates,
     sent,
     delivered,

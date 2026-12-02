@@ -165,7 +165,7 @@ test("invalid requests are rejected before anything starts", async (t) => {
 });
 
 test("a long answer is truncated and saved in full beside the comrade's conversation", async (t) => {
-  const { call, cwd, remember } = fixture(t, "long");
+  const { call, followUp, cwd, remember } = fixture(t, "long");
   const result = await call({ task: "x" });
   const file = details(result).answer;
   assert.equal(file, join(cwd, "parent.comrades", "comrade-1.answer.md"));
@@ -183,8 +183,8 @@ test("a long answer is truncated and saved in full beside the comrade's conversa
   assert.equal(value.file, file);
   // A later run of the same comrade keeps the earlier answer.
   remember(result);
-  const again = await call({ task: "x", to: 1 });
-  assert.equal(details(again).answer, join(cwd, "parent.comrades", "comrade-1.answer.2.md"));
+  const again = await followUp({ task: "x", to: 1 });
+  assert.equal(details(again.result).answer, join(cwd, "parent.comrades", "comrade-1.answer.2.md"));
 });
 
 test("failures are errors that say why", async (t) => {
@@ -1336,6 +1336,23 @@ test("a provider id may contain a slash", async (t) => {
   assert.deepEqual(args.slice(4, 8), ["--provider", "corp/proxy", "--model", "big-model"]);
 });
 
+/** A delivered answer's row, as Pi draws its message. */
+const answerRow = (
+  renderers: ReturnType<typeof fixture>["renderers"],
+  message: Sent,
+  expanded = false,
+) => {
+  const renderer = renderers.get("comrade");
+  assert(renderer);
+  return render(
+    renderer(
+      { ...message[0], role: "custom", display: true, timestamp: 0, details: delivery(message) },
+      { expanded, outputPad: 0, keyHint: () => "", keyText: () => "" },
+      themes.theme,
+    ),
+  ).trim();
+};
+
 /** A finished row, as Pi draws it after the call returns. */
 const row = (tool: Tool, result: Result, task: string, expanded = false) =>
   render(
@@ -1640,7 +1657,7 @@ test("a running comrade's clock ticks in whole seconds beside its cost", async (
 });
 
 test("to: N continues a comrade's conversation, with its own model, thinking and tools", async (t) => {
-  const { tool, call, remember, cwd } = fixture(t, "echo");
+  const { call, followUp, remember, renderers, cwd } = fixture(t, "echo");
   const first = await call({
     task: "Read the parser",
     model: "anthropic/claude-fable-5-1",
@@ -1651,8 +1668,9 @@ test("to: N continues a comrade's conversation, with its own model, thinking and
   const conversation = join(cwd, "parent.comrades", "comrade-1.jsonl");
   assert.equal(details(first).session, conversation);
 
-  const second = await call({ task: "Now the lexer", to: 1 });
-  remember(second);
+  const sent = await followUp({ task: "Now the lexer", to: 1 }, "second");
+  remember(sent.started);
+  const second = sent.result;
   const echoed = JSON.parse(answer(second));
   assert.equal(echoed.task, "Now the lexer", "only the new message is sent");
   assert.deepEqual(echoed.history, ["Read the parser"], "the comrade still has its brief");
@@ -1673,23 +1691,25 @@ test("to: N continues a comrade's conversation, with its own model, thinking and
   // It keeps its title, and says what it ran with that is not the caller's.
   assert.equal(details(second).title, "Read the parser");
   assert.match(
-    row(tool, second, "Now the lexer"),
+    answerRow(renderers, sent.message),
     /^✓ Comrade #1 {2}Read the parser {2}claude-fable-5-1:low {2}\$/u,
   );
   // Opened, the follow-up's task and what it did then, not its earlier runs.
   assert.match(
-    row(tool, second, "Now the lexer", true),
+    answerRow(renderers, sent.message, true),
     /▾\n\n {2}│ Now the lexer\n\n {2}✓ Read \/tmp\/notes\.md\n\n {2}\{"args"/u,
   );
 
   // Settings passed with the follow-up still win, and the conversation keeps growing.
-  const thirdResult = await call({ task: "And the tests", to: 1, thinking: "high" });
-  remember(thirdResult);
-  const third = JSON.parse(answer(thirdResult));
+  const thirdSent = await followUp({ task: "And the tests", to: 1, thinking: "high" }, "third");
+  remember(thirdSent.started);
+  const third = JSON.parse(answer(thirdSent.result));
   assert.deepEqual(third.history, ["Read the parser", "Now the lexer"]);
   assert.equal(third.args[third.args.indexOf("--thinking") + 1], "high");
   // They also apply to its later follow-ups.
-  const fourth = JSON.parse(answer(await call({ task: "Summarise", to: 1 })));
+  const fourth = JSON.parse(
+    answer((await followUp({ task: "Summarise", to: 1 }, "fourth")).result),
+  );
   assert.equal(fourth.args[fourth.args.indexOf("--thinking") + 1], "high");
 
   // A new comrade has the next number and a conversation of its own.
@@ -1741,6 +1761,34 @@ test("a comrade continued in the background delivers each answer as #N", async (
   // Named by the comrade's title, which its follow-up kept.
   assert.equal(head, "[comrade #1 finished] first");
   assert.deepEqual(JSON.parse(json).history, ["first"]);
+});
+
+test("a message to a comrade that has ended returns at once, and the comrade goes on in the background", async (t) => {
+  const { call, remember, comrades, sent } = fixture(t, "echo");
+  remember(await call({ task: "Survey the parser" }));
+  // Its run never ends, and the call returns all the same, whatever background says.
+  const handed = await call({ task: "#scenario hang\nThen the lexer", to: 1, background: false });
+  assert.equal(
+    text(handed),
+    "Comrade #1 continues with your message in the background. Keep working. Its answer will arrive as a [comrade #1 …] message, between your tool calls while you work or in a new turn if you have finished, so there is no need to check on it. Stop it with the comrades tool if you no longer need it.",
+  );
+  assert.equal(details(handed).id, 1);
+  assert.equal(details(handed).background, true);
+  assert.equal(details(handed).followUp, true);
+  assert.deepEqual(fields(handed), { number: 1, background: true });
+  assert.match(text(await comrades({})), /^#1 · Survey the parser · /u);
+  await comrades({ stop: [1] });
+  assert.equal(sent.length, 0);
+
+  // Where no later message could arrive, it waits, and says so, as background: true does there.
+  const printed = fixture(t, "echo", { mode: "print" });
+  printed.remember(await printed.call({ task: "Survey the parser" }));
+  const waited = await printed.call({ task: "Then the lexer", to: 1 });
+  assert.match(
+    text(waited),
+    /^\(Ran in the foreground: background comrades need an interactive session\.\)\n\n\{"args"/u,
+  );
+  assert.equal(printed.sent.length, 0);
 });
 
 test("only background runs that never answered are reported lost, run by run", (t) => {
@@ -2026,7 +2074,7 @@ test("a comrade's number is claimed with its empty conversation file, which Pi t
 });
 
 test("cwd runs the comrade elsewhere, trusted only inside the caller's project", async (t) => {
-  const { call, cwd, remember, tool } = fixture(t, "echo");
+  const { call, followUp, cwd, remember, tool } = fixture(t, "echo");
   mkdirSync(join(cwd, "packages", "a"), { recursive: true });
   const elsewhere = realpathSync(mkdtempSync(join(tmpdir(), "comrade-elsewhere-")));
   t.after(() => rmSync(elsewhere, { recursive: true, force: true }));
@@ -2046,8 +2094,8 @@ test("cwd runs the comrade elsewhere, trusted only inside the caller's project",
 
   // A follow-up runs where the comrade ran, and the row says nothing of the caller's own cwd.
   remember(outside);
-  const followUp = await call({ task: "y", to: 2 });
-  assert.equal(JSON.parse(answer(followUp)).cwd, elsewhere);
+  const again = await followUp({ task: "y", to: 2 }, "again");
+  assert.equal(JSON.parse(answer(again.result)).cwd, elsewhere);
   const home = await call({ task: "x" });
   assert.equal(details(home).cwd, undefined);
   assert.doesNotMatch(row(tool, home, "x", true), / in /u);
@@ -2512,13 +2560,13 @@ function partialAnswer(file: string, cwd: string) {
 }
 
 test("a comrade continued after an interrupted run first reads what may or may not have run", async (t) => {
-  const { call, remember, cwd } = fixture(t, "echo");
+  const { call, followUp, remember, cwd } = fixture(t, "echo");
   remember(await call({ task: "Deploy it" }));
   const conversation = join(cwd, "parent.comrades", "comrade-1.jsonl");
   partialAnswer(conversation, cwd);
   const hours = Date.now() / 1000 - 2 * 3600;
   utimesSync(conversation, hours, hours);
-  const echoed = JSON.parse(answer(await call({ task: "Carry on", to: 1 })));
+  const echoed = JSON.parse(answer((await followUp({ task: "Carry on", to: 1 }, "on")).result));
   assert.match(
     echoed.task,
     new RegExp(
@@ -3129,15 +3177,17 @@ test("a title is one line of at most 60 characters", () => {
 });
 
 test("a new comrade's title names its row, and a follow-up keeps it unless given another", async (t) => {
-  const { call, remember } = fixture(t, "echo");
+  const { call, followUp, remember } = fixture(t, "echo");
   const first = await call({ task: "x", title: "Map the lexer" });
   assert.equal(details(first).title, "Map the lexer");
   remember(first);
-  const kept = await call({ task: "more", to: 1 });
-  assert.equal(details(kept).title, "Map the lexer");
-  remember(kept);
-  const renamed = await call({ task: "now tests", to: 1, title: "Map the tests" });
-  assert.equal(details(renamed).title, "Map the tests");
+  const kept = await followUp({ task: "more", to: 1 }, "kept");
+  assert.equal(details(kept.started).title, "Map the lexer");
+  assert.equal(details(kept.result).title, "Map the lexer");
+  remember(kept.started);
+  const renamed = await followUp({ task: "now tests", to: 1, title: "Map the tests" }, "renamed");
+  assert.equal(details(renamed.started).title, "Map the tests");
+  assert.equal(details(renamed.result).title, "Map the tests");
 });
 
 /** A finished comrade's row, opened, as Pi draws it. */

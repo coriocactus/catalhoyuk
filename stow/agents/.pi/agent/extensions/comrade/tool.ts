@@ -64,9 +64,11 @@ const parameters = (models: string, tools: string) =>
       Type.Integer({
         minimum: 1,
         description:
-          "Continue comrade #N's conversation: task is your next message to it. It keeps its earlier tasks, " +
-          "files, model, thinking, tools, cwd, and what it read and answered. While #N runs, task " +
-          "reaches it before its next model request instead, and nothing else may be given.",
+          "Send comrade #N task as your next message, and return at once. It keeps its earlier " +
+          "tasks, files, model, thinking, tools, cwd, and what it read and answered. While #N " +
+          "runs, task reaches it before its next model request, and nothing else may be given. " +
+          "Once #N has ended, it continues in the background, and its answer arrives as a " +
+          "[comrade #N …] message.",
       }),
     ),
     model: Type.Optional(Type.String({ description: models })),
@@ -113,7 +115,7 @@ const parameters = (models: string, tools: string) =>
       Type.Boolean({
         description:
           "Return at once and deliver the answer later as a [comrade #N …] message. Only when you " +
-          "have other work to do before you need it.",
+          "have other work to do before you need it. A message with to always returns at once.",
       }),
     ),
   });
@@ -245,8 +247,9 @@ export function registerComrade(deps: ToolDeps): void {
     description:
       "Run a task in a fresh pi process and return its final answer. The comrade sees nothing " +
       "of this conversation. Several calls in one message run in parallel. Every comrade is " +
-      "numbered #N and keeps its conversation: continue it with to: N, or while it runs, steer it " +
-      "the same way. " +
+      "numbered #N and keeps its conversation: send it a message with to: N, which returns at " +
+      "once. While it runs, the message steers it. Once it has ended, it continues in the " +
+      "background. " +
       `Answers over ${DEFAULT_MAX_LINES} lines or ${formatSize(DEFAULT_MAX_BYTES)} are truncated ` +
       "and saved in full to a file. Every result ends with a run line: #N, model, turns, calls, " +
       "tokens, cost, duration, and why it stopped.",
@@ -254,7 +257,7 @@ export function registerComrade(deps: ToolDeps): void {
       "Delegate a self-contained task to a fresh pi agent and get its answer, or continue one",
     promptGuidelines: [
       "A comrade sees none of this conversation: put every path, constraint, and the expected answer format in its task.",
-      "To follow up with a comrade (a correction, a question, the next step), call comrade with to: N and only your new message. While it runs, the message reaches it before its next model request, so a running comrade can be redirected rather than waited for. Start a new comrade for unrelated work, or once the conversation has grown long: each follow-up resends all of it.",
+      "To follow up with a comrade (a correction, a question, the next step), call comrade with to: N and only your new message. The call returns at once. While the comrade runs, the message reaches it before its next model request, so a running comrade can be redirected rather than waited for. Once it has ended, it continues in the background, and its answer arrives as a [comrade #N …] message. Start a new comrade for unrelated work, or once the conversation has grown long: each follow-up resends all of it.",
       "Leave background off unless you have other work to do before you need the answer; foreground calls in one message already run in parallel. A background answer arrives later as a [comrade #N …] message: never guess it. When your other work is done, end your reply: the answer starts a new turn when it arrives.",
       'comrade is read-only by default. Add "edit" and "write" when it must change files, or "bash" to run commands.',
       "When a comrade needs more than a few files, pass them in files with tools: []. When its answer feeds a file or a build, set output and ask for the exact text, with no fences or commentary.",
@@ -305,7 +308,9 @@ export function registerComrade(deps: ToolDeps): void {
         prepared.task = `${interruptionNote(cut)}\n\n${prepared.task}`;
       }
       const detached = canRunInBackground(ctx.mode);
-      const inBackground = Boolean(params.background && detached);
+      // A message to a comrade hands it over: it never waits for the comrade's answer.
+      const handOff = Boolean(params.background) || previous !== undefined;
+      const inBackground = handOff && detached;
       if (inBackground && background.jobs.size >= background.limit) {
         throw new Error(
           `${atLimit(background.limit)} already running. Wait for one to finish, or stop one with the comrades tool.`,
@@ -333,7 +338,7 @@ export function registerComrade(deps: ToolDeps): void {
           content: [
             {
               type: "text",
-              text: `Comrade #${job.id} started in the background. Keep working. Its answer will arrive as a [comrade #${job.id} …] message, between your tool calls while you work or in a new turn if you have finished, so there is no need to check on it. Stop it with the comrades tool if you no longer need it.`,
+              text: `Comrade #${job.id} ${previous ? "continues with your message" : "started"} in the background. Keep working. Its answer will arrive as a [comrade #${job.id} …] message, between your tool calls while you work or in a new turn if you have finished, so there is no need to check on it. Stop it with the comrades tool if you no longer need it.`,
             },
           ],
           details,
@@ -413,7 +418,7 @@ export function registerComrade(deps: ToolDeps): void {
         ctx.mode === "rpc"
           ? `this Pi's client does not set ${HOLD} to keep it open while background comrades run`
           : "background comrades need an interactive session";
-      const note = params.background ? `(Ran in the foreground: ${why}.)\n\n` : "";
+      const note = handOff ? `(Ran in the foreground: ${why}.)\n\n` : "";
       return {
         content: [{ type: "text", text: note + reply.text }],
         details: { ...details, answer: reply.file },

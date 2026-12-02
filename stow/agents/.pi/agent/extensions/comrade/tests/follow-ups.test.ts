@@ -37,30 +37,30 @@ const outside = (t: TestContext) => {
 const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 test("a follow-up of a comrade run elsewhere runs there again, untrusted", async (t) => {
-  const { call, remember } = fixture(t, "echo");
+  const { call, followUp, remember } = fixture(t, "echo");
   const elsewhere = outside(t);
   const first = await call({ task: "x", cwd: elsewhere });
   assert(echoed(first).args.includes("--no-approve"));
   remember(first);
-  const again = echoed(await call({ task: "y", to: 1 }));
+  const again = echoed((await followUp({ task: "y", to: 1 }, "again")).result);
   assert.equal(again.cwd, elsewhere);
   assert(again.args.includes("--no-approve"));
   assert(!again.args.includes("--approve"));
 });
 
 test("a follow-up runs where its conversation's file says, though its row kept no directory", async (t) => {
-  const { call, remember } = fixture(t, "echo");
+  const { call, followUp, remember } = fixture(t, "echo");
   const elsewhere = outside(t);
   const first = await call({ task: "x", cwd: elsewhere });
   // A row keeps the directory only when it was not the caller's at the time.
   remember({ ...first, details: { ...(first.details as Details), cwd: undefined } });
-  const again = echoed(await call({ task: "y", to: 1 }));
+  const again = echoed((await followUp({ task: "y", to: 1 }, "again")).result);
   assert.equal(again.cwd, elsewhere);
   assert(again.args.includes("--no-approve"), "the caller's trust is not given elsewhere");
 });
 
 test("a follow-up naming another directory is refused before anything starts", async (t) => {
-  const { call, remember, cwd } = fixture(t, "echo");
+  const { call, followUp, remember, cwd } = fixture(t, "echo");
   const elsewhere = outside(t);
   const first = await call({ task: "x", cwd: elsewhere });
   remember(first);
@@ -75,7 +75,7 @@ test("a follow-up naming another directory is refused before anything starts", a
   );
   assert.equal(readFileSync(conversation, "utf8"), before, "nothing ran");
   // Naming its own directory moves nothing.
-  const same = echoed(await call({ task: "y", to: 1, cwd: elsewhere }));
+  const same = echoed((await followUp({ task: "y", to: 1, cwd: elsewhere }, "same")).result);
   assert.equal(same.cwd, elsewhere);
   assert(same.args.includes("--no-approve"));
   // Nor can it continue once that directory is gone.

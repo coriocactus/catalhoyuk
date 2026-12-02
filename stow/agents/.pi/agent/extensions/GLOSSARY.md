@@ -150,7 +150,7 @@ A background run in progress in its host: what the host holds to follow it, stee
 _Avoid_: task, worker
 
 **Follow-up**:
-A run that continues a comrade's conversation with a new task.
+A background run that continues a comrade's conversation with a new task.
 _Avoid_: continuation, follow-up message
 
 **Steer**:

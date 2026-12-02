@@ -72,17 +72,18 @@ test("a background comrade from a script is listed, resumed after Pi exits, and 
   assert.equal(delivery(answered)?.run, delivery(again.sent[0])?.run);
 
   // Once it has answered, a later script continues its conversation.
-  const followUp = await again.call({ task: "Now the lexer", to: 1 }, undefined, undefined, "s/1");
-  assert.equal(echoed(followUp).task, "Now the lexer");
-  assert.equal(echoed(followUp).history[0], "Survey the parser");
+  const followUp = await again.followUp({ task: "Now the lexer", to: 1 }, "s/1");
+  assert.deepEqual(followUp.started.structuredContent, { number: 1, background: true });
+  assert.equal(echoed(followUp.result).task, "Now the lexer");
+  assert.equal(echoed(followUp.result).history[0], "Survey the parser");
 });
 
 test("a foreground comrade from a script is continued with to: N", async (t) => {
-  const { call, entries } = fixture(t, "echo");
+  const { call, followUp, entries } = fixture(t, "echo");
   await call({ task: "Read the parser" }, undefined, undefined, "script/1");
   entries.push(scriptResult("script", ["comrade"]));
-  const followUp = await call({ task: "Now the lexer", to: 1 }, undefined, undefined, "next/1");
-  assert.deepEqual(echoed(followUp).history, ["Read the parser"]);
+  const next = await followUp({ task: "Now the lexer", to: 1 }, "next/1");
+  assert.deepEqual(echoed(next.result).history, ["Read the parser"]);
 });
 
 test("a comrade a script stopped is not resumed after Pi exits", async (t) => {

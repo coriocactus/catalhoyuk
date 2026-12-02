@@ -104,14 +104,25 @@ test("a comrade a codemode script started is continued with to: N from another s
   model.setResponses([
     script(`return await tools.comrade({ title: "Echo", task: "Say what reached you" });`),
     script(`return await tools.comrade({ title: "Echo", task: "And now this", to: 1 });`),
-    ai.fauxAssistantMessage("Done."),
+    ai.fauxAssistantMessage("Sent."),
+    ai.fauxAssistantMessage("It answered."),
   ]);
   await session.prompt("Run a comrade, then continue it");
   const [first, second] = scriptReturns(session) as Record<string, unknown>[];
   assert.equal(first.number, 1);
-  assert.equal(second.number, 1);
-  assert.equal(second.ending, "finished");
-  assert.deepEqual(JSON.parse(String(second.answer)).history, ["Say what reached you"]);
+  // The message hands the comrade over: its answer arrives as a message.
+  assert.deepEqual(second, { number: 1, background: true });
+  const answers = () =>
+    session.sessionManager
+      .getEntries()
+      .flatMap((entry) =>
+        entry.type === "custom_message" && entry.customType === "comrade" ? [entry.content] : [],
+      );
+  await until(() => answers().length === 1, "the answer");
+  await session.waitForIdle();
+  const [head, json] = String(answers()[0]).split("\n\n");
+  assert.equal(head, "[comrade #1 finished] Echo");
+  assert.deepEqual(JSON.parse(json).history, ["Say what reached you"]);
   // Pi saved the scripts' results, and no row of either call.
   const rows = session.sessionManager
     .getBranch()
