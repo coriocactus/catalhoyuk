@@ -38,7 +38,7 @@ import { currentPi, hostOf, watchHost } from "./pi.ts";
 import { createReconciler, pendingRuns } from "./reconcile.ts";
 import { createRows, type Rows } from "./rows.ts";
 import { type Invocation, NESTED } from "./run.ts";
-import { dropRuns, elsewhere, quietly, readRuns } from "./runs.ts";
+import { dropRuns, elsewhere, outlived, quietly, readRuns } from "./runs.ts";
 import type { Session } from "./session.ts";
 import { createStatus } from "./status.ts";
 import { registerComrade } from "./tool.ts";
@@ -148,10 +148,13 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
     const seen = all.flatMap((entry) => record(entry)?.id ?? []);
     numbers.past([...seen, ...jobs.keys()]);
     // Run records done with: runs whose answer the session holds, and foreground runs no Pi runs.
+    // One whose comrade's Pi still runs stays until that Pi has exited: it tells every Pi that the
+    // comrade's conversation is in use.
     const delivered = deliveries(all);
     for (const conversation of new Set(all.flatMap((entry) => record(entry)?.session ?? []))) {
       const stale = readRuns(conversation).filter(
-        (saved) => delivered.has(saved.run) || (!saved.background && !elsewhere(saved)),
+        (saved) =>
+          delivered.has(saved.run) || (!saved.background && !elsewhere(saved) && !outlived(saved)),
       );
       if (stale.length) {
         quietly(() => dropRuns(conversation, new Set(stale.map((saved) => saved.run))));

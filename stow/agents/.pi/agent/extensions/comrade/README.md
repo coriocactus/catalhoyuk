@@ -109,6 +109,7 @@ Comrade reads this from the end of the comrade's conversation. A run was interru
 A follow-up is refused, before anything starts, when:
 
 - another live Pi runs comrade #N now, as its run record says;
+- the comrade's Pi of an interrupted run still runs, though no live Pi hosts that run, as its run record says: a run started now would be a second Pi at work in one conversation;
 - comrade #N is not on the current branch of the caller's session;
 - comrade #N ran before comrades kept their conversations;
 - its file is gone, or was never written to because the comrade failed before Pi started;
@@ -166,7 +167,7 @@ Each run has a run record beside its conversation (`comrade-N.runs.json`). It ho
 - what the run sends: task, files, output, timeout;
 - once it ends, a background run's answer.
 
-The answer is saved before it is sent. Pi holds a message that arrives while the caller works in memory until its current calls end, so an answer that Pi exits with first, or that `Esc` clears, would otherwise be lost. A run record goes once the caller's session holds the run's answer, or for a foreground run, once its call returns.
+The answer is saved before it is sent. Pi holds a message that arrives while the caller works in memory until its current calls end, so an answer that Pi exits with first, or that `Esc` clears, would otherwise be lost. A run record goes once the caller's session holds the run's answer, or for a foreground run, once its call returns. An interrupted run's record goes when a later run resumes it or continues its comrade, or for a foreground run, when its session next starts. It stays while the comrade's Pi of that run still runs, so that no other run starts in its conversation meanwhile.
 
 In the terminal, once the caller has settled and stayed idle for one second, saved answers that the session does not hold are sent again without starting a turn. An answer that `Esc` or Pi's dequeue key took from the queue is one. This happens only in the terminal, which clears the queue whenever it aborts a turn. An abort elsewhere, such as RPC's `abort`, leaves the answer queued for the next turn, so sending it again would deliver it twice. There, an answer that never arrived is delivered when the session next starts.
 
@@ -180,7 +181,7 @@ When the session starts again, in the terminal or under a client that holds Pi o
 | Another branch holds its answer. | The answer is delivered here too. |
 | Another live Pi hosts it, or a run that resumed it, now. | It is left to that Pi, with a notice. |
 | Its conversation shows that it answered: Pi exited before the answer came back. | The answer is delivered from the conversation, without running again. |
-| No live Pi hosts it, but the comrade's Pi of an interrupted run still runs, as it does for a moment after its host crashes. | It is checked again every second, and resumed once that Pi has exited. One still running after 15 seconds is left, with a notice that it can be continued with `to: N`. |
+| No live Pi hosts it, but the comrade's Pi of an interrupted run still runs, as it does for a moment after its host crashes. | It is checked again every second, and resumed once that Pi has exited. One still running after 15 seconds is left, with a notice that it can be continued with `to: N` once that Pi has exited. |
 | It was interrupted within the last day. | It is resumed: see below. |
 | It was interrupted longer ago, or cannot be resumed. | It is reported `lost` with the reason, and with `Continue it with to: N` when its conversation is saved. |
 

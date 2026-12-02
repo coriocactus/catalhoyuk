@@ -47,7 +47,16 @@ import {
   type Request,
   run as runComrade,
 } from "./run.ts";
-import { dropRuns, elsewhere, follow, launched, quietly, readRuns, saveRun } from "./runs.ts";
+import {
+  dropRuns,
+  elsewhere,
+  follow,
+  launched,
+  outlived,
+  quietly,
+  readRuns,
+  saveRun,
+} from "./runs.ts";
 import type { Transcripts } from "./transcripts.ts";
 import { type Face, taskLine } from "./view.ts";
 
@@ -333,6 +342,14 @@ export function registerComrade(deps: ToolDeps): { arrived: () => void } {
         if (busy) {
           throw new Error(
             `Comrade #${to} is running in another Pi (process ${busy.owner}). Wait for its answer there, or start a new comrade.`,
+          );
+        }
+        // The Pi of an interrupted run of it still runs, as one does for a moment after its host
+        // crashes: a run started now would be a second Pi at work in its conversation.
+        const leaving = runs.find(outlived);
+        if (leaving) {
+          throw new Error(
+            `The Pi of comrade #${to}'s interrupted run (process ${leaving.child}) is still running. Send your message again once that process has exited, or start a new comrade.`,
           );
         }
         // Runs of it interrupted and never resumed end here: this run continues its conversation.

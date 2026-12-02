@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { Tool } from "../../test/fake-pi.ts";
 import { load } from "../../test/pi.ts";
 import { fixture, holdOpen } from "./fixture.ts";
 import { conversationOf, cutMidCall, startRow, until } from "./interrupted.ts";
@@ -15,8 +16,14 @@ import { conversationOf, cutMidCall, startRow, until } from "./interrupted.ts";
 const runs = await load<typeof import("../runs.ts")>("../runs.ts", import.meta.url);
 type Delivery = import("../index.ts").Delivery;
 type Sent = Parameters<ExtensionAPI["sendMessage"]>;
+type Result = Awaited<ReturnType<Tool["execute"]>>;
 
 const delivery = (sent: Sent) => sent[0].details as Delivery;
+const text = (result: Result) => {
+  const [first] = result.content;
+  assert(first?.type === "text");
+  return first.text;
+};
 /** A process id no process has: past the largest any system gives. */
 const GONE = 2 ** 22 + 12_345;
 
@@ -25,6 +32,30 @@ function outliving(t: TestContext) {
   const comrade = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60_000)"]);
   t.after(() => comrade.kill());
   return comrade;
+}
+
+/**
+ * A background comrade as its host's crash leaves it. Its run record names a host that is gone
+ * and the comrade's Pi, which still runs, and its conversation ends in the call that Pi makes.
+ */
+async function crashed(t: TestContext) {
+  const { started, session } = await cutMidCall(t);
+  const old = outliving(t);
+  runs.saveRun(session, { ...runs.readRuns(session)[0], owner: GONE, child: old.pid });
+  // A Pi records the call it interrupts, and the reply it would have requested, only as it stops.
+  const lines = readFileSync(session, "utf8").trimEnd().split("\n");
+  writeFileSync(session, `${lines.slice(0, -2).join("\n")}\n`);
+  return { started, session, old };
+}
+
+/** A command for a fixture's comrades, which counts the Pis the fixture starts. */
+function counted() {
+  const pis = { started: 0 };
+  const command = () => {
+    pis.started++;
+    return process.execPath;
+  };
+  return { pis, command };
 }
 
 test("a comrade another Pi resumed under a run of its own is left to that Pi", async (t) => {
@@ -68,7 +99,7 @@ test("a comrade whose Pi outlives its host is left with a notice, or with its se
   assert.equal(again.sent.length, 0);
   assert.match(
     again.notices.at(-1) ?? "",
-    /^Comrade #1 was not resumed: the Pi of its interrupted run \(process \d+\) is still running\. Continue it with to: 1\.$/u,
+    /^Comrade #1 was not resumed: the Pi of its interrupted run \(process \d+\) is still running\. Continue it with to: 1 once that process has exited\.$/u,
   );
 
   // Its session ends while it waits: nothing is resumed into the next one.
@@ -81,6 +112,56 @@ test("a comrade whose Pi outlives its host is left with a notice, or with its se
   }
   assert.equal(third.sent.length, 0);
   assert.deepEqual(third.notices, []);
+});
+
+test("a message to a comrade whose old Pi still runs is refused where nothing resumes it", async (t) => {
+  const { started, session, old } = await crashed(t);
+  const { pis, command } = counted();
+  // Print mode ends with its turn, so it resumes nothing: no job holds the message.
+  const printed = fixture(t, "echo", { entries: [startRow(started)], mode: "print", command });
+  assert.equal(printed.sent.length, 0);
+  await assert.rejects(
+    printed.call({ task: "Then the lexer", to: 1 }),
+    /^Error: The Pi of comrade #1's interrupted run \(process \d+\) is still running\. Send your message again once that process has exited, or start a new comrade\.$/u,
+  );
+  assert.equal(pis.started, 0);
+  assert.equal(runs.readRuns(session)[0]?.child, old.pid, "its run record stays");
+  old.kill();
+  await once(old, "exit");
+  const answer = await printed.call({ task: "Then the lexer", to: 1 });
+  assert.equal(pis.started, 1);
+  assert.match(text(answer), /^\(Ran in the foreground: /u);
+});
+
+test("a foreground run's record stays while its comrade's Pi runs, so a message starts no second Pi", async (t) => {
+  const first = fixture(t, "echo", { mode: "print" });
+  const answer = await first.call({ task: "Survey the parser", wait: true });
+  const session = conversationOf(answer);
+  // Its host crashed during a later call that waited for it, and its Pi runs on for a moment.
+  const old = outliving(t);
+  runs.saveRun(session, {
+    run: "later",
+    background: false,
+    owner: GONE,
+    child: old.pid,
+    started: Date.now(),
+    phase: "asked",
+    task: "Then the lexer",
+    files: [],
+  });
+  const { pis, command } = counted();
+  const again = fixture(t, "echo", { entries: [startRow(answer)], mode: "print", command });
+  assert.equal(runs.readRuns(session).length, 1, "the session's start keeps it");
+  await assert.rejects(
+    again.call({ task: "Then the lexer", to: 1 }),
+    /^Error: The Pi of comrade #1's interrupted run \(process \d+\) is still running\. /u,
+  );
+  assert.equal(pis.started, 0);
+  // Once that Pi has exited, the record is done with, as any foreground run's that no Pi runs.
+  old.kill();
+  await once(old, "exit");
+  fixture(t, "echo", { entries: [startRow(answer)], mode: "print" });
+  assert.deepEqual(runs.readRuns(session), []);
 });
 
 test("an answer in a comrade's conversation needs no attached file, and lasted until its last message", async (t) => {

@@ -337,7 +337,7 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
   ) => {
     if (checks >= OUTLIVED_CHECKS) {
       return ctx.ui.notify(
-        `Comrade #${id} was not resumed: the Pi of its interrupted run (process ${outliving.child}) is still running. Continue it with to: ${id}.`,
+        `Comrade #${id} was not resumed: the Pi of its interrupted run (process ${outliving.child}) is still running. Continue it with to: ${id} once that process has exited.`,
         "warning",
       );
     }
