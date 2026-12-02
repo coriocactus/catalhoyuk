@@ -96,6 +96,11 @@ setopt prompt_subst
 # zsh completions
 autoload -Uz compinit && compinit
 
+# comrade's Tab completion, which asks comrade for commands and values
+if command -v comrade >/dev/null 2>&1; then
+  source <(comrade completion zsh)
+fi
+
 # history search (fallback if fzf unavailable)
 autoload -U history-search-end
 zle -N history-beginning-search-backward-end history-search-end
