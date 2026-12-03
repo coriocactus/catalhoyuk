@@ -1,7 +1,7 @@
 vcs = "jj"
 
 prompt_save_view_preferences = false
-theme = "github-dark"
+theme = "terminal"
 
 menu_bar = false
 sidebar = false
