@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Message } from "@earendil-works/pi-ai";
@@ -141,8 +141,10 @@ export async function startSession(t: TestContext, options: SessionOptions = {})
     modelRuntime,
     resourceLoader,
     settingsManager,
+    // A session opened again keeps its file's folder for new sessions. Without it, Pi uses the
+    // cwd's folder in the user's own agent directory.
     sessionManager: file
-      ? core.SessionManager.open(file)
+      ? core.SessionManager.open(file, dirname(file))
       : core.SessionManager.create(cwd, join(root, "sessions")),
     model: model.getModel(),
   });
