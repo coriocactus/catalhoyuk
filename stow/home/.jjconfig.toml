@@ -28,6 +28,7 @@ log = "(trunk()..@):: | (trunk()..@)-"
 logg = ["log", "-r", "connected(default() & recent()) & authored()"]
 logf = ["log", "-r", "full() & authored()", "--template", "builtin_log_detailed"]
 
+new- = ["new", "-r", "@-"]
 edit- = ["edit", "-r", "@-"]
 show- = ["show", "-r", "@-"]
 diff- = ["diff", "-r", "@-"]
