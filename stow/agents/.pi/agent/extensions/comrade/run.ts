@@ -782,9 +782,9 @@ export async function run(
       progress();
     }
 
-    // Commands, each answered by a response with its id, go one at a time. Pi does not order two
-    // prompts that reach it while it is idle: both start a run, and the second is acknowledged
-    // and lost. It marks its run as going before it answers a prompt, so one sent after that
+    // Commands, each answered by a response with its id, go one at a time. Of two prompts that reach
+    // Pi while it is idle, whichever it has ready first starts a run and the other joins it, so a
+    // steer sent with the task could start the run in the task's place. It marks its run as going before it answers a prompt, so one sent after that
     // answer is queued into the run, or starts the next. One the comrade exits before answering,
     // or before it is sent, is answered as failed. Prompts in flight, waiting ones too, keep the
     // comrade open: one may start a run.
