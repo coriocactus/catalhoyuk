@@ -1,7 +1,7 @@
 // The comrade status: what a client that holds Pi open reads, in RPC mode under PI_COMRADE_HOLD.
 // It says how many background runs the client waits for, what each comrade this Pi hosts is doing,
-// and what every background run this Pi has hosted has used, since a background run's cost is not
-// in the session's totals.
+// and what every background run this Pi has hosted has used as it goes, since a background run's
+// cost joins the session's totals only once the run ends, and Pi's messages never carry it.
 import type { Usage } from "@earendil-works/pi-ai";
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 
@@ -13,7 +13,10 @@ const PROGRESS_MS = 5000;
 export interface Status {
   /** Background runs not ended, and those ended whose answer the session does not hold yet. */
   running: number;
-  /** Tokens, and cost in US dollars, of every background run this Pi has hosted. */
+  /**
+   * Tokens, and cost in US dollars, of every background run this Pi has hosted. Pi's session stats
+   * count each of these runs too, once it ends, as a usage entry.
+   */
   usage: { input: number; output: number; cacheRead: number; cacheWrite: number; cost: number };
   /** Each comrade run this Pi hosts now, by number, until the session holds its answer. */
   comrades: StatusComrade[];

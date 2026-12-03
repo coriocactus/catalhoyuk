@@ -2,9 +2,11 @@
 // (`comrade-3.jsonl` keeps `comrade-3.runs.json`). It says which Pi runs it, so no other Pi
 // resumes it meanwhile; whether its task has reached the comrade, so one that never did is
 // sent again rather than told to resume; what it sends, to send it again; and, once it ends,
-// its answer until the caller's session holds it. Pi holds a message that arrives during a turn
-// in memory until the turn ends, so an answer Pi exits with first is delivered from here.
+// its answer and what it used, until the caller's session holds the answer. Pi holds a message
+// that arrives during a turn in memory until the turn ends, so an answer Pi exits with first is
+// delivered from here.
 import { readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import type { Usage } from "@earendil-works/pi-ai";
 import type { Progress, Request } from "./run.ts";
 
 export interface RunRecord<D = unknown> {
@@ -29,6 +31,11 @@ export interface RunRecord<D = unknown> {
   timeoutMs?: number;
   /** Once done, a background run's answer for the caller's session. */
   answer?: { delivery: D; body: string };
+  /**
+   * Once done, what a background run used of its own, which the caller's session counts once.
+   * Absent in records saved before it was kept, whose answer's delivery says it.
+   */
+  usage?: Usage;
 }
 
 /** Saves a run record. One that cannot be saved costs only reconciling the run later, never the run. */
@@ -96,7 +103,8 @@ const isRunRecord = (value: unknown): value is RunRecord =>
   (value.answer === undefined ||
     (isObject(value.answer) &&
       isObject(value.answer.delivery) &&
-      typeof value.answer.body === "string"));
+      typeof value.answer.body === "string")) &&
+  (value.usage === undefined || isObject(value.usage));
 
 /** The comrade's runs. A missing or damaged file holds none, and a damaged run record is skipped. */
 export function readRuns<D>(session: string): RunRecord<D>[] {

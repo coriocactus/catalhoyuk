@@ -35,6 +35,7 @@ import {
   saveRun,
   updateRun,
 } from "./runs.ts";
+import { billedIn, type Ledger } from "./usage.ts";
 
 /** How recently a background run must have been interrupted for the session to resume it. */
 const RESUME_WITHIN_MS = 24 * 60 * 60_000;
@@ -113,7 +114,24 @@ const answered = (done: Finished): Outcome =>
     exitCode: 0,
   });
 
-export function createReconciler(pi: ExtensionAPI, background: Background, outbox: Outbox) {
+export function createReconciler(
+  pi: ExtensionAPI,
+  background: Background,
+  outbox: Outbox,
+  ledger: Ledger,
+) {
+  /**
+   * Sends a saved answer again, once what its run used is counted: the Pi that saved it may have
+   * exited before it could count it. A run counted already is not counted again.
+   */
+  const resend = (id: number, session: string, saved: RunRecord<Delivery>) => {
+    const delivery = saved.answer?.delivery;
+    if (delivery) {
+      ledger.record(id, saved.run, saved.usage ?? delivery.usage, billedIn(delivery));
+    }
+    outbox.resend(session, saved, false);
+  };
+
   const lost = (id: number, pending: Pending, why?: string) => {
     const session = pending.details.session;
     const continuable = Boolean(session && pending.details.requested && saved(session));
@@ -150,6 +168,9 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
     );
     const run = pending.run;
     if (session && run) {
+      // What it used before it was interrupted is counted before its run record goes.
+      const interrupted = readRuns(session).filter((saved) => saved.run === run);
+      ledger.recover(id, session, interrupted, billedIn(pending.details));
       quietly(() => dropRuns(session, new Set([run])));
     }
   };
@@ -235,9 +256,14 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
       status: reply.isError ? "failed" : "finished",
       answer: reply.file,
     };
-    const answer = { ...record, phase: "done" as const, answer: { delivery, body: reply.text } };
+    const answer = {
+      ...record,
+      phase: "done" as const,
+      answer: { delivery, body: reply.text },
+      usage: done.usage,
+    };
     quietly(() => saveRun<Delivery>(request.session, answer));
-    outbox.resend(request.session, { ...answer, at: Date.now() }, false);
+    resend(id, request.session, { ...answer, at: Date.now() });
   };
 
   /**
@@ -290,6 +316,8 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
               errorMessage: `Not resumed: the Pi of its interrupted run (process ${pids.find(alive) ?? pids[0]}) was still running after ${EXIT_WAIT_MS / 1000} seconds. Continue it with to: ${id} once that process has exited.`,
             });
       }
+      // What they used, up to their end, is counted before their run records go.
+      ledger.recover(id, request.session, leaving, request);
       quietly(() => dropRuns(request.session, new Set(leaving.map((record) => record.run))));
       if (again) {
         return launch(request);
@@ -304,6 +332,11 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
         ? ended({ errorMessage: "Not resumed: Comrade could not tell where it stopped." })
         : launch({ ...request, task: noted });
     };
+    // The runs it carries through end here, what they used counted first. One whose Pi still runs
+    // ends once that Pi has exited: until then its run record tells every Pi that the comrade's
+    // conversation is in use.
+    const over = interrupted.filter((record) => !leaving.includes(record));
+    ledger.recover(id, request.session, over, request);
     const job = background.start(
       request,
       id,
@@ -315,9 +348,6 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
     if (from !== undefined) {
       job.from = from;
     }
-    // The runs it carries through end here. One whose Pi still runs ends once that Pi has exited:
-    // until then its run record tells every Pi that the comrade's conversation is in use.
-    const over = interrupted.filter((record) => !leaving.includes(record));
     if (over.length) {
       quietly(() => dropRuns(request.session, new Set(over.map((record) => record.run))));
     }
@@ -362,7 +392,7 @@ export function createReconciler(pi: ExtensionAPI, background: Background, outbo
     const saved = run ? records.find((item) => item.run === run) : undefined;
     // Answered, but the session never held the answer: it is saved.
     if (session && saved?.answer) {
-      return outbox.resend(session, saved, false);
+      return resend(id, session, saved);
     }
     // Answered on another branch: the same answer, here too.
     const there = run ? delivered.get(run) : undefined;

@@ -426,16 +426,23 @@ export function emptyUsage(): Usage {
   };
 }
 
-/** Adds one message's usage to a total. A saved message may lack parts of it. */
+/** A count as a total takes it: one that is not a finite number counts 0. */
+const finite = (value: unknown) =>
+  typeof value === "number" && Number.isFinite(value) ? value : 0;
+
+/**
+ * Adds one message's usage to a total. A saved message may lack parts of it, or hold them as
+ * something other than numbers.
+ */
 export function addUsage(total: Usage, usage: Partial<Usage> | undefined): void {
   if (!usage) {
     return;
   }
   for (const key of ["input", "output", "cacheRead", "cacheWrite", "totalTokens"] as const) {
-    total[key] += usage[key] ?? 0;
+    total[key] += finite(usage[key]);
   }
   for (const key of ["input", "output", "cacheRead", "cacheWrite", "total"] as const) {
-    total.cost[key] += usage.cost?.[key] ?? 0;
+    total.cost[key] += finite(usage.cost?.[key]);
   }
 }
 

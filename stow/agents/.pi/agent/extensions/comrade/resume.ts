@@ -270,6 +270,21 @@ export function finished(file: string, since: number): Finished | undefined {
 }
 
 /**
+ * What the run that started at `since` used, as its conversation shows it: the usage of its
+ * replies saved before `until`. Read from the conversation's last 4 MB, as every read here is.
+ */
+export function spent(file: string, since: number, until = Number.POSITIVE_INFINITY): Usage {
+  const usage = emptyUsage();
+  for (const message of read(file)?.messages ?? []) {
+    const at = message.timestamp;
+    if (message.role === "assistant" && typeof at === "number" && at >= since && at < until) {
+      addUsage(usage, message.usage);
+    }
+  }
+  return usage;
+}
+
+/**
  * What a comrade continuing after an interrupted run reads first: the calls that may or may not have
  * taken effect, and how long ago that was if long enough for files to have changed.
  */

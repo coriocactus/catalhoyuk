@@ -58,6 +58,7 @@ import {
   saveRun,
 } from "./runs.ts";
 import type { Transcripts } from "./transcripts.ts";
+import type { Ledger } from "./usage.ts";
 import { type Face, taskLine } from "./view.ts";
 
 /**
@@ -152,6 +153,8 @@ export interface ToolDeps {
   numbers: Numbers;
   transcripts: Transcripts;
   rows: Rows;
+  /** Records what interrupted runs used, as a message continues their comrade. */
+  ledger: Ledger;
 }
 
 /** Whether a message waits for the agent behind the calls it is making, as Pi says. */
@@ -168,7 +171,7 @@ function pending(ctx: ExtensionContext): boolean {
  * the tool that a message for the agent has gone out.
  */
 export function registerComrade(deps: ToolDeps): { arrived: () => void } {
-  const { pi, background, foreground, returned, numbers, transcripts, rows, status } = deps;
+  const { pi, background, foreground, returned, numbers, transcripts, rows, status, ledger } = deps;
 
   /** What ends each foreground wait in progress once a message for the agent arrives. */
   const waits = new Set<() => void>();
@@ -353,7 +356,9 @@ export function registerComrade(deps: ToolDeps): { arrived: () => void } {
           );
         }
         // Runs of it interrupted and never resumed end here: this run continues its conversation.
+        // What they used is counted first.
         const stale = runs.filter((saved) => saved.phase !== "done");
+        ledger.recover(previous.id, previous.session, stale, previous);
         if (stale.length) {
           quietly(() => dropRuns(previous.session, new Set(stale.map((saved) => saved.run))));
         }

@@ -142,7 +142,7 @@ The comrade then goes on as a background run, as if the call had not asked to wa
 
 An interrupted wait never stops the comrade. When the caller's turn is aborted while the call waits, by `Esc` or a client's `abort`, the call returns at once, saying so, and the comrade goes on as a background run, as when a message arrives. Only `comrades` with `stop` stops it then. Where it cannot go on in the background, the abort stops it with `SIGTERM`, and with `SIGKILL` five seconds later if it has not exited. So does a call aborted before its comrade started.
 
-The tokens and cost of foreground runs count in the caller's session totals. Those of a run that went on in the background count as a background run's do.
+Pi counts a foreground run's tokens and cost in the caller's session totals, from the usage its call's result carries, or for a call from a codemode script, from the script's result. `/session` lists them under `Tools/summaries`, where Pi puts the usage of tool results. A call that stops waiting carries none: its comrade's run is counted whole, as a background run's is, once it ends.
 
 ## Background runs
 
@@ -150,13 +150,13 @@ By default the call returns at once with the comrade's number, and the comrade r
 
 A caller's turn ends as usual while its background runs go on, so `/reload` and anything else that waits for the turn is never held up. An answer that arrives once the turn has ended starts a new turn to handle it.
 
-- **Listing and stopping.** `comrades` tells the caller the runs in progress by number and title, with what each is doing and its cost so far, and a total when there are several, since background costs are not in the session's totals. Under them, it names each run that has ended whose answer the session does not hold yet, as finished or failed with its answer on its way, so the caller never takes an answer queued behind its calls for lost. `comrades` with `stop: [N]` stops runs the caller no longer needs: the call waits for them to exit, and no delivery arrives for them. A stop entry in the session records the stop, also when a script made the call, so the session's next start does not resume them. `/comrades` puts the runs in progress at the end of the thread for you (see [Listings](#listings)), and `/comrades stop <n|all>` stops them. When you stop a comrade, the caller is told without a turn starting.
+- **Listing and stopping.** `comrades` tells the caller the runs in progress by number and title, with what each is doing and its cost so far, and a total when there are several, since a run's cost joins the session's totals only once it ends. Under them, it names each run that has ended whose answer the session does not hold yet, as finished or failed with its answer on its way, so the caller never takes an answer queued behind its calls for lost. `comrades` with `stop: [N]` stops runs the caller no longer needs: the call waits for them to exit, and no delivery arrives for them. A stop entry in the session records the stop, also when a script made the call, so the session's next start does not resume them. `/comrades` puts the runs in progress at the end of the thread for you (see [Listings](#listings)), and `/comrades stop <n|all>` stops them. When you stop a comrade, the caller is told without a turn starting.
 - **Limits.** At most four background runs go on at once, or as many as `PI_COMRADE_MAX_BACKGROUND` says, a whole number of at least 1. Any other value is told once, as a warning, and the limit stays four. A call that would start one more is refused, and says that a call with `wait: true` can still run. A background run's `timeout` still applies, and one that runs out is delivered as `failed`.
 - **`/reload`.** Background runs keep going, and the reloaded extension delivers their answers, including any that finished during the reload.
 - **Leaving the session.** Quitting Pi, `/new`, `/resume`, and `/fork` stop the runs and wait for their Pis to exit. Each Pi records the calls it interrupted as it stops. A run that ends only once the next session has started, as one whose Pi is slow to exit after answering can, still belongs to its own session: when that session next starts, it delivers the answer, or resumes the run if it was interrupted.
 - **Print and JSON modes.** These exit when the turn ends, before a delivery could arrive, so every call there waits in the foreground, and one that did not ask to wait says so in its result.
 - **RPC mode.** Pi's `agent_settled` tells an RPC client that Pi will not continue by itself, so a client may close Pi then, which would cut a background run off. In RPC mode every call therefore waits in the foreground, and one that did not ask to wait says so in its result, unless the client sets `PI_COMRADE_HOLD` to keep Pi open while background runs go on (see [Holding Pi open](#holding-pi-open)). Several waiting calls in one message still run in parallel.
-- **Cost.** Pi leaves custom messages out of session usage totals, so a background run's cost shows on its delivery and is not added to the session's totals. A client that holds Pi open reads it in the comrade status.
+- **Cost.** A background run's tokens and cost join the session's totals once it ends, however it ends, so the footer, `/session`, and the session file count them. Comrade adds them as a usage entry (Pi's `appendUsage`) of kind `comrade`, under the model the run asked for, before its answer is sent. A stopped run is counted as it stops, though no answer comes, and so is a run interrupted as its session is left. The entry's note names the comrade and the run, `comrade #3 · run <id>`, and Comrade adds no second entry for a run that the session holds on any branch. So an answer sent again, a `/reload`, or a resume never counts a run twice, and a run that resumes another counts only what it uses itself. When Pi exits before it has counted a run, as when it crashes, the session's next start counts what the comrade's conversation shows the run used, as it resumes the run, reports it lost, or continues the comrade. It reads the conversation's last 4 MB, as an expanded row does. While a run goes on, its cost is in no total: `comrades` and `/comrades` show it so far, and a client that holds Pi open reads it in the comrade status.
 
 ### Run records
 
@@ -165,7 +165,7 @@ Each run has a run record beside its conversation (`comrade-N.runs.json`). It ho
 - which Pi hosts the run, and the comrade's Pi;
 - whether Pi has saved the run's task in the comrade's conversation;
 - what the run sends: task, files, output, timeout;
-- once it ends, a background run's answer.
+- once it ends, a background run's answer, and what the run used itself, which the session counts once.
 
 The answer is saved before it is sent. Pi holds a message that arrives while the caller works in memory until its current calls end, so an answer that Pi exits with first, or that `Esc` clears, would otherwise be lost. A run record goes once the caller's session holds the run's answer, or for a foreground run, once its call returns. An interrupted run's record goes when a later run resumes it or continues its comrade, or for a foreground run, when its session next starts. It stays while the comrade's Pi of that run still runs, so that no other run starts in its conversation meanwhile.
 
@@ -213,7 +213,7 @@ Under the hold, Comrade sends Pi's RPC `setStatus` request with `statusKey` `"co
 ```
 
 - **`running`** counts this Pi's background runs that go on, and those that have ended whose answer the session does not hold yet. A run leaves the count only once the session holds its answer. By then Pi's `agent_start` for the turn the answer starts, or the answer's `message_end` in a turn under way, is on standard output ahead of the status.
-- **`usage`** sums the tokens, and the cost in US dollars, of every background run this Pi process has hosted, those still running included. It never goes down while the process lives.
+- **`usage`** sums the tokens, and the cost in US dollars, of every background run this Pi process has hosted, those still running included. It never goes down while the process lives. Pi's session stats also count each of these runs once it ends, from the usage entry Comrade adds (see [Background runs](#background-runs)). A client that totals what Pi's messages carry adds `usage` to that total. One that reads Pi's session stats, as `get_session_stats` gives them, or the usage entries in Pi's `entry_appended` events, already has each ended run there.
 - **`comrades`** lists each comrade run that this Pi hosts now, in order of `number`: the background runs that `running` counts, and the foreground runs, which it does not. A run leaves the list when it leaves the count, once the session holds its answer. A foreground run leaves it when its call returns, or stays as a background run when its comrade goes on in the background (see [Foreground runs](#foreground-runs)). Each entry has these fields:
 
 	| Field | Meaning |
@@ -223,7 +223,7 @@ Under the hold, Comrade sends Pi's RPC `setStatus` request with `statusKey` `"co
 	| `doing` | One line. For a run at work, what it is doing, as the `comrades` tool lists it: `thinking`, `waiting 48s`, `Reading ~/x.ts`, or what its calls have come to. For an answered run, `finished` or `failed`. |
 	| `model` | The model it asked for, as `provider/id`, with `:thinking` after it when the run sets a thinking level, `off` included. |
 	| `seconds` | Whole seconds it has run, or ran, for an answered run. |
-	| `cost` | US dollars it has cost so far. A foreground run's cost is also in the session's totals, and not in `usage`. |
+	| `cost` | US dollars it has cost so far. A foreground run's cost reaches the session's totals with its call's result, and is never in `usage`. A background run's is in `usage`, and reaches the session's totals as a usage entry once it ends. |
 	| `state` | `running`, or `answered`: it has ended, and its answer is on its way to the session. |
 	| `background` | `true` for a background run, `false` for a foreground run, which runs inside a `comrade` call. |
 	| `pid` | The process ID of the comrade's own Pi while that process runs. It is absent before the process starts and once it has ended, so an answered run has none. |
@@ -398,6 +398,7 @@ Once the runs have ended, the newest listing says how:
 | `background.ts` | Jobs: the background runs in progress in this Pi. |
 | `status.ts` | The comrade status, which a client that holds Pi open reads: the count, the usage, and each comrade. |
 | `outbox.ts` | Delivering a background run's answer into the session, at least once. |
+| `usage.ts` | Counting what each background run used in the caller's session, once. |
 | `reconcile.ts` | Reconciling at session start. |
 | `rows.ts` | What each row shows, listings included, and keeping the rows in progress turning. |
 | `view.ts` | How a row looks. |

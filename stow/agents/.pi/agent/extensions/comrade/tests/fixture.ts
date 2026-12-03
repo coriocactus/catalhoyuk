@@ -171,6 +171,11 @@ export function fixture(
           data,
         } as never),
       ),
+    // Saved in the session as Pi saves it: on the branch, counted in its totals.
+    appendUsage: (usage) =>
+      void entries.push(
+        fake<SessionEntry>({ type: "usage", id: `entry-${entries.length}`, ...usage } as never),
+      ),
     getAllTools: () =>
       [...toolNames, ...pi.tools.keys()].map((name) =>
         fake<ReturnType<ExtensionAPI["getAllTools"]>[number]>({ name }),

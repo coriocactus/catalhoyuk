@@ -6,6 +6,7 @@
 //   background.ts   jobs: the background runs in progress in this Pi
 //   status.ts       the comrade status, which a client that holds Pi open reads
 //   outbox.ts       delivering a background run's answer into the session, at least once
+//   usage.ts        what each background run used, in the session's totals once
 //   reconcile.ts    at session start, what becomes of background runs that never answered
 //   transcripts.ts  what each run did, for its row
 //   widget.ts       the lines above the editor
@@ -43,6 +44,7 @@ import type { Session } from "./session.ts";
 import { createStatus } from "./status.ts";
 import { registerComrade } from "./tool.ts";
 import { createTranscripts } from "./transcripts.ts";
+import { createLedger } from "./usage.ts";
 import { createWidget } from "./widget.ts";
 
 export type { Delivery, Details } from "./details.ts";
@@ -59,6 +61,7 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
   const returned = new Set<string>();
   const numbers = createNumbers();
   const transcripts = createTranscripts(pi);
+  const ledger = createLedger(pi);
   // Read once: an invalid value is told at the first session's start.
   const cap = backgroundLimit();
   let invalid = cap.invalid;
@@ -75,6 +78,7 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
     resolve,
     outbox,
     transcripts,
+    ledger,
     refreshWidget: () => refresh(),
     heard: () => status.heard(),
     limit: cap.limit,
@@ -115,12 +119,14 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
       return outputPad;
     },
   });
-  const reconciler = createReconciler(pi, background, outbox);
+  const reconciler = createReconciler(pi, background, outbox, ledger);
 
   pi.on("session_start", (event, ctx) => {
     session.ui = ctx.ui;
     session.id = ctx.sessionManager.getSessionId();
     session.entries = () => ctx.sessionManager.getEntries();
+    // Until the session has ended and its runs have stopped, runs are counted in it.
+    ledger.open(session.entries);
     session.branch = () => ctx.sessionManager.getBranch();
     // A context gone stale, as after /resume or /reload, throws: Pi no longer works in it.
     session.working = () => {
@@ -212,10 +218,14 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
     transcripts.ended();
     session.ui = undefined;
     if (event?.reason === "reload" && session.id !== undefined) {
+      // The reloaded extension counts the runs it adopts.
+      ledger.close();
       status.close(false);
       return background.park(session.id);
     }
+    // The runs it stops are counted as they stop, before Pi lets the session go.
     await background.stop();
+    ledger.close();
     status.close(true);
   });
 
@@ -279,6 +289,7 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
     transcripts,
     rows,
     status,
+    ledger,
   });
   registerList(pi, background, rows);
 }

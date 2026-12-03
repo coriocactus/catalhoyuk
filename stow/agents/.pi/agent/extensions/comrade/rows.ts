@@ -720,9 +720,12 @@ export function createRows(deps: RowsDeps) {
     return { listed, at };
   };
 
-  /** Whether the last entry on the branch is a listing, so another would repeat it. */
+  /**
+   * Whether the last entry on the branch is a listing, so another would repeat it. Usage entries,
+   * which a run adds as it ends, are not in the thread.
+   */
   const listingLast = (): boolean => {
-    const last = session.branch?.().at(-1);
+    const last = session.branch?.().findLast((entry) => entry.type !== "usage");
     if (last?.type === "custom") {
       return last.customType === LISTING;
     }

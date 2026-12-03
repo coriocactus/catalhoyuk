@@ -6,13 +6,17 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Message } from "@earendil-works/pi-ai";
-import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-agent";
+import type { AgentSession, ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { load } from "../../test/pi.ts";
 import { ai, script, scriptReturns, startSession, until, userTexts } from "../../test/session.ts";
 import { standIn } from "./fixture.ts";
 
 const { register } = await load<typeof import("../index.ts")>("../index.ts", import.meta.url);
 const runs = await load<typeof import("../runs.ts")>("../runs.ts", import.meta.url);
+const { hostedUsage } = await load<typeof import("../background.ts")>(
+  "../background.ts",
+  import.meta.url,
+);
 
 /** Comrade, whose comrades the stand-in runs, each playing the scenario named when it starts. */
 const comrade = (scenario: { name: string }) => (pi: ExtensionAPI) =>
@@ -341,4 +345,139 @@ test("a background answer reaches a caller still at work, before its next model 
   assert.match(delivery, /^\[comrade #1 finished\] /u);
   assert.match(delivery, /Opened\./u);
   assert.equal(model.state.callCount, 3);
+});
+
+/** Dollars to the tenth of a cent, as the stand-in's replies cost them: $0.011 each. */
+const dollars = (cost: number) => Math.round(cost * 1000) / 1000;
+/** What the session's stats count, as the footer and /session show it. */
+const counted = (session: AgentSession) => dollars(session.getSessionStats().cost);
+/** The usage entries of comrade runs in the session: each one's note and cost. */
+const comradeUsage = (session: AgentSession) =>
+  session.sessionManager
+    .getEntries()
+    .flatMap((entry) =>
+      entry.type === "usage" && entry.kind === "comrade"
+        ? [[entry.note, dollars(entry.usage.cost.total)]]
+        : [],
+    );
+/** The comrade messages the session holds: each one's comrade and status. */
+const messages = (session: AgentSession) =>
+  session.sessionManager
+    .getEntries()
+    .flatMap((entry) =>
+      entry.type === "custom_message" && entry.customType === "comrade"
+        ? [(entry.details as { id: number; status: string; run?: string }) ?? {}]
+        : [],
+    );
+/** What comrade #1's replies cost, as its conversation saved them. */
+function spentIn(session: AgentSession): number {
+  const file = (session.sessionManager.getSessionFile() ?? "").replace(/\.jsonl$/u, "");
+  const lines = readFileSync(join(`${file}.comrades`, "comrade-1.jsonl"), "utf8").split("\n");
+  let cost = 0;
+  for (const line of lines.filter(Boolean)) {
+    const { message } = JSON.parse(line) as {
+      message?: { role?: string; usage?: { cost?: { total?: number } } };
+    };
+    if (message?.role === "assistant") {
+      cost += message.usage?.cost?.total ?? 0;
+    }
+  }
+  return dollars(cost);
+}
+
+test("a background run's cost joins the session's stats once, across /reload and a reopen", async (t) => {
+  const first = await startSession(t, { factories: [comrade({ name: "gated" })] });
+  const { session, model, cwd } = first;
+  const gate = join(cwd, "gate");
+  model.setResponses([
+    ai.fauxAssistantMessage(
+      ai.fauxToolCall("comrade", { title: "Wait for the gate", task: gate }, { id: "start" }),
+    ),
+    ai.fauxAssistantMessage("It runs in the background."),
+    ai.fauxAssistantMessage("It answered."),
+  ]);
+  await session.prompt("Start a comrade");
+  assert.equal(counted(session), 0, "the caller's own model costs nothing, and the run goes on");
+  // Reloaded while it runs: the reloaded extension takes it over, and counts it as it ends.
+  await session.reload();
+  writeFileSync(gate, "");
+  await until(() => messages(session).length === 1, "the answer");
+  await session.waitForIdle();
+  assert.deepEqual(comradeUsage(session), [["comrade #1 · run start", 0.011]]);
+  assert.equal(counted(session), 0.011);
+  assert.equal(counted(session), spentIn(session));
+  await session.reload();
+  assert.equal(counted(session), 0.011);
+
+  // Opened again from its file: the same, once.
+  await first.quit();
+  const again = await startSession(t, { factories: [comrade({ name: "gated" })], reopen: first });
+  assert.deepEqual(comradeUsage(again.session), [["comrade #1 · run start", 0.011]]);
+  assert.equal(counted(again.session), 0.011);
+});
+
+test("a background run Pi exits during, and the run that resumes it, are each counted once", async (t) => {
+  const scenario = { name: "hang" };
+  const first = await startSession(t, { factories: [comrade(scenario)] });
+  first.model.setResponses([
+    ai.fauxAssistantMessage(
+      ai.fauxToolCall("comrade", { title: "Survey", task: "Survey the parser" }, { id: "start" }),
+    ),
+    ai.fauxAssistantMessage("It runs."),
+  ]);
+  const before = hostedUsage().cost.total;
+  await first.session.prompt("Start a comrade");
+  await until(() => hostedUsage().cost.total - before > 0.01, "the comrade asking for its call");
+  // Pi exits, and stops its comrade: what it used so far is counted as it stops.
+  await first.quit();
+
+  scenario.name = "echo";
+  const again = await startSession(t, { factories: [comrade(scenario)], reopen: first });
+  again.model.setResponses([ai.fauxAssistantMessage("It answered.")]);
+  await until(() => messages(again.session).length === 2, "the resume, then the answer");
+  await again.session.waitForIdle();
+  const [resumed, answer] = messages(again.session);
+  assert.deepEqual([resumed.status, answer.status], ["resumed", "finished"]);
+  assert.deepEqual(comradeUsage(again.session), [
+    ["comrade #1 · run start", 0.011],
+    [`comrade #1 · run ${answer.run}`, 0.022],
+  ]);
+  // Every reply its conversation saved, both runs', and nothing twice.
+  assert.equal(counted(again.session), spentIn(again.session));
+  assert.equal(counted(again.session), 0.033);
+
+  // Opened again, nothing is left to resume or to count.
+  await again.quit();
+  const third = await startSession(t, { factories: [comrade(scenario)], reopen: again });
+  assert.equal(messages(third.session).length, 2);
+  assert.equal(counted(third.session), 0.033);
+});
+
+test("a stopped background run is counted once, whether the agent or the user stops it", async (t) => {
+  const { session, model } = await startSession(t, { factories: [comrade({ name: "hang" })] });
+  model.setResponses([
+    ai.fauxAssistantMessage([
+      ai.fauxToolCall("comrade", { title: "First", task: "First" }, { id: "first" }),
+      ai.fauxToolCall("comrade", { title: "Second", task: "Second" }, { id: "second" }),
+    ]),
+    ai.fauxAssistantMessage("They run."),
+    ai.fauxAssistantMessage(ai.fauxToolCall("comrades", { stop: [1] })),
+    ai.fauxAssistantMessage("Stopped."),
+  ]);
+  const before = hostedUsage().cost.total;
+  await session.prompt("Start two comrades");
+  await until(() => hostedUsage().cost.total - before > 0.02, "both asking for their calls");
+  // The agent stops one: no message arrives for it, and what it used is counted.
+  await session.prompt("Stop the first");
+  assert.deepEqual(messages(session), []);
+  assert.deepEqual(comradeUsage(session), [["comrade #1 · run first", 0.011]]);
+  // The user stops the other: the agent is told, and it is counted too.
+  await session.prompt("/comrades stop 2");
+  await until(() => messages(session).length === 1, "the stop's message");
+  assert.equal(messages(session)[0].status, "stopped");
+  assert.deepEqual(comradeUsage(session), [
+    ["comrade #1 · run first", 0.011],
+    ["comrade #2 · run second", 0.011],
+  ]);
+  assert.equal(counted(session), 0.022);
 });

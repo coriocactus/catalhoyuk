@@ -1,5 +1,6 @@
 // Jobs: the background runs in progress in this Pi. A job is what the host holds of a run to
-// follow it, send it messages, and stop it. When it ends, its answer goes to the outbox.
+// follow it, send it messages, and stop it. When it ends, what it used goes into the session, and
+// its answer to the outbox.
 import type { Usage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { formatCost, formatDuration } from "../shared/format.ts";
@@ -21,6 +22,7 @@ import { alive, dropRuns, follow, launched, quietly, saveRun, updateRun } from "
 import type { Session } from "./session.ts";
 import type { StatusComrade } from "./status.ts";
 import type { Transcripts } from "./transcripts.ts";
+import type { Ledger } from "./usage.ts";
 import { activityText, nowDoing, type Running, taskLine } from "./view.ts";
 import { clip, oneLine, summary as workSummary } from "./work.ts";
 
@@ -124,6 +126,11 @@ export interface Job {
   done: Promise<void>;
   /** A resumed run: when the run it resumes started. */
   from?: number;
+  /**
+   * It ended without a Pi of its own, as a resumed run whose interrupted run's Pi answered: what
+   * its outcome used, that run used, and that run is counted.
+   */
+  withoutPi?: boolean;
   outcome?: Outcome;
   /** Delivers the answer. Unset while the job waits across a /reload for the new extension. */
   owner?: (job: Job, outcome: Outcome) => void;
@@ -181,6 +188,8 @@ export interface BackgroundDeps {
   resolve: () => Invocation;
   outbox: Outbox;
   transcripts: Transcripts;
+  /** Records what each run used in the session. */
+  ledger: Ledger;
   refreshWidget: () => void;
   /** A background run's Pi wrote a record: it is still at work. */
   heard: () => void;
@@ -223,7 +232,8 @@ export function createBackground(deps: BackgroundDeps) {
         formatDuration(Date.now() - job.started),
       ].join(" · "),
     );
-    // Background costs are not in the session's totals, so the listing adds them up.
+    // A run's cost joins the session's totals only once it ends, so the listing adds up those
+    // still running.
     if (lines.length > 1) {
       const total = [...jobs.values()].reduce((sum, job) => sum + job.progress.usage.cost.total, 0);
       lines.push(`${lines.length} running · ${formatCost(total)} so far`);
@@ -332,7 +342,20 @@ export function createBackground(deps: BackgroundDeps) {
         elapsedMs: Date.now() - job.started,
       }));
 
-  /** A job's run has ended: its answer is saved, then sent. */
+  /**
+   * What a job's run used joins its session's totals, once, however it ended: answered, failed,
+   * stopped, or interrupted as its session was left. A run that took over a call that stopped
+   * waiting is counted whole, since that call's result carried none of it.
+   */
+  const spend = (job: Job, usage: Usage) => {
+    if (job.withoutPi || job.sessionId !== session.id) {
+      return;
+    }
+    // Jobs adopted from older versions name no run: each ends once, so any key of its own does.
+    deps.ledger.record(job.id, job.run ?? `${job.id}@${job.started}`, usage, job.request);
+  };
+
+  /** A job's run has ended: what it used is counted, and its answer saved, then sent. */
   function finish(job: Job, outcome: Outcome) {
     // Left with its session, or ending only once another session has started: its answer is not
     // this one's. It stays in its run record, which its own session reads when it next starts.
@@ -340,6 +363,7 @@ export function createBackground(deps: BackgroundDeps) {
     if (jobs.get(job.id) === job) {
       jobs.delete(job.id);
     }
+    spend(job, outcome.usage);
     const conversation = job.request.session;
     const run = job.run;
     // The agent's own comrades call reports the stop, and the session records it there.
@@ -398,8 +422,13 @@ export function createBackground(deps: BackgroundDeps) {
     // until its current calls end, so the session's next start delivers one Pi exits with first
     // from here.
     if (run) {
+      const usage = job.withoutPi ? emptyUsage() : outcome.usage;
       quietly(() =>
-        updateRun<Delivery>(conversation, run, { phase: "done", answer: { delivery, body } }),
+        updateRun<Delivery>(conversation, run, {
+          phase: "done",
+          answer: { delivery, body },
+          usage,
+        }),
       );
     }
     if (away) {
@@ -435,6 +464,7 @@ export function createBackground(deps: BackgroundDeps) {
       })
       .catch((error: unknown) => {
         retire(job, job.progress.usage);
+        spend(job, job.progress.usage);
         jobs.delete(job.id);
         refreshWidget();
         session.ui?.notify(
@@ -507,6 +537,7 @@ export function createBackground(deps: BackgroundDeps) {
         // refused. It used nothing here either, whatever its conversation shows it used before.
         job.channel?.close();
         if (!ran) {
+          job.withoutPi = true;
           hosted.going.delete(job);
         }
       }),

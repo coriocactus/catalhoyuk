@@ -409,6 +409,16 @@ test("a comrade whose old Pi answered before it exited is delivered that answer,
   // Its delivery says what the run cost, which the Pi that hosted it spent, not this one.
   assert.equal(delivery(answer).usage.cost.total, 0.011);
   assert.equal(hostedUsage().cost.total, hosted);
+  // The session counts it once, under the run that spent it, up to its last reply: the run that
+  // resumed it spent nothing.
+  assert.deepEqual(
+    again.entries.flatMap((entry) =>
+      entry.type === "usage"
+        ? [[entry.note, entry.usage.input, entry.usage.output, entry.usage.cost.total]]
+        : [],
+    ),
+    [["comrade #1 · run call", 110, 15, 0.011]],
+  );
 });
 
 test("a message to a comrade whose old Pi still runs is refused where nothing resumes it", async (t) => {
