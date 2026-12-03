@@ -22,6 +22,12 @@ import { atEnd } from "../../test/cleanup.ts";
 import { fake, fakePi, type Tool } from "../../test/fake-pi.ts";
 import { load, type themes, tui } from "../../test/pi.ts";
 
+// The tests may run under a Pi that set these for its comrades or its client. Each test starts as
+// an ordinary Pi and sets what it tests itself.
+delete process.env.PI_COMRADE;
+delete process.env.PI_COMRADE_HOLD;
+delete process.env.PI_COMRADE_MAX_BACKGROUND;
+
 const { register } = await load<typeof import("../index.ts")>("../index.ts", import.meta.url);
 
 type Delivery = import("../index.ts").Delivery;

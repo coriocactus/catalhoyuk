@@ -280,6 +280,10 @@ const env: Record<string, string | undefined> = {
 };
 delete env.TMUX;
 delete env.TMUX_PANE;
+// An ordinary Pi, not a comrade of the Pi that runs the suite: a comrade offers no comrade tool.
+delete env.PI_COMRADE;
+delete env.PI_COMRADE_HOLD;
+delete env.PI_COMRADE_MAX_BACKGROUND;
 
 // Kitty displays an image by transmitting it (a=T) or by placing one already uploaded (a=p).
 // biome-ignore lint/suspicious/noControlCharactersInRegex: Kitty graphics commands start with ESC _ G.
