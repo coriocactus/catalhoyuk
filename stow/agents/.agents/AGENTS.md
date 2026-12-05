@@ -38,7 +38,13 @@ Search for files from the project's folder, or from a specific folder that you k
 
 ## Write short commit messages in Conventional Commits style
 
-Commit as you go: commit each logical change on its own with `jj commit -m` as soon as it passes its checks, not in one batch at the end. Write the message in this form:
+Commit as you go: 
+- Break work down into incremental commits on top of each other. 
+- We don't want anything too small, but we don't want one mega commit either. 
+- We want to prioritize each commit shipping incremental work that is reviewable. 
+- Commit each incremental change on its own with `jj commit -m` as soon as it passes its checks, not in one batch at the end. 
+
+Write the message in this form:
 
 ```
 <type>(<scope>): <summary>
