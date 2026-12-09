@@ -49,7 +49,7 @@ test("a codemode script reads a comrade's run as fields, and its failure too", a
        catch (error) { return { rejected: error.message }; }`,
     ),
     script("return await tools.comrades({ stop: [9] });"),
-    script(`return { declaration: await describeTool("comrade") };`),
+    script(`return { declaration: await api("comrade") };`),
     ai.fauxAssistantMessage("Done."),
   ]);
   await session.prompt("Run the comrades");
@@ -79,14 +79,14 @@ test("a codemode script reads a comrade's run as fields, and its failure too", a
   // A call Comrade refuses before any run rejects, with the refusal.
   assert.match(String(refused.rejected), /nowhere\/none/u);
   assert.deepEqual(stop, { stopped: [], missing: [9] });
-  // What a script's author reads of what the call resolves to.
+  // What a script's author reads of what the call resolves to, through the lookup Pi points to.
   const declaration = String(described.declaration);
   assert.match(
     declaration,
-    /\n {2}ending: "finished" \| "partial" \| "timed out" \| "failed" \| "stopped";\n/u,
+    /\bending: "finished" \| "partial" \| "timed out" \| "failed" \| "stopped"(?:;| [/}])/u,
   );
-  assert.match(declaration, /\n {2}background: true;\n/u);
-  assert.match(declaration, /\n {2}steered: true;\n/u);
+  assert.match(declaration, /\bbackground: true(?:;| [/}])/u);
+  assert.match(declaration, /\bsteered: true(?:;| [/}])/u);
   // The hints Pi reports to an extension that confirms calls before they run.
   const hints = (name: string) =>
     api?.getAllTools().find((tool) => tool.name === name)?.annotations;
