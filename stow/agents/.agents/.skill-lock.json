@@ -79,6 +79,16 @@
       "sourceUrl": "https://github.com/backnotprop/pstack.git",
       "updatedAt": "2026-11-28T13:50:38.941Z"
     },
+    "build-iterated-agentic-loop": {
+      "commit": "4d69d20f6e9b57b4fcf0d501ccfb1be961f0f329",
+      "installedAt": "2026-12-11T07:02:39.107Z",
+      "skillFolderHash": "fa04a5cc4842e561e7182b3a074b91c18ffbc1df",
+      "skillPath": "plugins/build-iterated-agentic-loop/skills/build-iterated-agentic-loop/SKILL.md",
+      "source": "humanlayer/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/humanlayer/skills.git",
+      "updatedAt": "2026-12-11T07:02:39.107Z"
+    },
     "correct": {
       "commit": "10a29379878504c75efb8ccefa8a2c06d2376341",
       "installedAt": "2026-11-28T13:50:38.942Z",
@@ -109,6 +119,16 @@
       "sourceUrl": "https://github.com/backnotprop/pstack.git",
       "updatedAt": "2026-11-28T13:50:38.944Z"
     },
+    "design-control-loop": {
+      "commit": "4d69d20f6e9b57b4fcf0d501ccfb1be961f0f329",
+      "installedAt": "2026-12-11T07:02:39.141Z",
+      "skillFolderHash": "a8a023f8f62a384a76297b31d9f844c5ad3adf95",
+      "skillPath": "plugins/design-control-loop/skills/design-control-loop/SKILL.md",
+      "source": "humanlayer/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/humanlayer/skills.git",
+      "updatedAt": "2026-12-11T07:02:39.141Z"
+    },
     "figure-it-out": {
       "commit": "10a29379878504c75efb8ccefa8a2c06d2376341",
       "installedAt": "2026-11-28T13:50:38.945Z",
@@ -128,6 +148,16 @@
       "sourceType": "github",
       "sourceUrl": "https://github.com/backnotprop/pstack.git",
       "updatedAt": "2026-11-28T13:50:38.945Z"
+    },
+    "improve-claude-md": {
+      "commit": "4d69d20f6e9b57b4fcf0d501ccfb1be961f0f329",
+      "installedAt": "2026-12-11T07:02:39.053Z",
+      "skillFolderHash": "742389d936458a62c303c5625232038788a9588f",
+      "skillPath": "plugins/improve-claude-md/skills/improve-claude-md/SKILL.md",
+      "source": "humanlayer/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/humanlayer/skills.git",
+      "updatedAt": "2026-12-11T07:02:39.053Z"
     },
     "in-your-own-words": {
       "commit": "10a29379878504c75efb8ccefa8a2c06d2376341",
@@ -199,6 +229,36 @@
       "sourceUrl": "https://github.com/backnotprop/pstack.git",
       "updatedAt": "2026-11-28T13:50:38.950Z"
     },
+    "mysql": {
+      "commit": "f6ed002d03084cb39c01d1d58904d47a36f5322a",
+      "installedAt": "2026-12-11T07:02:38.793Z",
+      "skillFolderHash": "a2d3f6d189cb2847d659da7108b399df9ac08875",
+      "skillPath": "skills/mysql/SKILL.md",
+      "source": "planetscale/database-skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/planetscale/database-skills.git",
+      "updatedAt": "2026-12-11T07:02:38.793Z"
+    },
+    "narrow-react-prop-types": {
+      "commit": "4d69d20f6e9b57b4fcf0d501ccfb1be961f0f329",
+      "installedAt": "2026-12-11T07:02:39.076Z",
+      "skillFolderHash": "172dfb205f5f1419354b431cbb903e1afd55ad87",
+      "skillPath": "plugins/narrow-react-prop-types/skills/narrow-react-prop-types/SKILL.md",
+      "source": "humanlayer/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/humanlayer/skills.git",
+      "updatedAt": "2026-12-11T07:02:39.076Z"
+    },
+    "neki": {
+      "commit": "f6ed002d03084cb39c01d1d58904d47a36f5322a",
+      "installedAt": "2026-12-11T07:02:38.846Z",
+      "skillFolderHash": "12c0c2797942704703c157541af6c20c24e6b697",
+      "skillPath": "skills/neki/SKILL.md",
+      "source": "planetscale/database-skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/planetscale/database-skills.git",
+      "updatedAt": "2026-12-11T07:02:38.846Z"
+    },
     "no-comments": {
       "commit": "10a29379878504c75efb8ccefa8a2c06d2376341",
       "installedAt": "2026-11-28T13:50:38.951Z",
@@ -208,6 +268,16 @@
       "sourceType": "github",
       "sourceUrl": "https://github.com/backnotprop/pstack.git",
       "updatedAt": "2026-11-28T13:50:38.951Z"
+    },
+    "no-prose": {
+      "commit": "67d4f267d4a4c346d75fdfea0a00d278f00f7fbd",
+      "installedAt": "2026-12-11T07:02:38.479Z",
+      "skillFolderHash": "fc1169f78330154374dfe9411e1097a2c94205a2",
+      "skillPath": "skills/no-prose/SKILL.md",
+      "source": "backnotprop/pstack",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/backnotprop/pstack.git",
+      "updatedAt": "2026-12-11T07:02:38.479Z"
     },
     "postgres": {
       "installedAt": "2026-09-27T10:56:07.504Z",
@@ -508,6 +578,16 @@
       "sourceUrl": "https://github.com/backnotprop/pstack.git",
       "updatedAt": "2026-11-28T13:50:38.970Z"
     },
+    "rpi": {
+      "commit": "4d69d20f6e9b57b4fcf0d501ccfb1be961f0f329",
+      "installedAt": "2026-12-11T07:02:39.036Z",
+      "skillFolderHash": "66f95187819ade74e6193bf3af7b51ae6c3d11df",
+      "skillPath": "plugins/rpi/skills/rpi/SKILL.md",
+      "source": "humanlayer/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/humanlayer/skills.git",
+      "updatedAt": "2026-12-11T07:02:39.036Z"
+    },
     "setup-pstack": {
       "commit": "10a29379878504c75efb8ccefa8a2c06d2376341",
       "installedAt": "2026-11-28T13:50:38.970Z",
@@ -617,6 +697,26 @@
       "sourceType": "github",
       "sourceUrl": "https://github.com/backnotprop/pstack.git",
       "updatedAt": "2026-11-28T13:50:38.974Z"
+    },
+    "visual-pr": {
+      "commit": "4d69d20f6e9b57b4fcf0d501ccfb1be961f0f329",
+      "installedAt": "2026-12-11T07:02:39.164Z",
+      "skillFolderHash": "2104d685d33ba9594a4dfe13241f0f7f02190401",
+      "skillPath": "plugins/visual-pr/skills/visual-pr/SKILL.md",
+      "source": "humanlayer/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/humanlayer/skills.git",
+      "updatedAt": "2026-12-11T07:02:39.164Z"
+    },
+    "vitess": {
+      "commit": "f6ed002d03084cb39c01d1d58904d47a36f5322a",
+      "installedAt": "2026-12-11T07:02:38.872Z",
+      "skillFolderHash": "1a0ac50036893ad67d594c00f25ead6aed27c8e0",
+      "skillPath": "skills/vitess/SKILL.md",
+      "source": "planetscale/database-skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/planetscale/database-skills.git",
+      "updatedAt": "2026-12-11T07:02:38.872Z"
     },
     "why": {
       "commit": "10a29379878504c75efb8ccefa8a2c06d2376341",
