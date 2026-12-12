@@ -35,11 +35,12 @@ const BUDGET = {
   idleCpuMs: IDLE_MS * 0.005,
   idleFrames: 1,
   /**
-   * A write's 400 lines streaming in, below 1,200 expanded lines of the same group. Measured 0.43
-   * to 0.48: Pi's own row lays out the whole write for every frame, mirage only the chunk that
-   * grew. Laying out the whole write measured 1.0 to 1.6; highlighting it whole too, 1.85 to 2.1.
+   * A write's 400 lines streaming in, below 1,200 expanded lines of the same group. Pi's own row
+   * lays out the whole write for every frame, mirage only the chunk that grew. Against Pi 1.9.1
+   * and 1.10.0 this measured 0.55 to 0.86, and laying out the whole write 1.5 to 1.6. Against
+   * older Pi it measured 0.43 to 0.48.
    */
-  writeCpu: 0.7,
+  writeCpu: 1,
   /**
    * Calls in progress in that group, one of them a command printing for 3 s, and their results
    * arriving. Measured 0.8 to 1.6 once finished calls stopped being drawn again for each line
