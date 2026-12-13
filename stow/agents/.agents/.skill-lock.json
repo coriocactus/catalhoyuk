@@ -628,6 +628,16 @@
       "sourceUrl": "https://github.com/backnotprop/pstack.git",
       "updatedAt": "2026-11-28T13:50:38.971Z"
     },
+    "socratic-tutor": {
+      "commit": "45a7e47ad18b692e0df94df5619bc38b482f3d51",
+      "installedAt": "2026-12-13T07:23:08.593Z",
+      "skillFolderHash": "13f2666c7b404ce5a0a4b93a3613b99e415a48bc",
+      "skillPath": "socratic-tutor/SKILL.md",
+      "source": "janestreet/agent_skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/janestreet/agent_skills.git",
+      "updatedAt": "2026-12-13T07:23:08.593Z"
+    },
     "statechart": {
       "commit": "a9eca6cadf8a4f78eae1e8979bee5570e3ed89fd",
       "installedAt": "2026-11-28T13:50:38.972Z",
