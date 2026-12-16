@@ -455,6 +455,7 @@ export default function (pi: ExtensionAPI) {
       if (!row) {
         return EMPTY;
       }
+      groups.redrawn(row);
       if (context.executionStarted) {
         groups.markStarted(row);
       }

@@ -126,6 +126,16 @@ export function normalizeArgs(value: unknown): ToolArgs {
     : {};
 }
 
+/** Whether arguments name the same values, as Pi hands a call's arguments again unchanged. */
+function sameArgs(args: ToolArgs, value: unknown): boolean {
+  const next = normalizeArgs(value);
+  const keys = Object.keys(next);
+  return (
+    keys.length === Object.keys(args).length &&
+    keys.every((key) => Object.hasOwn(args, key) && args[key] === next[key])
+  );
+}
+
 export function isFailed(row: ToolCallState): boolean {
   return row.status === "error" || row.status === "cancelled";
 }
@@ -201,7 +211,8 @@ export class ToolGroups {
       const kind = this.kinds(row.name);
       if (kind && kind !== row.kind) {
         row.kind = kind;
-        this.changed(row);
+        // Its file follows its kind, and a call's arguments are only read again when they change.
+        this.updateCall(row, row.args, row.cwd);
       }
     }
     this.regroup();
@@ -354,7 +365,11 @@ export class ToolGroups {
   addCall(id: string, name: string, args: unknown, cwd: string): ToolCallState | undefined {
     const existing = this.rows.get(id);
     if (existing) {
-      this.updateCall(existing, args, cwd);
+      // Pi hands a call's arguments again each time it draws the call, and each time its message
+      // grows: only arguments that changed draw it afresh.
+      if (existing.cwd !== cwd || !sameArgs(existing.args, args)) {
+        this.updateCall(existing, args, cwd);
+      }
       return this.drawn(existing) ? existing : undefined;
     }
     // Every call is kept, drawn or not: which tools mirage draws can change as Pi resolves their
@@ -414,6 +429,17 @@ export class ToolGroups {
     this.changed(row);
   }
 
+  /**
+   * Pi drew a call again with nothing new for the model. Its images are Pi's own, which Pi builds
+   * again as it draws the call, for a change of size or of whether it shows them: a call with
+   * images is drawn afresh.
+   */
+  redrawn(row: ToolCallState): void {
+    if (row.hasImages) {
+      this.changed(row);
+    }
+  }
+
   markStarted(row: ToolCallState): void {
     if (row.status !== "pending") {
       return;
@@ -430,9 +456,19 @@ export class ToolGroups {
     failed: boolean,
     recorded: ResultRecord = {},
   ): void {
+    const { result: shown, status, durationMs, abandoned } = row;
     this.applyResult(row, result, partial, failed, recorded.durationMs);
     if (row.kind === "codemode") {
       this.updateScript(row, row.result?.details, recorded.nestedCalls, !partial);
+    } else if (
+      // Pi hands a result again each time it draws the call: only a new one draws it afresh.
+      shown?.content === row.result?.content &&
+      shown?.details === row.result?.details &&
+      status === row.status &&
+      durationMs === row.durationMs &&
+      Boolean(abandoned) === Boolean(row.abandoned)
+    ) {
+      return;
     }
     this.changed(row);
   }

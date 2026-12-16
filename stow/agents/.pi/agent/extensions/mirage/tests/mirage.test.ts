@@ -1729,6 +1729,32 @@ test("a spinner frame lays out no call again, one in progress included, nor does
   assert.equal(read.render(160), read.render(160));
 });
 
+test("arguments Pi hands again unchanged draw nothing afresh; new ones do", async () => {
+  const f = await fixture();
+  f.expand(true);
+  const a = f.call("read", "same-a", { path: "a.ts" });
+  const b = f.call("read", "same-b", { path: "b.ts" });
+  const output = result("const b = 1;");
+  a.result(result("const a = 1;"));
+  b.result(output);
+  assert.equal(b.view.row.group, a.view.row.group);
+  const lines = a.view.render(160);
+  // Pi hands a call's arguments again each time it draws it, and as its message grows, and its
+  // result each time it draws it.
+  a.redraw();
+  b.redraw();
+  b.result(output);
+  const calls = [
+    { type: "toolCall" as const, id: "same-a", name: "read", arguments: { path: "a.ts" } },
+    { type: "toolCall" as const, id: "same-b", name: "read", arguments: { path: "b.ts" } },
+  ];
+  await f.pi.event("message_update", { message: assistantMessage("", calls) }, f.ctx);
+  assert.equal(a.view.render(160), lines, "the group draws the lines it drew");
+  b.context.args = { path: "c.ts" };
+  b.redraw();
+  assert.match(plain(a.view), /Read c\.ts/u, "new arguments are drawn");
+});
+
 test("an image read by a model that takes no images says so once expanded", async () => {
   const f = await fixture();
   const read = component("read", "blind-read", { path: "picture.png" }, f.tool("read"), f.dir);
