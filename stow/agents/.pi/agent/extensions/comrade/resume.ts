@@ -17,6 +17,8 @@ const STALE_MS = 10 * 60_000;
 const TAIL_BYTES = 4 * 1024 * 1024;
 /** How much of a long conversation's start is read for its header, which names its directory. */
 const HEAD_BYTES = 64 * 1024;
+/** Conversations kept as last read, while their files stay as they were. */
+const READ_MAX = 4;
 
 export interface Interruption {
   /** The calls not finished cleanly when it stopped, as mirage names them: `$ npm test`. */
@@ -52,14 +54,27 @@ interface Entry {
   cwd?: unknown;
 }
 
+/** A conversation as read: its branch's messages, its directory, and when it was saved. */
+interface Conversation {
+  messages: Message[];
+  cwd?: string;
+  saved: number;
+}
+
+/**
+ * The conversations last read, by file, with the size and time each file had then. A session
+ * start asks of the same conversation several times, and a row drawn again after others asks
+ * again: a file that has not changed is not read again.
+ */
+const conversations = new Map<string, { size: number; saved: number; read: Conversation }>();
+
 /**
  * The file's text, or when long, its first line (the session header) and its end, from the
  * first whole line within the tail.
  */
-function text(file: string): { text: string; saved: number } | undefined {
+function text(file: string, size: number): string {
   let fd: number | undefined;
   try {
-    const { size, mtimeMs } = statSync(file);
     fd = openSync(file, "r");
     const chunk = (length: number, position: number) => {
       const buffer = Buffer.alloc(length);
@@ -67,16 +82,11 @@ function text(file: string): { text: string; saved: number } | undefined {
       return buffer.subarray(0, count).toString("utf8");
     };
     if (size <= TAIL_BYTES) {
-      return { text: chunk(size, 0), saved: mtimeMs };
+      return chunk(size, 0);
     }
     const head = chunk(HEAD_BYTES, 0);
     const tail = chunk(TAIL_BYTES, size - TAIL_BYTES);
-    return {
-      text: `${head.slice(0, head.indexOf("\n") + 1)}${tail.slice(tail.indexOf("\n") + 1)}`,
-      saved: mtimeMs,
-    };
-  } catch {
-    return undefined;
+    return `${head.slice(0, head.indexOf("\n") + 1)}${tail.slice(tail.indexOf("\n") + 1)}`;
   } finally {
     if (fd !== undefined) {
       closeSync(fd);
@@ -85,13 +95,30 @@ function text(file: string): { text: string; saved: number } | undefined {
 }
 
 /** The conversation's messages on its current branch, and the directory it ran in. */
-function read(file: string): { messages: Message[]; cwd?: string; saved: number } | undefined {
-  const content = text(file);
-  if (!content) {
+function read(file: string): Conversation | undefined {
+  let size: number;
+  let saved: number;
+  try {
+    ({ size, mtimeMs: saved } = statSync(file));
+  } catch {
+    conversations.delete(file);
+    return undefined;
+  }
+  const known = conversations.get(file);
+  if (known?.size === size && known.saved === saved) {
+    conversations.delete(file);
+    conversations.set(file, known);
+    return known.read;
+  }
+  let content: string;
+  try {
+    content = text(file, size);
+  } catch {
+    conversations.delete(file);
     return undefined;
   }
   const entries: Entry[] = [];
-  for (const line of content.text.split("\n")) {
+  for (const line of content.split("\n")) {
     if (!line.trim()) {
       continue;
     }
@@ -111,9 +138,10 @@ function read(file: string): { messages: Message[]; cwd?: string; saved: number 
   const branch: Entry[] = [];
   let entry = entries.findLast((candidate) => typeof candidate.id === "string");
   while (entry && branch.length < entries.length) {
-    branch.unshift(entry);
+    branch.push(entry);
     entry = typeof entry.parentId === "string" ? byId.get(entry.parentId) : undefined;
   }
+  branch.reverse();
   // The conversation proper: Pi's system and extensions' custom messages aside.
   const messages = branch.flatMap((candidate) =>
     candidate.type === "message" &&
@@ -123,11 +151,13 @@ function read(file: string): { messages: Message[]; cwd?: string; saved: number 
       : [],
   );
   const header = entries.find((candidate) => candidate.type === "session")?.cwd;
-  return {
-    messages,
-    cwd: typeof header === "string" ? header : undefined,
-    saved: content.saved,
-  };
+  const conversation = { messages, cwd: typeof header === "string" ? header : undefined, saved };
+  conversations.delete(file);
+  conversations.set(file, { size, saved, read: conversation });
+  if (conversations.size > READ_MAX) {
+    conversations.delete(conversations.keys().next().value as string);
+  }
+  return conversation;
 }
 
 const isBlock = (part: unknown): part is Block => typeof part === "object" && part !== null;
