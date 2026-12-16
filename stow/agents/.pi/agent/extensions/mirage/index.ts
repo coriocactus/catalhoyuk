@@ -61,14 +61,32 @@ export default function (pi: ExtensionAPI) {
     throw new Error(`Pi ${VERSION}: tool renderer API is unavailable.`);
   }
   // Pi executes its own tools, and mirage only draws them. A tool that another extension
-  // registered under the same name keeps that extension's rendering.
+  // registered under the same name keeps that extension's rendering. Pi builds its whole list of
+  // tools each time it is asked, and grouping asks for every call: what it said is kept until the
+  // current task ends.
+  let claimed: Map<string, boolean> | undefined;
   const claims = (name: string): boolean => {
     if (!TOOL_NAMES.has(name)) {
       return false;
     }
+    const known = claimed?.get(name);
+    if (known !== undefined) {
+      return known;
+    }
     try {
-      const tool = pi.getAllTools().find((candidate) => candidate.name === name);
-      return !tool || tool.sourceInfo.source === "builtin";
+      if (!claimed) {
+        claimed = new Map(
+          pi
+            .getAllTools()
+            .flatMap((tool): [string, boolean][] =>
+              TOOL_NAMES.has(tool.name) ? [[tool.name, tool.sourceInfo.source === "builtin"]] : [],
+            ),
+        );
+        queueMicrotask(() => {
+          claimed = undefined;
+        });
+      }
+      return claimed.get(name) ?? true;
     } catch {
       // Test fakes have no getAllTools, so the call always throws there. In Pi it throws only
       // before the runtime is initialised, or once a reload or session replacement makes
