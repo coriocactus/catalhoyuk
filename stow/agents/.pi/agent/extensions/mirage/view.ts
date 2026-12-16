@@ -1,3 +1,4 @@
+// How mirage draws a group of calls: its header, its calls and their output, cached.
 import { basename } from "node:path";
 import {
   DEFAULT_MAX_BYTES,

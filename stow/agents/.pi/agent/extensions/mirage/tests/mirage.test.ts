@@ -1,3 +1,4 @@
+// Mirage's unit tests: grouping, wording, spinners, images and clicks, through Pi's renderers.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";

@@ -1,3 +1,4 @@
+// Mirage's entry point: Pi's tool calls drawn as compact rows, and other agents' calls too.
 import {
   type ExtensionAPI,
   type ExtensionContext,

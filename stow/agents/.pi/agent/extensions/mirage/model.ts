@@ -1,3 +1,4 @@
+// Mirage's model of calls: their groups, states and expansion, with no drawing or I/O.
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import type { FileReference, FileToolName } from "../shared/protocol.ts";

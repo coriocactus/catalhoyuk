@@ -1,3 +1,4 @@
+// Moves a row's native image previews into mirage's collapsible output.
 import { ToolExecutionComponent, VERSION } from "@earendil-works/pi-coding-agent";
 import type { Component } from "@earendil-works/pi-tui";
 import { type AnchoredComponent, type AnchorState, ROW_ANCHOR } from "../shared/anchors.ts";

@@ -1,3 +1,4 @@
+// Inspector's entry point: a clicked filename or text file link opens in your editor.
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { stat } from "node:fs/promises";

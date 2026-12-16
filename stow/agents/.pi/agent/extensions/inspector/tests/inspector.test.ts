@@ -1,3 +1,4 @@
+// Inspector's unit tests: links, file resolution, and handing the terminal to the editor.
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
