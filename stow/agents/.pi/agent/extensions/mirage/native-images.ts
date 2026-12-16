@@ -68,6 +68,9 @@ export function installNativeImageSlot(
             ),
           );
       };
+      // The lines Pi gets for each set of lines the row drew: while the row draws the same array,
+      // so does this, and Pi skips comparing its lines.
+      const framed = new WeakMap<readonly string[], string[]>();
       const owned = (component: NativeComponent) =>
         component.toolDefinition?.[OWNER] && component.toolDefinition.renderShell === "self";
       const bind = (component: NativeComponent): boolean => {
@@ -125,7 +128,15 @@ export function installNativeImageSlot(
         }
         const lines = component.selfRenderContainer.render(width);
         component.selfRenderHeight = lines.length;
-        return lines.length ? ["", ...lines] : [];
+        if (!lines.length) {
+          return [];
+        }
+        let shown = framed.get(lines);
+        if (!shown) {
+          shown = ["", ...lines];
+          framed.set(lines, shown);
+        }
+        return shown;
       };
       return { methods: [render, context], state: undefined };
     },

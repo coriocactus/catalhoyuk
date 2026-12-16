@@ -1691,6 +1691,44 @@ test("a spinner frame redraws a live group without building its output again", a
   assert.notEqual(view.bodies.get("kept-read")?.component, body);
 });
 
+test("a spinner frame lays out no call again, one in progress included, nor does Pi going idle", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"] });
+  const f = await fixture({ busy: true });
+  const read = component("read", "still-read", { path: "a.ts" }, f.tool("read"), f.dir);
+  read.updateResult({ ...result("const kept = 1;"), isError: false });
+  const running = component("bash", "still-bash", { command: "make" }, f.tool("bash"), f.dir);
+  running.markExecutionStarted();
+  running.updateResult({ ...result("BUILDING"), isError: false }, true);
+  f.expand(true);
+  for (const item of [read, running]) {
+    item.setExpanded(true);
+  }
+  const glyphs = (frame: string) => [...plain(read)].filter((glyph) => glyph === frame).length;
+  assert.match(
+    plain(read),
+    /^\n⠋ Read 1 file, running 1 command ▾\n.*\n.*\n {2}⠋ make ▾\n {4}BUILDING/u,
+  );
+  const view = internals(read).rendererState.view as unknown as {
+    entry: () => void;
+    bodies: Map<string, { component: object }>;
+  };
+  const body = view.bodies.get("still-read")?.component;
+  assert(body, "the read's output is built");
+  const laidOut = t.mock.method(view, "entry");
+  t.mock.timers.tick(80);
+  assert.equal(glyphs("⠙"), 2, "the group and the command it runs show the new frame");
+  assert.equal(glyphs("⠋"), 0);
+  assert.equal(laidOut.mock.callCount(), 0, "no call was laid out again");
+  // Pi stops working: the spinner stops, and what was built stays.
+  f.setBusy(false);
+  t.mock.timers.tick(80);
+  assert.match(plain(read), /^\n… Read 1 file, running 1 command ▾\n.*\n.*\n {2}\$ make ▾/u);
+  assert.equal(laidOut.mock.callCount(), 1, "only the command, which no longer spins");
+  assert.equal(view.bodies.get("still-read")?.component, body, "the read's output was kept");
+  // Nothing changed since: Pi gets the very lines it got, and need not compare them.
+  assert.equal(read.render(160), read.render(160));
+});
+
 test("an image read by a model that takes no images says so once expanded", async () => {
   const f = await fixture();
   const read = component("read", "blind-read", { path: "picture.png" }, f.tool("read"), f.dir);

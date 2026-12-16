@@ -72,7 +72,10 @@ export class Spinner<Key> {
     }
   }
 
-  /** Stops the timer and forgets every row, each redrawn once, still, unless `quiet`. */
+  /**
+   * Stops the timer and forgets every row, each redrawn once, still, unless `quiet`. Only their
+   * frame changes, so they are redrawn as for a frame: nothing they built is thrown away.
+   */
   stop(quiet = false): void {
     clearInterval(this.timer);
     this.timer = undefined;
@@ -80,10 +83,16 @@ export class Spinner<Key> {
     this.asked = false;
     const rows = [...this.rows.values()];
     this.rows.clear();
-    if (!quiet) {
+    if (quiet) {
+      return;
+    }
+    this.animating = true;
+    try {
       for (const row of rows) {
         row.redraw();
       }
+    } finally {
+      this.animating = false;
     }
   }
 

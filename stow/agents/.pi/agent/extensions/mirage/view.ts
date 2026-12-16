@@ -301,6 +301,11 @@ const STREAM_BLOCK_LINES = 50;
 const FITTED_MAX = 512;
 /** Lines of a streaming write laid out together: only the chunk that grows is wrapped again. */
 const STREAM_CHUNK_LINES = 16;
+/**
+ * Stands in for the spinner's glyph while a spinning row is laid out: one character wide, as each
+ * frame is. A new frame only swaps it in, so turning the spinner lays nothing out again.
+ */
+const GLYPH = "\uE000";
 
 /** What a group's summary counts: a script's tool calls, or the script when it made none. */
 function leaves(rows: readonly ToolCallState[]): ToolCallState[] {
@@ -342,8 +347,13 @@ export class ToolGroupView implements Component {
     padding: number;
     revision: number;
     epoch: number;
-    frame: string;
+    spinning: boolean;
+    /** The lines laid out, with the spinner's stand-in where its glyph goes. */
     lines: string[];
+    /** The lines that hold the stand-in. */
+    glyphs: number[];
+    /** The lines as last drawn, with the frame they show. */
+    turned?: { frame: string; lines: string[] };
   };
   private readonly bodies = new Map<string, { revision: number; text: string; component: Text }>();
   /** Each row's costly step, highlighting or colouring a diff: its last input and what it made. */
@@ -360,7 +370,7 @@ export class ToolGroupView implements Component {
   private readonly fitted = new Map<string, string>();
   /** How many chunks each output drawn in chunks has: see chunked(). */
   private readonly chunks = new Map<string, number>();
-  /** The spinner frame this render paints, the same one its cache key records. */
+  /** While the row spins, the stand-in for the spinner's glyph that its layout paints. */
   private frame = "";
   /** The group spins as one that is growing: its own glyph turns, whatever its calls show. */
   private growing = false;
@@ -425,21 +435,23 @@ export class ToolGroupView implements Component {
     // One that can no longer grow stays cached.
     const grows = this.actions.grows?.(group) === true;
     const frame = group.rows.some(inProgress) || grows ? (this.actions.spinner?.() ?? "") : "";
-    this.frame = frame;
-    this.growing = grows && frame !== "";
-    if (frame) {
+    const spinning = frame !== "";
+    this.frame = spinning ? GLYPH : "";
+    this.growing = grows && spinning;
+    if (spinning) {
       this.actions.spun?.();
     }
+    const cache = this.cache;
     if (
-      this.cache?.group === group &&
-      this.cache.width === width &&
-      this.cache.padding === padding &&
-      this.cache.revision === group.revision &&
-      this.cache.epoch === this.model.epoch &&
-      this.cache.frame === frame &&
+      cache?.group === group &&
+      cache.width === width &&
+      cache.padding === padding &&
+      cache.revision === group.revision &&
+      cache.epoch === this.model.epoch &&
+      cache.spinning === spinning &&
       !(this.steady.heldUntil !== undefined && Date.now() >= this.steady.heldUntil)
     ) {
-      return this.cache.lines;
+      return this.turned(cache, frame);
     }
 
     this.rawLines = [];
@@ -490,15 +502,43 @@ export class ToolGroupView implements Component {
     for (const line of this.linked) {
       lines[line] = lines[line].replace(FILE_LINK_OPEN, "");
     }
+    const glyphs: number[] = [];
+    if (spinning) {
+      for (let index = 0; index < lines.length; index++) {
+        if (lines[index].includes(GLYPH)) {
+          glyphs.push(index);
+        }
+      }
+    }
     this.cache = {
       group,
       width,
       padding,
       revision: group.revision,
       epoch: this.model.epoch,
-      frame,
+      spinning,
       lines,
+      glyphs,
     };
+    return this.turned(this.cache, frame);
+  }
+
+  /** The lines laid out, showing the spinner's frame where they hold its stand-in. */
+  private turned(cache: NonNullable<ToolGroupView["cache"]>, frame: string): string[] {
+    if (!cache.glyphs.length) {
+      return cache.lines;
+    }
+    if (cache.turned?.frame === frame) {
+      return cache.turned.lines;
+    }
+    // Only the painted stand-in: text a row shows can hold the same character.
+    const glyph = paint(this.theme, "sky", GLYPH);
+    const shown = paint(this.theme, "sky", frame);
+    const lines = cache.lines.slice();
+    for (const index of cache.glyphs) {
+      lines[index] = lines[index].replaceAll(glyph, shown);
+    }
+    cache.turned = { frame, lines };
     return lines;
   }
 
@@ -578,18 +618,17 @@ export class ToolGroupView implements Component {
 
   /**
    * One call of an expanded group, drawn again only when something it shows has changed: the
-   * call (its revision counts its own and its script's changes, and its toggles), Ctrl+O, or the
-   * width. A call in progress, and one with images, which bind and expand on their own, are
-   * always drawn afresh.
+   * call (its revision counts its own and its script's changes, and its toggles), Ctrl+O, the
+   * width, or whether it spins. The spinner's frame is not drawn here: see `turned`. A call with
+   * images, which bind and expand on their own, is always drawn afresh.
    */
   private drawnEntry(row: ToolCallState, indent: number, width: number): void {
-    // A call in progress changes with nearly every frame: it is only ever drawn afresh.
-    const busy = !isComplete(row) || (row.calls?.some((call) => !isComplete(call)) ?? false);
     const images = row.hasImages || (row.calls?.some((call) => call.hasImages) ?? false);
-    const key =
-      busy || images
-        ? undefined
-        : `${row.revision}\0${indent}\0${width}\0${this.pad.length}\0${this.model.epoch}`;
+    // Only a call in progress shows the spinner, and only while it spins.
+    const busy = !isComplete(row) || (row.calls?.some((call) => !isComplete(call)) ?? false);
+    const key = images
+      ? undefined
+      : `${row.revision}\0${indent}\0${width}\0${this.pad.length}\0${this.model.epoch}\0${busy ? this.frame : ""}`;
     const kept = key === undefined ? undefined : this.drawnCalls.get(row);
     if (kept && kept.key === key) {
       const start = this.rawLines.length;
