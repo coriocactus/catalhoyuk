@@ -34,8 +34,11 @@ const DRAIN_MS = 1000;
 const STREAM_MS = 250;
 /** The longest delay a timer keeps: Node fires a longer one after 1ms. */
 const TIMER_MAX = 2 ** 31 - 1;
-/** How the records start that the reader has no use for. */
-const SKIPPED = ['{"type":"agent_end"', '{"type":"turn_end"'];
+/**
+ * How the records start that the reader has no use for: messages it has read already, and a
+ * running call's output so far, which Pi sends again whole as it grows.
+ */
+const SKIPPED = ['{"type":"agent_end"', '{"type":"turn_end"', '{"type":"tool_execution_update"'];
 
 /** The command that starts Pi, before Pi's own arguments. */
 export interface Invocation {
@@ -584,9 +587,9 @@ export async function run(
   // comrade, not anything Pi reports before it.
   let going = false;
   const handle = (line: string) => {
-    // These repeat messages already read, one of them every message of the run: about a third
-    // of what Pi writes. Told apart by how Pi starts each record, so none is parsed. A record
-    // that starts otherwise is parsed, and ignored below.
+    // These repeat what was read already, or will be once a call ends: most of what Pi writes.
+    // Told apart by how Pi starts each record, so none is parsed. A record that starts otherwise
+    // is parsed, and ignored below.
     if (SKIPPED.some((start) => line.startsWith(start))) {
       return;
     }
