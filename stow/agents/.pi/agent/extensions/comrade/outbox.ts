@@ -78,6 +78,7 @@ export function createOutbox(pi: ExtensionAPI, session: Session, hooks: OutboxHo
         continue;
       }
       unconfirmed.delete(run);
+      sentAt.delete(run);
       done.set(conversation, (done.get(conversation) ?? new Set<string>()).add(run));
     }
     for (const [conversation, runs] of done) {
@@ -161,6 +162,7 @@ export function createOutbox(pi: ExtensionAPI, session: Session, hooks: OutboxHo
           deliver(saved.answer.delivery, saved.answer.body, false);
         } else {
           unconfirmed.delete(run);
+          sentAt.delete(run);
           gone = answered.delete(run) || gone;
         }
       }
