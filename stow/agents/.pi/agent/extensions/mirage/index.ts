@@ -141,6 +141,15 @@ export default function (pi: ExtensionAPI) {
     row.group.rows[0] === row &&
     (row.group.rows.some(inProgress) || groups.isGrowing(row.group));
   const models = new Set([new WeakRef(groups)]);
+  /** Follows a model, forgetting those collected since: every comrade's transcript has one. */
+  const follow = (model: ToolGroups) => {
+    for (const reference of models) {
+      if (!reference.deref()) {
+        models.delete(reference);
+      }
+    }
+    models.add(new WeakRef(model));
+  };
   /** Another agent's calls (see below), which do not follow Ctrl+T. */
   const nestedModels = new WeakSet<ToolGroups>();
   let thinkingHidden = false;
@@ -289,7 +298,7 @@ export default function (pi: ExtensionAPI) {
     if (!pageGroups) {
       pageGroups = new ToolGroups(kinds);
       pageGroups.setThinkingHidden(thinkingHidden);
-      models.add(new WeakRef(pageGroups));
+      follow(pageGroups);
       replay(pageGroups, page.entries, page.cwd);
       historyGroups.set(page, pageGroups);
     }
@@ -390,7 +399,7 @@ export default function (pi: ExtensionAPI) {
       // Another agent's calls have no renderer of their own here: mirage draws every one.
       const model = new ToolGroups(everyKind);
       nestedModels.add(model);
-      models.add(new WeakRef(model));
+      follow(model);
       const views = new Map<string, ToolGroupView>();
       // Whether the calls the agent left in progress when it last stopped are cancelled.
       let ended = false;
