@@ -506,7 +506,9 @@ function replacement(key: string, original: Method): Method {
       };
     }
     case "markdown.render": {
-      const trimmed = new WeakMap<readonly string[], readonly string[]>();
+      // Each Markdown's lines as last drawn, and trimmed. Pi draws again only the block that
+      // changed, such as the last one of a streaming reply: a line it kept keeps its trimmed copy.
+      const trimmed = new WeakMap<object, { lines: readonly string[]; result: string[] }>();
       return function (this: MarkdownInternals, width: number) {
         // Inline code and headings in the terminal's colours, through the theme every token is
         // drawn with.
@@ -516,11 +518,18 @@ function replacement(key: string, original: Method): Method {
         if (this.defaultTextStyle?.bgColor) {
           return lines;
         }
-        let result = trimmed.get(lines);
-        if (!result) {
-          result = lines.map((line) => (isImageLine(line) ? line : line.replace(/ +$/u, "")));
-          trimmed.set(lines, result);
+        const known = trimmed.get(this);
+        if (known?.lines === lines) {
+          return known.result;
         }
+        const result = lines.map((line, index) =>
+          known?.lines[index] === line
+            ? known.result[index]
+            : isImageLine(line)
+              ? line
+              : line.replace(/ +$/u, ""),
+        );
+        trimmed.set(this, { lines, result });
         return result;
       };
     }
