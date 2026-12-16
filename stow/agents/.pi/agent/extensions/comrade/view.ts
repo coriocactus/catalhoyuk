@@ -802,6 +802,11 @@ export class RowView implements Component {
   /** While it works, what it is doing, collapsed and expanded, each held steady. */
   private readonly doing = new Steady();
   private readonly now = new Steady();
+  /**
+   * Each line drawn last, and the line it became once padded, marked and cut to the width it was
+   * drawn at: a row at work is drawn many times a second, nearly all of it the same lines.
+   */
+  private finished = { width: 0, pad: 0, lines: new Map<string, string>() };
   /** The lines last drawn, and everything a later frame could have changed since. */
   private cache?: {
     width: number;
@@ -881,9 +886,19 @@ export class RowView implements Component {
     this.targets.clear();
     this.zones = [];
     this.indent = pad;
-    const lines = this.lines(room, card).map((line) =>
-      line ? " ".repeat(pad) + cut(marked(line), room) : "",
-    );
+    const known =
+      this.finished.width === width && this.finished.pad === pad ? this.finished.lines : undefined;
+    const finished = new Map<string, string>();
+    const lines = this.lines(room, card).map((line) => {
+      if (!line) {
+        return "";
+      }
+      const done =
+        known?.get(line) ?? finished.get(line) ?? " ".repeat(pad) + cut(marked(line), room);
+      finished.set(line, done);
+      return done;
+    });
+    this.finished = { width, pad, lines: finished };
     this.cache = {
       width,
       spinner: look.spinner,
