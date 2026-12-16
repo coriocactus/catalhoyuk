@@ -114,10 +114,28 @@ export default function (pi: ExtensionAPI) {
     }
   }
 
+  /**
+   * The editor, as Pi's external editor key runs it: Pi's `externalEditor` setting, then
+   * `$VISUAL`, then `$EDITOR`, its words split at spaces. Without any, Vim.
+   */
+  function editorCommand(): string[] {
+    let configured: unknown;
+    try {
+      configured = pi.getSettings().externalEditor;
+    } catch {
+      // Pi's runtime has gone stale: the environment still names an editor.
+    }
+    const command =
+      typeof configured === "string" && configured.trim()
+        ? configured
+        : process.env.VISUAL || process.env.EDITOR || "vim";
+    return command.trim().split(/\s+/u);
+  }
+
   async function runEditor(path: string, cwd: string, line?: number): Promise<void> {
-    const editor = process.env.VISUAL || process.env.EDITOR || "vim";
+    const [editor, ...options] = editorCommand();
     // `+N` opens at a line, as Vim and most terminal editors read it.
-    const args = [...(line ? [`+${line}`] : []), "--", path];
+    const args = [...options, ...(line ? [`+${line}`] : []), "--", path];
     const child = spawn(editor, args, { cwd, stdio: "inherit" });
     editorProcess = child;
     try {

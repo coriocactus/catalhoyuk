@@ -16,7 +16,7 @@ Every other link goes to Pi's opener, as before: a web page, a link to an image,
 
 Pi sets its opener on the screen from its options, so no method of its class can be replaced to reach it. Inspector replaces the screen's mouse handling for selection, `TuiAltScreen.handleSelectionMouseEvent`, which wraps the screen's opener once before Pi handles the event. If Pi's screen has no opener there, Inspector warns once and links open as Pi opens them.
 
-The editor is `$VISUAL`, then `$EDITOR`, then `vim`. It must name an executable, not a shell command. Inspector checks the path without blocking Pi and opens only existing regular files. An editor that exits with an error is reported by its name. No terminal, macOS, or editor configuration is modified.
+The editor is the one Pi's external editor key runs: Pi's `externalEditor` setting, then `$VISUAL`, then `$EDITOR`, and without any of them, `vim`. As Pi does, Inspector splits it at spaces into an executable and its options, such as `code --wait`, so it must not be a shell command. Inspector checks the path without blocking Pi and opens only existing regular files. An editor that exits with an error is reported by its name. No terminal, macOS, or editor configuration is modified.
 
 Apply changes with `/reload`.
 

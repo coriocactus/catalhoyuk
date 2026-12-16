@@ -345,6 +345,84 @@ setInterval(() => { if (existsSync(${JSON.stringify(gate)})) {
   }
 });
 
+test("the editor is the one Pi's external editor key runs: its setting first, its words split", async () => {
+  const dir = mkdtempSync(join(root, "command-"));
+  const editor = join(dir, "fake-editor");
+  const log = join(dir, "editor.log");
+  writeFileSync(editor, '#!/bin/sh\nprintf "%s\\n" "$@" > "$VIM_TEST_LOG"\n', { mode: 0o700 });
+  const path = join(dir, "file.txt");
+  writeFileSync(path, "safe\n");
+  let externalEditor: string | undefined = `${editor}  --wait  -n`;
+  const pi = fakePi(() => ({ externalEditor }));
+  let finished = 0;
+  const notices: Notice[] = [];
+  installInspector(pi.api);
+  const ctx = fake<ExtensionContext>({
+    mode: "tui",
+    cwd: dir,
+    ui: {
+      notify: (...args) => notices.push(args),
+      getEditorText: () => "draft",
+      setEditorText() {},
+      custom: async <T>(factory: CustomFactory) => {
+        let result: unknown;
+        try {
+          await factory(
+            fake<FactoryArgs[0]>({ stop() {}, start() {}, requestRender() {} }),
+            fake<FactoryArgs[1]>({}),
+            fake<FactoryArgs[2]>({}),
+            (value) => {
+              result = value;
+            },
+          );
+          return result as T;
+        } finally {
+          finished++;
+        }
+      },
+    },
+  });
+  const oldVisual = process.env.VISUAL;
+  const oldLog = process.env.VIM_TEST_LOG;
+  const oldWrite = process.stdout.write;
+  process.env.VISUAL = join(dir, "missing-editor");
+  process.env.VIM_TEST_LOG = log;
+  process.stdout.write = function (
+    this: typeof process.stdout,
+    chunk: unknown,
+    ...args: unknown[]
+  ) {
+    return chunk === "\x1b[2J\x1b[H" ? true : Reflect.apply(oldWrite, this, [chunk, ...args]);
+  } as typeof process.stdout.write;
+  try {
+    await pi.event("session_start", {}, ctx);
+    pi.events.emit(OPEN_FILE_EVENT, request(path, dir));
+    await waitFor(() => finished === 1);
+    assert.deepEqual(notices, []);
+    assert.equal(readFileSync(log, "utf8"), ["--wait", "-n", "--", path, ""].join("\n"));
+    // Without the setting, $VISUAL, its words split too.
+    externalEditor = undefined;
+    process.env.VISUAL = `${editor} -f`;
+    pi.events.emit(OPEN_FILE_EVENT, request(path, dir));
+    await waitFor(() => finished === 2);
+    assert.deepEqual(notices, []);
+    assert.equal(readFileSync(log, "utf8"), ["-f", "--", path, ""].join("\n"));
+  } finally {
+    await pi.event("session_shutdown");
+    process.stdout.write = oldWrite;
+    for (const [name, value] of [
+      ["VISUAL", oldVisual],
+      ["VIM_TEST_LOG", oldLog],
+    ] as const) {
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
+      }
+    }
+  }
+});
+
 test("Vim works while busy, keeps literal filenames safe, and handles cancellation/errors/shutdown", async () => {
   const dir = mkdtempSync(join(root, "busy-"));
   const pi = fakePi();
