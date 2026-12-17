@@ -14,15 +14,13 @@
   "enableSkillCommands": true,
   "hideThinkingBlock": true,
   "defaultProvider": "anthropic",
-  "defaultModel": "claude-opus-5-5",
+  "defaultModel": "claude-opus-5-6",
   "defaultThinkingLevel": "xhigh",
   "enabledModels": [
     "anthropic/claude-fable-5-2",
-    "anthropic/claude-opus-5-5",
-    "anthropic/claude-sonnet-5-5",
-    "anthropic/claude-haiku-5-5",
-    "openrouter/google/gemini-4-carbon",
-    "openrouter/google/gemini-4-neon"
+    "anthropic/claude-opus-5-6",
+    "anthropic/claude-sonnet-5-6",
+    "anthropic/claude-haiku-5-5"
   ],
   "warnings": {
     "anthropicExtraUsage": false
@@ -39,9 +37,9 @@
   "deviceId": "a5f18aeb-ec49-4c13-8bbb-1e9112604e5d",
   "extensionChangelogVersions": {
     "{\"source\":\"npm:pi-better\",\"scope\":\"user\"}": "0.2.0",
-    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.48.0",
+    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.49.0",
     "{\"source\":\"npm:@gotgenes/pi-anthropic-auth\",\"scope\":\"user\"}": "3.9.0",
-    "{\"source\":\"npm:@narumitw/pi-btw\",\"scope\":\"user\"}": "0.67.2"
+    "{\"source\":\"npm:@narumitw/pi-btw\",\"scope\":\"user\"}": "0.68.1"
   },
   "radiusIntroShown": true
 }
