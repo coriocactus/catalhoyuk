@@ -20,3 +20,8 @@ test("a call on ~/x is on a file in the home directory, as Pi's tools take it", 
   assert.equal(work.tallies[0].files, 1, "one file, read twice");
   assert.equal(work.current, "Listing ~");
 });
+
+test("a call names its path as Pi's tools take it, a leading @ included", () => {
+  const row = callRow("read", { path: "@types/node.d.ts" }, "/project", "success");
+  assert.equal(row.label, "Read /project/@types/node.d.ts");
+});

@@ -152,7 +152,7 @@ interface Call {
 function callOf(tool: string, args: unknown, cwd: string): Call {
   const record = typeof args === "object" && args !== null ? (args as Record<string, unknown>) : {};
   const kind = KINDS[tool] ?? "tool";
-  const rawPath = text(record.path).replace(/^@/u, "");
+  const rawPath = text(record.path);
   const path = rawPath ? clip(absolute(rawPath, cwd), 300) : undefined;
   let detail: string;
   // A command's first line, marked when more follow: joined, its lines could read as one.
