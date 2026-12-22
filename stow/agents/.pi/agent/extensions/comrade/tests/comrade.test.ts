@@ -3456,6 +3456,49 @@ test("an opened row shows its own run of a conversation, not the run next to it"
   assert.equal(texts(2700, 2800), undefined);
 });
 
+test("a run read from its conversation is kept as lean as a live one", (t) => {
+  const file = join(fixture(t, "echo").cwd, "comrade-1.jsonl");
+  const image = { type: "image", data: "x".repeat(1000), mimeType: "image/png" };
+  const messages = [
+    { role: "user", content: [{ type: "text", text: "Look" }, image], timestamp: 1000 },
+    {
+      role: "assistant",
+      content: [
+        { type: "thinking", thinking: "Hm.", thinkingSignature: "s".repeat(1000) },
+        { type: "text", text: "Looking.", textSignature: "s" },
+        { type: "toolCall", id: "c", name: "read", arguments: {}, thoughtSignature: "s" },
+      ],
+      timestamp: 1100,
+    },
+    { role: "toolResult", toolCallId: "c", content: [image], isError: false, timestamp: 1200 },
+  ];
+  writeFileSync(
+    file,
+    messages
+      .map((message, i) =>
+        JSON.stringify({
+          type: "message",
+          id: `${i}`,
+          parentId: i ? `${i - 1}` : null,
+          message,
+        }),
+      )
+      .join("\n"),
+  );
+  const contents = resume
+    .runMessages(file, 900)
+    ?.map((message) => (message as { content: unknown }).content);
+  assert.deepEqual(contents, [
+    [{ type: "text", text: "Look" }],
+    [
+      { type: "thinking", thinking: "Hm." },
+      { type: "text", text: "Looking." },
+      { type: "toolCall", id: "c", name: "read", arguments: {} },
+    ],
+    [],
+  ]);
+});
+
 test("a running background comrade's open start row shows its work after /reload", async (t) => {
   const before = fixture(t, "hang", { sessionId: "reloaded-work" });
   const result = await before.call({ task: "survives" }, undefined, undefined, "s");

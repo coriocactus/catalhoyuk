@@ -5,7 +5,7 @@ import { closeSync, openSync, readSync, statSync } from "node:fs";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Usage } from "@earendil-works/pi-ai";
 import { formatDuration } from "../shared/format.ts";
-import { addUsage, emptyUsage, isConversationMessage } from "./run.ts";
+import { addUsage, emptyUsage, isConversationMessage, lean } from "./run.ts";
 import { Ledger } from "./work.ts";
 
 /** How long ago an interrupted run must have stopped before the note warns that files may have changed. */
@@ -342,7 +342,8 @@ export function interruptionNote(
 
 /**
  * The messages of the run that started at `since` and ended at `until`, from its task on,
- * as its conversation saved them: for its row to show what it did, read when it is first expanded.
+ * as its conversation saved them, kept as lean as a live run's: for its row to show what it did,
+ * read when it is first expanded.
  * Read from the conversation's last 4 MB, as every read here is: a run that ended before them is
  * not found, and its row shows the run details it saved instead.
  */
@@ -372,5 +373,8 @@ export function runMessages(
     (message, index) =>
       index > first && typeof message.timestamp === "number" && message.timestamp > until,
   );
-  return messages.slice(first, after < 0 ? undefined : after).filter(isConversationMessage);
+  return messages
+    .slice(first, after < 0 ? undefined : after)
+    .filter(isConversationMessage)
+    .map(lean);
 }

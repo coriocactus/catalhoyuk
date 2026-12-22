@@ -264,13 +264,41 @@ export function isConversationMessage(message: unknown): message is AgentMessage
   return role === "toolResult" && "toolCallId" in message && typeof message.toolCallId === "string";
 }
 
+type ReplyPart = Extract<AgentMessage, { role: "assistant" }>["content"][number];
+
+/** A part of a reply without its provider's signature. */
+function unsigned(part: ReplyPart): ReplyPart {
+  switch (part.type) {
+    case "text": {
+      const { textSignature: _, ...rest } = part;
+      return rest;
+    }
+    case "thinking": {
+      const { thinkingSignature: _, ...rest } = part;
+      return rest;
+    }
+    case "toolCall": {
+      const { thoughtSignature: _, ...rest } = part;
+      return rest;
+    }
+    default:
+      return part;
+  }
+}
+
 /** How much of a call's result a row keeps: mirage shows at most this much of it expanded. */
 const RESULT_MAX = 32_000;
 
-/** A message as a row keeps it: images dropped, as rows draw none, and long results cut. */
+/**
+ * A message as a row keeps it: images dropped, as rows draw none, long results cut, and without the
+ * signatures a provider puts on its reply's parts for itself, which can outweigh the reply.
+ */
 export function lean(message: AgentMessage): AgentMessage {
   if (message.role === "user" && Array.isArray(message.content)) {
     return { ...message, content: message.content.filter((part) => part.type !== "image") };
+  }
+  if (message.role === "assistant") {
+    return { ...message, content: message.content.map(unsigned) };
   }
   if (message.role !== "toolResult") {
     return message;

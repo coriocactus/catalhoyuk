@@ -445,6 +445,10 @@ export function createRows(deps: RowsDeps) {
         look.expanded = !look.expanded;
         if (look.expanded) {
           expand();
+        } else {
+          // Collapsed, it lets go of what its run did, which only transcripts.ts then keeps.
+          delete look.refresh;
+          delete look.blocks;
         }
       },
       task: () => {
