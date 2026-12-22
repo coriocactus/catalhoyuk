@@ -120,12 +120,8 @@ const request = (path: string, cwd: string, tool: FileToolName = "read"): OpenFi
   accepted: false,
 });
 
-test("filename resolution matches Pi, including Unicode spaces, URLs, and macOS fallbacks", async () => {
+test("filename resolution matches Pi: as written, then other spellings for a file that must exist", async () => {
   const dir = mkdtempSync(join(root, "paths-"));
-  writeFileSync(join(dir, "a b.txt"), "ASCII");
-  writeFileSync(join(dir, "a\u00a0b.txt"), "NBSP");
-  const args = { path: "a\u00a0b.txt" };
-  const read = core.createReadToolDefinition(dir);
   const ctx = fake<ExtensionToolContext>({
     cwd: dir,
     tools: [],
@@ -133,22 +129,43 @@ test("filename resolution matches Pi, including Unicode spaces, URLs, and macOS 
       throw new Error("Unexpected nested execution in path fixture.");
     },
   });
-  assert.equal(firstText(await read.execute("read", args, undefined, undefined, ctx)), "ASCII");
-  for (const tool of ["read", "edit", "write"] as const) {
-    const target = await resolveToolFile({ ...args, cwd: dir, tool });
-    assert.equal(readFileSync(target, "utf8"), "ASCII");
-    assert.equal(await resolveToolFile({ path: "@a b.txt", cwd: dir, tool }), target);
+  const read = core.createReadToolDefinition(dir);
+  const edit = core.createEditToolDefinition(dir);
+  const write = core.createWriteToolDefinition(dir);
+  // Each file holds its own name, so what Pi's tools read and change shows which one they took.
+  const create = (name: string) => writeFileSync(join(dir, name), name);
+  const resolve = (path: string, tool: FileToolName) => resolveToolFile({ path, cwd: dir, tool });
+  const existing = async (path: string, name: string) => {
+    create(name);
+    const target = join(dir, name);
     assert.equal(
-      await resolveToolFile({ path: pathToFileURL(target).href, cwd: dir, tool }),
-      target,
+      firstText(await read.execute("read", { path }, undefined, undefined, ctx)),
+      name,
+      `Pi reads ${JSON.stringify(name)}`,
     );
+    const edits = [{ oldText: name, newText: "edited" }];
+    await edit.execute("edit", { path, edits }, undefined, undefined, ctx);
+    assert.equal(readFileSync(target, "utf8"), "edited", `Pi edits ${JSON.stringify(name)}`);
+    assert.equal(await resolve(path, "read"), target);
+    assert.equal(await resolve(path, "edit"), target);
+  };
+
+  // A name that exists as written wins over its other spellings, and keeps its leading @.
+  create("a b.txt");
+  await existing("a\u00a0b.txt", "a\u00a0b.txt");
+  await existing("@a b.txt", "@a b.txt");
+  await existing(pathToFileURL(join(dir, "a b.txt")).href, "a b.txt");
+  // Otherwise a spelling that names a file does: plain spaces, and macOS's screenshot names.
+  await existing("c\u00a0d.txt", "c d.txt");
+  await existing("Screenshot 1.00 PM.txt", "Screenshot 1.00\u202fPM.txt");
+
+  // Pi writes the path as written, whatever other spelling exists.
+  for (const path of ["c\u00a0d.txt", "@new.txt"]) {
+    await write.execute("write", { path, content: "written" }, undefined, undefined, ctx);
+    const target = await resolve(path, "write");
+    assert.equal(target, join(dir, path));
+    assert.equal(readFileSync(target, "utf8"), "written");
   }
-  const screenshot = join(dir, "Screenshot 1.00\u202fPM.png");
-  writeFileSync(screenshot, "screenshot");
-  assert.equal(
-    await resolveToolFile({ path: "Screenshot 1.00 PM.png", cwd: dir, tool: "read" }),
-    screenshot,
-  );
 });
 
 test("the dialog stand-in drives Pi's own dialog stack for components that stay on screen", async () => {
