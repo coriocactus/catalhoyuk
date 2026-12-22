@@ -277,7 +277,7 @@ A run in progress shows Pi's working spinner in the terminal's cyan, as mirage's
 
 The tokens, `↑1.0k ↓2.0k`, are those of the finished messages plus the streaming one, in Pi's footer format (`805`, `7.2k`, `41k`), and always the provider's own counts: nothing is estimated. Providers count differently as they go. Google reports cumulative usage with every chunk, Anthropic reports the input at the start and the output at the end, and OpenAI and OpenRouter report only at the end. So `↑` appears once the provider has counted the input, and `↓` grows while a message streams only with a provider that counts along (once its count has moved past the token or two Anthropic reports at the start); with the rest it grows when each message ends.
 
-The spinner costs no frame of its own while Pi's working indicator turns: a row reads its frame from the clock when Pi draws it (`shared/spinner.ts`). A row drawn again builds nothing until its run has said or done more, or the theme has changed (`transcripts.ts`).
+The spinner costs no frame of its own while Pi's working indicator turns: a row reads its frame from the clock when Pi draws it (`shared/spinner.ts`). While Pi is idle, as when a background run goes on after the caller has finished, the rows turn once a second, with their clocks, since each frame draws the whole transcript. An expanded row still shows at once what its run says and does. A row drawn again builds nothing until its run has said or done more, or the theme has changed (`transcripts.ts`).
 
 ### Expanded
 

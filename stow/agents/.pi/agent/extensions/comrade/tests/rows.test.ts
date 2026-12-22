@@ -82,6 +82,46 @@ test("a call spins while its task streams in and while it runs, as long as Pi wo
   assert.equal(frames, rested);
 });
 
+test("a background run's start row turns once a second while Pi is idle", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"] });
+  const { tool, call, comrades, ctx } = fixture(t, "hang");
+  const started = await call({ task: "Long job" }, undefined, undefined, "start");
+  let frames = 0;
+  const ui = fake<TUI>({ requestRender: () => void frames++ });
+  const args = { title: "Long job", task: "Long job" };
+  const row = new core.ToolExecutionComponent(
+    "comrade",
+    "start",
+    args,
+    { outputPad: 0 },
+    tool,
+    ui,
+    "/tmp",
+  );
+  row.updateResult({ ...started, isError: false });
+  await Promise.resolve(); // The call slot empties once the result has its header.
+  assert.match(render(row), new RegExp(`^\n${SPIN} Comrade #1  Long job  background`, "u"));
+  /** The frames asked for in this time, each drawn as Pi draws it. */
+  const asked = (ms: number) => {
+    const before = frames;
+    for (let at = 0; at < ms; at += 80) {
+      const then = frames;
+      t.mock.timers.tick(80);
+      if (frames > then) {
+        render(row);
+      }
+    }
+    return frames - before;
+  };
+  const idle = asked(8000);
+  assert(idle >= 6 && idle <= 8, `${idle} frames in 8 s`);
+  // While Pi works, its own indicator draws frames too: the row turns with them.
+  ctx.isIdle = () => false;
+  const busy = asked(800);
+  assert(busy >= 5, `${busy} frames in 0.8 s`);
+  await comrades({ stop: [1] });
+});
+
 test("the newest listing follows a resumed run by its start row", async (t) => {
   const { call, comrades, pi } = fixture(t, "hang");
   await call({ task: "Long job" }, undefined, undefined, "start");

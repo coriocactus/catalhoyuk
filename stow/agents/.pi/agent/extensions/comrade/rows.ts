@@ -324,6 +324,7 @@ export function createRows(deps: RowsDeps) {
       spinner.add(context.toolCallId, {
         redraw: context.invalidate,
         spinning: () => ours(jobs.get(id as number)),
+        news: () => expanded && job !== undefined && job.progress !== seen,
         settle: true,
       });
     } else {
@@ -546,12 +547,13 @@ export function createRows(deps: RowsDeps) {
       );
       let card: RunDetails = details;
       if (job) {
+        let seen: Progress | undefined;
         spinner.add(spin, {
           redraw: requestRender,
           spinning: () => ours(jobs.get(id)) && at >= newest,
+          news: () => look.expanded && job.progress !== seen,
           settle: true,
         });
-        let seen: Progress | undefined;
         look.refresh = () => {
           spinner.drew(spin);
           look.spinner = spinnerFrame();

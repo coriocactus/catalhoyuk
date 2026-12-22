@@ -1165,7 +1165,9 @@ test("a file written and then edited keeps one row for each, as the summary coun
 
 test("a running comrade spins with Pi's working spinner until its result arrives", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "Date"] });
-  const { tool, call } = fixture(t, "echo");
+  const { tool, call, ctx } = fixture(t, "echo");
+  // Pi works while a call waits for its comrade.
+  ctx.isIdle = () => false;
   const args = { task: "Spin", wait: true };
   const state = {};
   let redraws = 0;

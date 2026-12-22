@@ -35,6 +35,11 @@ const BUDGET = {
   idleCpuMs: IDLE_MS * 0.005,
   idleFrames: 1,
   /**
+   * Pi idle while a comrade waits in the background, as one does for hours: its clocks tick once a
+   * second, and nothing else runs. Measured 3 or 4 frames; 38 while its spinner asked for its own.
+   */
+  waitingFrames: 6,
+  /**
    * A write's 400 lines streaming in, below 1,200 expanded lines of the same group. Pi's own row
    * lays out the whole write for every frame, mirage only the chunk that grew. Against Pi 1.9.1
    * and 1.10.0 this measured 0.55 to 0.86, and laying out the whole write 1.5 to 1.6. Against
@@ -183,6 +188,15 @@ async function measure(name: "alone" | "extended", attempt: number): Promise<Map
         90_000,
       );
       await quiet(500);
+      await mark("starting");
+      terminal.send("PERF_WAIT\r");
+      await terminal.waitFor((screen) => screen.includes("PERF_WAIT_STARTED"), "a comrade waiting");
+      await delay(500);
+      await mark("waiting");
+      await delay(IDLE_MS);
+      await mark("answering");
+      await terminal.waitFor((screen) => screen.includes("PERF_WAIT_DONE"), "its answer");
+      await quiet(500);
     }
     await mark("rest");
     await delay(IDLE_MS);
@@ -248,12 +262,13 @@ try {
   const describe = (name: string) =>
     `${name}: Pi alone ${one(phase(alone, name))}; with extensions ${one(phase(extended, name))}`;
   // A comrade's runs have no counterpart in Pi alone: reported, and budgeted only by the rest
-  // that follows them.
+  // that follows them, but for one that only waits.
   const report = [
     ...["idle", "write", "tools", "rest"].map(describe),
     ...["foreground", "background"].map(
       (name) => `comrade in the ${name}: ${one(phase(extended, name))}`,
     ),
+    `comrade waiting in the background, Pi idle: ${one(phase(extended, "waiting"))}`,
   ].join("\n  ");
   // Idle before the reply and at rest after it, a comrade's two runs included: nothing runs.
   for (const [who, phases] of [
@@ -268,6 +283,11 @@ try {
       );
     }
   }
+  const waiting = phase(extended, "waiting");
+  assert(
+    waiting.frames <= BUDGET.waitingFrames,
+    `A comrade waiting in the background drew ${waiting.frames} frames in ${IDLE_MS} ms; the budget is ${BUDGET.waitingFrames}.\n  ${report}`,
+  );
   const ratio = (name: string, of: (phase: Phase) => number) =>
     of(phase(extended, name)) / Math.max(1, of(phase(alone, name)));
   for (const [name, measured, budget, what] of [

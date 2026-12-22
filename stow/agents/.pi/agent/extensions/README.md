@@ -66,7 +66,7 @@ Node runs the TypeScript tests directly, with its own type stripping and no buil
 - `<extension>/tests/*.test.ts` are one extension's unit tests. A suite imports only its own extension, `shared/`, and `test/`, so deleting an extension breaks no other extension's tests. Only the files in `test/` then need a change.
 - `<extension>/tests/session.test.ts` runs that extension in a real Pi session (`test/session.ts`), in the test's own process and with no terminal: the installed Pi's extension loader, events, tool pipeline, and `codemode`, with an offline model whose replies the test scripts. The fakes check what an extension asks of Pi's API. A session test checks what Pi does with it, in Pi's own order: `comrade`'s results as a script reads them and a background answer's delivery, and `interupt`'s `Esc` around a real response, its stop, and a retry.
 - `<extension>/tests/*.ts` without `.test` are that extension's fixtures.
-- `test/*.test.ts` cover more than one extension: the `shared/` protocols, including two extensions meeting through separate copies of `shared/`; `mirage` with `rearview`; `comrade` with `mirage`; and `comrade` with `prose`. Three guards sit beside them. Pi must autoload the seven extensions and never `test/` or `shared/`, which hold no `index.ts`, `pi-diff` must trace every Pi import, and a session of `test/session.ts` must leave nothing in the temporary folder once its test has ended.
+- `test/*.test.ts` cover more than one extension: the `shared/` protocols, including two extensions meeting through separate copies of `shared/`; the spinner; `mirage` with `rearview`; `comrade` with `mirage`; and `comrade` with `prose`. Three guards sit beside them. Pi must autoload the seven extensions and never `test/` or `shared/`, which hold no `index.ts`, `pi-diff` must trace every Pi import, and a session of `test/session.ts` must leave nothing in the temporary folder once its test has ended.
 - `test/e2e/` holds the terminal and budget suites, with their offline providers.
 - `test/pi.ts`, `test/fake-pi.ts`, `test/session.ts`, `test/cleanup.ts`, `test/transcript.ts`, and `test/headless-terminal.ts` are test support. Extension code loads through `jiti` against the installed Pi, as Pi loads it. The fakes are typed against Pi's own declarations, so a renamed Pi API fails `npm run typecheck` at the fake. A fixture that makes a temporary folder leaves the folder's removal to `test/cleanup.ts`, which first ends what the test started, such as its sessions, and waits for it.
 
@@ -87,11 +87,12 @@ Raw terminal output, cell snapshots, screens, and session files stay in the temp
 
 ### Budgets
 
-`test/e2e/perf.ts` runs one streamed reply twice, in Pi alone and in Pi with every extension, with tool output expanded (`Ctrl+O`), where rows cost most. `perf-probe.ts` times every fullscreen frame and reads Pi's CPU time at each mark, and `perf-provider.ts` streams the reply offline. A budget is the extensions' cost as a multiple of Pi's own in the same phase, so it holds on a slower machine. Idle is absolute: nothing may run.
+`test/e2e/perf.ts` runs one streamed reply twice, in Pi alone and in Pi with every extension, with tool output expanded (`Ctrl+O`), where rows cost most. `perf-probe.ts` times every fullscreen frame and reads Pi's CPU time at each mark, and `perf-provider.ts` streams the reply offline. A budget is the extensions' cost as a multiple of Pi's own in the same phase, so it holds on a slower machine. Idle and waiting are absolute: nothing may run but a waiting comrade's clocks.
 
 | Phase | Budget (`BUDGET` in `perf.ts`) | What breaks it |
 |---|---|---|
 | Idle, before the reply and after it, a comrade's runs included | 15 ms of CPU and 1 frame in 3 s | A timer left running. |
+| Pi idle while a comrade waits in the background | 6 frames in 3 s | A spinner that asks for frames of its own while nothing else moves. |
 | A write's 400 lines streaming in, below 1,200 expanded lines of its group | 1 times Pi's CPU | Laying out or highlighting the whole write for each frame. |
 | Calls in progress in a group of 1,600 expanded lines, one a command printing for 3 s | 2 times Pi's CPU | Drawing the whole group again for each line printed, or for each spinner frame. |
 

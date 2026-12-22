@@ -108,7 +108,11 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
     foreground,
     returned,
     transcripts,
-    spinner: new Spinner<string>(),
+    // A background run can go on for hours after Pi has stopped: its rows rest while Pi is idle.
+    spinner: new Spinner<string>(
+      () => true,
+      () => session.working?.() !== true,
+    ),
     requestRender: () => widget.requestRender(),
     outputPad: () => {
       try {

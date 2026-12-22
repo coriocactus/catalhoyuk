@@ -5,6 +5,7 @@
 //                 in, and a command that prints for 3 s; then a short answer
 //   PERF_COMRADE  a comrade in the foreground, then one in the background; their own Pi loads
 //                 this provider too and, seeing $PI_COMRADE, works through a few short turns
+//   PERF_WAIT     a comrade in the background whose reply takes WAIT_MS to start, while Pi is idle
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -18,6 +19,8 @@ import { MARK } from "./perf-probe.ts";
 const DELTA_MS = 10;
 /** The turns a comrade works before it answers. */
 const COMRADE_TURNS = 5;
+/** How long the comrade of PERF_WAIT waits: longer than the suite watches Pi meanwhile. */
+const WAIT_MS = 8000;
 const SENTENCE =
   "The renderer wraps every block of the reply to the terminal width, so a long answer is laid out again whenever any part of it changes. ";
 const ANSWER = [
@@ -134,12 +137,29 @@ export default function (pi: ExtensionAPI) {
       };
       const reply = async (): Promise<"stop" | "toolUse"> => {
         if (process.env.PI_COMRADE !== undefined) {
+          if (prompt.includes("Wait")) {
+            await delay(WAIT_MS);
+            await text("Waited.");
+            return "stop";
+          }
           if (turn > COMRADE_TURNS) {
             await text(`${ANSWER}\n\nCOMRADE_DONE`);
             return "stop";
           }
           await text(`Step ${turn}. ${SENTENCE}`);
           await reads(`comrade-read-${turn}`);
+          return "toolUse";
+        }
+        if (prompt.includes("PERF_WAIT")) {
+          if (delivered) {
+            await text("The comrade answered. PERF_WAIT_DONE");
+            return "stop";
+          }
+          if (turn > 1) {
+            await text("PERF_WAIT_STARTED");
+            return "stop";
+          }
+          await call("perf-wait", "comrade", [{ title: "Perf wait", task: "Wait, then answer." }]);
           return "toolUse";
         }
         if (prompt.includes("PERF_COMRADE")) {
