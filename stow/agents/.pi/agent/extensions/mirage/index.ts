@@ -9,6 +9,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { Component } from "@earendil-works/pi-tui";
 import { type AnchorState, ROW_ANCHOR } from "../shared/anchors.ts";
+import { drawingFailed } from "../shared/guard.ts";
 import { HISTORY_PAGE, type HistoryPage, type HistoryRenderState } from "../shared/history.ts";
 import { isNestedRowsRequest, NESTED_ROWS_EVENT, type NestedRows } from "../shared/nested.ts";
 import { type FileReference, OPEN_FILE_EVENT, type OpenFileRequest } from "../shared/protocol.ts";
@@ -182,6 +183,7 @@ export default function (pi: ExtensionAPI) {
     warnings.push(`Mirage: ${error.message}`);
     queueMicrotask(flushWarnings); // Never add UI messages in the middle of a render.
   };
+  const failed = drawingFailed((message) => report(new Error(message)));
   // Pi passes the Output padding setting to every render and re-renders rows when it changes.
   let paddingWarned = false;
   const outputPad = (value: number): number => {
@@ -441,6 +443,7 @@ export default function (pi: ExtensionAPI) {
               spinner: frame,
               // The agent's latest group grows while the agent runs, as Pi's own does.
               grows: (group) => model.isGrowing(group),
+              failed,
             });
             views.set(id, view);
           }
@@ -511,6 +514,7 @@ export default function (pi: ExtensionAPI) {
               grows: (group) => live.isGrowing(group),
               spun: () => spinning.drew(row),
               animating,
+              failed,
             });
       state.view = view;
       state[ROW_ANCHOR] = view;

@@ -2,7 +2,7 @@
 // hands every row the same theme object whatever the theme.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fakePi } from "../../test/fake-pi.ts";
+import { fakePi, rethrow } from "../../test/fake-pi.ts";
 import { load, themes } from "../../test/pi.ts";
 
 const view = await load<typeof import("../view.ts")>("../view.ts", import.meta.url);
@@ -23,7 +23,7 @@ test("a row drawn again after a theme change takes the new theme's colours", (t)
       { kind: "thinking" as const, text: "**Reading**\n\nThey read cleanly." },
     ],
   };
-  const row = new view.RowView(look, undefined, "", theme, 0);
+  const row = new view.RowView(rethrow, look, undefined, "", theme, 0);
   const lines = () => {
     row.invalidate();
     return row.render(80);

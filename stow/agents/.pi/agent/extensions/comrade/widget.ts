@@ -2,6 +2,7 @@
 // session has yet to take. Only in the terminal.
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { type TUI, visibleWidth } from "@earendil-works/pi-tui";
+import { Guard } from "../shared/guard.ts";
 import type { Session } from "./session.ts";
 import { type Running, widgetLine } from "./view.ts";
 
@@ -12,8 +13,15 @@ const CLOCK_MS = 1000;
 
 export type Widget = ReturnType<typeof createWidget>;
 
-/** `rows`: its lines now, in order. With none, there is no widget. */
-export function createWidget(session: Session, rows: () => Running[]) {
+/**
+ * `rows`: its lines now, in order. With none, there is no widget. `failed`: told of a drawing that
+ * threw.
+ */
+export function createWidget(
+  session: Session,
+  rows: () => Running[],
+  failed: (error: unknown) => void,
+) {
   let tui: TUI | undefined;
   let shown = false;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -38,8 +46,9 @@ export function createWidget(session: Session, rows: () => Running[]) {
         WIDGET,
         (host, theme) => {
           tui = host;
+          const guard = new Guard(failed);
           return {
-            render: (width: number) => lines(width, theme),
+            render: (width: number) => guard.lines(width, () => lines(width, theme)),
             invalidate() {},
             dispose() {
               if (tui === host) {

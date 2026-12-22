@@ -98,3 +98,10 @@ export function fakePi(settings: () => Settings = () => ({})): FakePi {
     },
   };
 }
+
+/** What a row built by a test reports a drawing that threw to: the test fails with the error. */
+export const rethrow = (error: unknown): never => {
+  throw error;
+};
+/** Whether an extension warned that a row's drawing threw: see shared/guard.ts. */
+export const undrawn = (message: string) => message.includes("could not be drawn");

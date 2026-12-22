@@ -19,7 +19,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import type { Component } from "@earendil-works/pi-tui";
 import { atEnd } from "../../test/cleanup.ts";
-import { fake, fakePi, type Tool } from "../../test/fake-pi.ts";
+import { fake, fakePi, type Tool, undrawn } from "../../test/fake-pi.ts";
 import { load, type themes, tui } from "../../test/pi.ts";
 
 // The tests may run under a Pi that set these for its comrades or its client. Each test starts as
@@ -199,6 +199,10 @@ export function fixture(
   // The test's end removes the folder last: once every session of the test has ended, also one a
   // later fixture starts, and no comrade's Pi is left to write its conversation there.
   const end = atEnd(t);
+  end.last.push(() => {
+    // The rows' guard keeps a drawing that throws from ending Pi, and must not hide it here.
+    assert.deepEqual(notices.filter(undrawn), []);
+  });
   end.last.push(async () => {
     await gone();
     if (!home) {

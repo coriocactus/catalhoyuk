@@ -32,6 +32,7 @@ import {
   homePath,
   writtenLines,
 } from "../shared/format.ts";
+import { Guard } from "../shared/guard.ts";
 import type { FileReference } from "../shared/protocol.ts";
 import { CONTENT_END, CONTENT_START, findMarker } from "../shared/selection.ts";
 import { Steady } from "../shared/steady.ts";
@@ -203,6 +204,8 @@ interface ViewActions {
    * nothing drawn needs to be thrown away.
    */
   animating?: () => boolean;
+  /** Told of a drawing that threw: see shared/guard.ts. */
+  failed: (error: unknown) => void;
 }
 
 function text(value: unknown): string {
@@ -391,11 +394,13 @@ export class ToolGroupView implements Component {
   readonly row: ToolCallState;
   private readonly model: GroupState;
   private readonly actions: ViewActions;
+  private readonly guard: Guard;
 
   constructor(row: ToolCallState, model: GroupState, actions: ViewActions) {
     this.row = row;
     this.model = model;
     this.actions = actions;
+    this.guard = new Guard(actions.failed);
   }
 
   configure(theme: Theme, showImages: boolean): void {
@@ -426,6 +431,10 @@ export class ToolGroupView implements Component {
   }
 
   render(width: number): string[] {
+    return this.guard.lines(width, () => this.draw(width));
+  }
+
+  private draw(width: number): string[] {
     const group = this.row.group;
     if (this.model.rows.get(this.row.id) !== this.row || group.rows[0] !== this.row) {
       return [];

@@ -240,3 +240,28 @@ test("a row drawn from damaged saved details draws plainly instead of throwing",
     assert.match(message(details, true), /\n {2}The answer\.$/u, JSON.stringify(details));
   }
 });
+
+test("a comrade's row and a listing whose drawing throws stay, with one warning", async (t) => {
+  const { tool, call, comrades, pi, notices } = fixture(t, "hang");
+  const started = await call({ task: "Long job" }, undefined, undefined, "start");
+  const plain = { expanded: false, isPartial: false };
+  const row = tool.renderResult?.(started, plain, themes.theme, context("start"));
+  const list = pi.tools.get("comrades")?.renderResult;
+  const listing = list?.(await comrades({}), plain, themes.theme, context("list"));
+  const drawn = [render(row), render(listing)];
+  assert.match(drawn[0] ?? "", /Comrade #1/u);
+  const broken = t.mock.method(themes.Theme.prototype, "bold", () => {
+    throw new Error("no such style");
+  });
+  row?.invalidate();
+  listing?.invalidate();
+  assert.deepEqual([render(row), render(listing)], drawn, "as last drawn");
+  assert.match(render(row, 60), /^Row not drawn: no such style$/u);
+  await Promise.resolve();
+  assert.equal(notices.length, 1);
+  assert.match(notices[0] ?? "", /^Comrade: Pi .* could not be drawn/u);
+  broken.mock.restore();
+  assert.match(render(row, 60), /Comrade #1/u);
+  notices.length = 0; // Expected here: the fixture fails on any other.
+  await comrades({ stop: [1] });
+});

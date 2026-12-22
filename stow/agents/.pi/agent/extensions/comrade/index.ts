@@ -13,6 +13,7 @@
 //   run.ts          one run of a comrade's Pi; runs.ts and resume.ts are what is saved of it
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
+import { drawingFailed } from "../shared/guard.ts";
 import { Spinner } from "../shared/spinner.ts";
 import {
   type Background,
@@ -84,10 +85,19 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
     limit: cap.limit,
   });
   const { jobs } = background;
-  const widget = createWidget(session, () => [
-    ...background.working(),
-    ...outbox.answered.values(),
-  ]);
+  // Never a UI message in the middle of a drawing. The session may have ended by then.
+  const failed = drawingFailed((message) =>
+    queueMicrotask(() => {
+      try {
+        session.ui?.notify(`Comrade: ${message}`, "warning");
+      } catch {}
+    }),
+  );
+  const widget = createWidget(
+    session,
+    () => [...background.working(), ...outbox.answered.values()],
+    failed,
+  );
   // A run leaves the count once the session holds its answer, as it leaves the widget.
   const status = createStatus(
     () => jobs.size + outbox.answered.size,
@@ -114,6 +124,7 @@ export function register(pi: ExtensionAPI, invocation: Invocation | (() => Invoc
       () => session.working?.() !== true,
     ),
     requestRender: () => widget.requestRender(),
+    failed,
     outputPad: () => {
       try {
         outputPad = pi.getSettings().outputPad === 0 ? 0 : 1;

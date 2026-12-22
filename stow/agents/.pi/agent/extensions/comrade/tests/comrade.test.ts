@@ -17,7 +17,7 @@ import { type TestContext, test } from "node:test";
 import type { ExtensionAPI, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { paint } from "../../shared/colours.ts";
 import { CONTENT_START } from "../../shared/selection.ts";
-import { fake, fakePi, type Tool } from "../../test/fake-pi.ts";
+import { fake, fakePi, rethrow, type Tool } from "../../test/fake-pi.ts";
 import { load, themes, tui } from "../../test/pi.ts";
 import { fixture, holdOpen, models, render, standIn, toolNames } from "./fixture.ts";
 
@@ -2907,7 +2907,7 @@ test("a running row says the call it runs and the last complete thing its comrad
     durationMs: 61_000,
   };
   assert.equal(
-    render(new view.RowView(look, card, "", theme, 1, { row() {} })),
+    render(new view.RowView(rethrow, look, card, "", theme, 1, { row() {} })),
     [
       " ⠋ Comrade #3  Review parser error paths  $0.12 · 1m 1s ▸",
       "   ⠋ Reading /src/b.ts",
@@ -2917,7 +2917,7 @@ test("a running row says the call it runs and the last complete thing its comrad
   // With nothing said yet, its tokens.
   const { said: _said, ...quiet } = card;
   assert.match(
-    render(new view.RowView(look, quiet, "", theme, 1)),
+    render(new view.RowView(rethrow, look, quiet, "", theme, 1)),
     /\n {3}⠋ Reading \/src\/b\.ts\n {3}↑1\.0k ↓100$/u,
   );
   // Between calls, what it waits on, over what it said, kept from an earlier turn, dimmer.
@@ -2930,12 +2930,12 @@ test("a running row says the call it runs and the last complete thing its comrad
     ...ended,
     activity: { state: "waiting" as const, since: Date.now() - 61_500, turn: 5 },
   };
-  const lines = new view.RowView(look, waiting, "", theme, 1).render(120);
+  const lines = new view.RowView(rethrow, look, waiting, "", theme, 1).render(120);
   assert.deepEqual(lines.slice(1).map(tui.stripTerminalSequences), [
     "   waiting 1m 1s",
     "   parseList swallows the error that parseBlock rethrows.",
   ]);
-  const fresh = new view.RowView(look, { ...waiting, saidBefore: false }, "", theme, 1);
+  const fresh = new view.RowView(rethrow, look, { ...waiting, saidBefore: false }, "", theme, 1);
   assert.notEqual(fresh.render(120)[2], lines[2], "a sentence from this turn is brighter");
   // A retry, in the warning colour, in place of what it waits on.
   const retrying = {
@@ -2943,7 +2943,7 @@ test("a running row says the call it runs and the last complete thing its comrad
     activity: { state: "retrying" as const, since: 0, detail: "1/3 · 529" },
   };
   assert.match(
-    render(new view.RowView(look, retrying, "", theme, 0)),
+    render(new view.RowView(rethrow, look, retrying, "", theme, 0)),
     /\n {2}retrying · 1\/3 · 529\n {2}parseList/u,
   );
   // While the words it is writing show below, the line above sums up its calls, not "writing".
@@ -2953,7 +2953,7 @@ test("a running row says the call it runs and the last complete thing its comrad
     activity: { state: "writing" as const, since: 0, turn: 5 },
   };
   assert.match(
-    render(new view.RowView(look, writing, "", theme, 0)),
+    render(new view.RowView(rethrow, look, writing, "", theme, 0)),
     /\n {2}✓ Explored 5 files\n/u,
   );
 });
@@ -2994,8 +2994,8 @@ test("a running row names only what lasts, and changes at most once a second", (
   const look = { phase: "running" as const, task: "x", id: 3, durationMs: 0 };
   const closed = { ...look, expanded: false };
   const opened = { ...look, expanded: true };
-  const row = new view.RowView(closed, card({ state: "waiting" }), "", theme, 0);
-  const open = new view.RowView(opened, card({ state: "waiting" }), "", theme, 0);
+  const row = new view.RowView(rethrow, closed, card({ state: "waiting" }), "", theme, 0);
+  const open = new view.RowView(rethrow, opened, card({ state: "waiting" }), "", theme, 0);
   // The line under the header, collapsed, and the last line, expanded, at a spinner's frame.
   const doing = (state: State, spinner = "⠋") => {
     const next = card(state);
@@ -3088,7 +3088,7 @@ test("an open row shows its task, then its work in order, mirage's rows among it
     durationMs: 61_000,
     blocks,
   };
-  const row = new view.RowView(look, card, "", theme, 1);
+  const row = new view.RowView(rethrow, look, card, "", theme, 1);
   assert.equal(
     render(row),
     [
@@ -3117,7 +3117,7 @@ test("an open row shows its task, then its work in order, mirage's rows among it
   // Closed, it says the calls it runs, mirage's line for them without its caret, as a click
   // there opens the comrade, not the group.
   assert.equal(
-    render(new view.RowView({ ...look, expanded: false }, card, "", theme, 1)),
+    render(new view.RowView(rethrow, { ...look, expanded: false }, card, "", theme, 1)),
     [
       " ⠋ Comrade #3  Review parser error paths  $0.12 · 1m 1s ▸",
       "   ⠋ Run 2 commands",
@@ -3174,7 +3174,7 @@ test("an open row draws its comrade's thinking as Pi draws its own, in Pi's styl
     { kind: "call", row: { kind: "read", status: "success", label: "Read /src/a.ts" } },
   ];
   const look = { phase: "finished" as const, task: "x", expanded: true, blocks };
-  const row = new view.RowView(look, undefined, "", theme, 0);
+  const row = new view.RowView(rethrow, look, undefined, "", theme, 0);
   assert.deepEqual(render(row).split("\n").slice(4), [
     "  Starting.",
     "",
@@ -3328,10 +3328,13 @@ test("a row that did not succeed says why once opened, its header alone until th
   const note = `Tool "grep" is not active here, so a comrade cannot have it. Active: ${Array.from({ length: 30 }, (_, i) => `tool${i}`).join(", ")}.`;
   const look = { phase: "failed" as const, task: "x", title: "Review", expanded: false, note };
   assert.equal(
-    render(new view.RowView(look, undefined, "", theme, 0), 60),
+    render(new view.RowView(rethrow, look, undefined, "", theme, 0), 60),
     "✗ Comrade  Review  failed ▸",
   );
-  const open = render(new view.RowView({ ...look, expanded: true }, undefined, "", theme, 0), 60);
+  const open = render(
+    new view.RowView(rethrow, { ...look, expanded: true }, undefined, "", theme, 0),
+    60,
+  );
   assert.match(open, /▾\n {2}Tool "grep" is not active here, so a comrade cannot have/u);
   assert(open.includes("tool29."), "whole once opened");
   // A lost run's row never opens: it says why at once.
@@ -3339,7 +3342,7 @@ test("a row that did not succeed says why once opened, its header alone until th
   const card = { model: "", thinking: "", tools: [], turns: 0, calls: 0, usage, reason: "Gone." };
   const lost = { phase: "lost" as const, task: "x", title: "Review", expanded: false };
   assert.equal(
-    render(new view.RowView(lost, card, "", theme, 0), 60),
+    render(new view.RowView(rethrow, lost, card, "", theme, 0), 60),
     "✗ Comrade  Review  lost\n  Gone.",
   );
 });
@@ -3353,7 +3356,7 @@ test("an open row shows its latest work, and the rest on a click", () => {
   const look = { phase: "finished" as const, task: "x", expanded: true, blocks };
   const toggled: string[] = [];
   const toggles = { earlier: () => void toggled.push("earlier") };
-  const row = new view.RowView(look, undefined, "", theme, 0, toggles);
+  const row = new view.RowView(rethrow, look, undefined, "", theme, 0, toggles);
   const lines = render(row).split("\n");
   const toggle = lines.indexOf("  … 6 earlier ▸");
   assert(toggle > 0, lines.join("\n"));
@@ -3365,7 +3368,7 @@ test("an open row shows its latest work, and the rest on a click", () => {
   });
   assert.deepEqual(toggled, ["earlier"]);
   const all = render(
-    new view.RowView({ ...look, earlierExpanded: true }, undefined, "", theme, 0, toggles),
+    new view.RowView(rethrow, { ...look, earlierExpanded: true }, undefined, "", theme, 0, toggles),
   );
   assert(all.includes("  show only the latest ▴") && all.includes("  Step 0."));
 });
@@ -3395,7 +3398,7 @@ test("a running group of one call is named as that call, not as mirage's group",
     spinner: "⠋",
     blocks: [{ kind: "rows" as const, component: rows, calls: 1, running: 0, last }],
   };
-  const row = new view.RowView(look, card, "", theme, 0);
+  const row = new view.RowView(rethrow, look, card, "", theme, 0);
   assert.match(render(row), /\n {2}\$ cd \/src && … \(exit code: 2\)\n/u);
   // A command's dollar is bold, as mirage draws it, red as it failed.
   assert(row.render(120)[1]?.includes(paint(theme, "red", theme.bold("$"))));
@@ -3406,7 +3409,7 @@ test("control bytes in what a comrade thought, or in a title, never reach the te
   const bad = "Clear\x1b[2J the\tscreen\x07 \x1b]0;title\x07now.";
   const block = { kind: "thinking" as const, text: `**${bad}**\n\n${bad}` };
   const look = { phase: "finished" as const, task: "x", expanded: true, blocks: [block] };
-  const lines = new view.RowView(look, undefined, "", theme, 0).render(80);
+  const lines = new view.RowView(rethrow, look, undefined, "", theme, 0).render(80);
   for (const line of lines) {
     for (const bad of ["\x1b[2J", "\x07", "\t", "\x1b]0;"]) {
       assert(!line.includes(bad), JSON.stringify(line));

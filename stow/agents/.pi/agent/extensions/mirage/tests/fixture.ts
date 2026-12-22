@@ -14,7 +14,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import type { Component, TUI, TuiMouseEvent, TuiMouseEventType } from "@earendil-works/pi-tui";
 import { ALL_MARKERS } from "../../shared/selection.ts";
-import { type FakePi, fake, fakePi, type Tool } from "../../test/fake-pi.ts";
+import { type FakePi, fake, fakePi, type Tool, undrawn } from "../../test/fake-pi.ts";
 import { core, load, themes, tui } from "../../test/pi.ts";
 import type { ToolGroupView } from "../view.ts";
 
@@ -55,10 +55,16 @@ export const PIXEL_PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=";
 export const root = mkdtempSync(join(tmpdir(), "pi-mirage-"));
 const sessions: FakePi[] = [];
+const warned: Notice[][] = [];
 after(async () => {
   for (const pi of sessions) {
     await pi.event("session_shutdown");
   }
+  // The rows' guard keeps a drawing that throws from ending Pi, and must not hide it here.
+  assert.deepEqual(
+    warned.flat().filter(([message]) => undrawn(message)),
+    [],
+  );
   assert.equal(
     core.ToolExecutionComponent.prototype.render,
     nativeRender,
@@ -148,6 +154,7 @@ export async function fixture({
   const pi = fakePi(() => global);
   const slots: Slot[] = [];
   const notices: Notice[] = [];
+  warned.push(notices);
   let allExpanded = false;
   let entries: SessionEntry[] = [];
   let invalidations = 0;

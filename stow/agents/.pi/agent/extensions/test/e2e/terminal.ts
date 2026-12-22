@@ -965,6 +965,7 @@ try {
   await terminal.waitFor((s) => !s.includes("ECHO_PLAN"), "clear reloaded snippet draft");
   await replace("fixture-disable-history", "reload");
   await owners("DISABLED", 0);
+  assert(!/Row not drawn|could not be drawn/u.test(terminal.rawSince()), "every row was drawn");
   terminal.save();
   console.log(
     `PASS: xterm.js VT + real Pi/Vim; inline snippet composition without submission, groups, codemode scripts live/reloaded/resumed, output padding, Unicode clicks, Markdown file links in Vim, colours/underlines, interrupt hint without layout shifts, gated background work, newer/replacement drafts, saves, images, errors, Ctrl+O, resize, new/resume/fork/reload ownership and disable cleanup, bounded top paging/anchors, archived Vim/images, unchanged context. Pi idle CPU ${cpu.toFixed(2)}s/${IDLE_SECONDS}s. Artifacts: ${root}`,

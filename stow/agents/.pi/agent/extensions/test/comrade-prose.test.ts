@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CONTENT_START, CONTINUES_SPACED, findMarker } from "../shared/selection.ts";
+import { rethrow } from "./fake-pi.ts";
 import { load, themes, tui } from "./pi.ts";
 
 const { installProse } = await load<typeof import("../prose/markdown.ts")>(
@@ -38,7 +39,7 @@ test("with prose loaded, a comrade's wrapped lines mark their content and how th
     note: words("reason"),
     blocks: [{ kind: "thinking" as const, text: `**Planning**\n\n${words("thought")}` }],
   };
-  const lines = new view.RowView(look, undefined, "", themes.theme, 0).render(60);
+  const lines = new view.RowView(rethrow, look, undefined, "", themes.theme, 0).render(60);
   const marked = markers(lines);
   // Every line with text marks it.
   for (const [i, line] of lines.entries()) {

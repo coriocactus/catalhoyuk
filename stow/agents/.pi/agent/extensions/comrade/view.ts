@@ -17,6 +17,7 @@ import {
 } from "@earendil-works/pi-tui";
 import { paint } from "../shared/colours.ts";
 import { formatCost, formatDuration, formatTokens, homePath } from "../shared/format.ts";
+import { Guard } from "../shared/guard.ts";
 import { CONTENT_END, CONTENT_START, findMarker } from "../shared/selection.ts";
 import { Steady } from "../shared/steady.ts";
 import type { Activity, Streamed } from "./run.ts";
@@ -818,7 +819,11 @@ export class RowView implements Component {
     lines: string[];
   };
 
+  private readonly guard: Guard;
+
+  /** `failed`: told of a drawing that threw, as shared/guard.ts says. The rest is as for update(). */
   constructor(
+    failed: (error: unknown) => void,
     look: Look,
     card: RunDetails | undefined,
     answer: string,
@@ -826,6 +831,7 @@ export class RowView implements Component {
     pad: number,
     toggles: Toggles = {},
   ) {
+    this.guard = new Guard(failed);
     this.look = look;
     this.card = card;
     this.answer = answer;
@@ -860,6 +866,10 @@ export class RowView implements Component {
   }
 
   render(width: number): string[] {
+    return this.guard.lines(width, () => this.draw(width));
+  }
+
+  private draw(width: number): string[] {
     const { look } = this;
     const card = look.refresh?.() ?? this.card;
     // A comrade at work shows clocks in whole seconds, its own and how long it has waited: they
@@ -1183,13 +1193,19 @@ export interface Stacked {
 export class StackView implements Component {
   private readonly rows: () => Stacked[];
   private layout: { start: number; end: number; component: Component }[] = [];
+  private readonly guard: Guard;
 
-  /** `rows`: asked on every draw, so each row can follow its run. */
-  constructor(rows: () => Stacked[]) {
+  /** `rows`: asked on every draw, so each row can follow its run. `failed`: as for RowView. */
+  constructor(failed: (error: unknown) => void, rows: () => Stacked[]) {
+    this.guard = new Guard(failed);
     this.rows = rows;
   }
 
   render(width: number): string[] {
+    return this.guard.lines(width, () => this.draw(width));
+  }
+
+  private draw(width: number): string[] {
     const lines: string[] = [];
     this.layout = [];
     let previous = false;

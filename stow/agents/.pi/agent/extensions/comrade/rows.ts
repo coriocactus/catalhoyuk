@@ -96,6 +96,8 @@ export interface RowsDeps {
   requestRender: () => void;
   /** Pi's output padding, for rows Pi does not tell it: a listing in a session entry. */
   outputPad: () => number;
+  /** Told of a row whose drawing threw. */
+  failed: (error: unknown) => void;
 }
 
 export type Rows = ReturnType<typeof createRows>;
@@ -117,7 +119,7 @@ export function createRows(deps: RowsDeps) {
 
   /** The row's one component, drawing its latest state: Pi keeps it between renderer calls. */
   const draw = (previous: Component | undefined, ...row: Parameters<RowView["update"]>) =>
-    previous instanceof RowView ? previous.update(...row) : new RowView(...row);
+    previous instanceof RowView ? previous.update(...row) : new RowView(deps.failed, ...row);
 
   /**
    * The whole task a delivered answer's run was given, from its start row: the row of its run,
@@ -441,7 +443,8 @@ export function createRows(deps: RowsDeps) {
       expand();
     }
     // Its own clicks expand and collapse it, until Ctrl+O, which draws it afresh.
-    return new RowView(look, details, phase === "resumed" ? "" : body, theme, outputPad, {
+    const answer = phase === "resumed" ? "" : body;
+    return new RowView(deps.failed, look, details, answer, theme, outputPad, {
       row: () => {
         look.expanded = !look.expanded;
         if (look.expanded) {
@@ -638,7 +641,7 @@ export function createRows(deps: RowsDeps) {
         state.line = !state.line;
       },
     );
-    return new StackView(() => {
+    return new StackView(deps.failed, () => {
       if (current()) {
         return rows.map((each) => each(true));
       }

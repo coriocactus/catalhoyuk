@@ -1878,3 +1878,23 @@ test("multi-step commands are drawn one step per line, with where they ran and h
   assert.equal(expanded[4]?.trim(), "Working copy clean");
   assert(!expanded.some((line) => line.trimStart().startsWith("$ cd")), "no repeated command");
 });
+
+test("a call whose drawing throws keeps its row, with one warning, and Pi goes on", async (t) => {
+  const f = await fixture();
+  const slot = f.call("read", "guarded", { path: "a.ts" });
+  slot.result(result("text"));
+  const before = plain(slot.view);
+  assert.match(before, /Read a\.ts/u);
+  const broken = t.mock.method(themes.Theme.prototype, "fg", () => {
+    throw new Error("no such colour");
+  });
+  slot.view.invalidate();
+  assert.equal(plain(slot.view), before, "as last drawn");
+  assert.match(plain(slot.view, 100), /^Row not drawn: no such colour$/u);
+  await Promise.resolve();
+  assert.equal(f.notices.length, 1);
+  assert.match(String(f.notices[0]?.[0]), /^Mirage: Pi .* could not be drawn/u);
+  broken.mock.restore();
+  assert.equal(plain(slot.view, 100), before, "drawn again once it can be");
+  f.notices.length = 0; // Expected here: the fixture fails on any other.
+});
