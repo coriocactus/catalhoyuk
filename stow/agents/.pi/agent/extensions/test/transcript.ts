@@ -27,6 +27,8 @@ export interface TranscriptHost {
   ui: { mode: string; terminal: { columns: number }; requestRender: () => void };
   outputPad: number;
   renderSessionEntries: RenderEntries;
+  /** What Pi draws of a transcript after a live compaction, before the summary. */
+  renderKeptEntriesBelowNotice: (entries: SessionEntry[], tokensBefore: number) => void;
   setToolsExpanded: (expanded: boolean) => void;
   loadedResourcesContainer?: Container;
   pendingMessagesContainer?: Container;

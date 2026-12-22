@@ -698,3 +698,43 @@ test("a compaction that evicts the latest entries leaves the earlier summary to 
     adapter.dispose();
   }
 });
+
+test("Pi's notice of a live compaction sits below the older pages, above what it kept", async () => {
+  const f = transcript(0);
+  const sm = core.SessionManager.inMemory(process.cwd());
+  const adapter = installHistoryAdapter((error) => {
+    throw error;
+  }, 4);
+  f.host.sessionManager = sm;
+  for (let i = 0; i < 8; i++) {
+    sm.appendMessage(assistant(`OLD_${i}`));
+  }
+  const kept = sm.appendMessage(assistant("KEPT_0"));
+  sm.appendMessage(assistant("KEPT_1"));
+  const labels = () =>
+    text(f.chat)
+      .split("\n")
+      .map((line) => line.trim().replace("[earlier messages compacted]", "NOTICE"))
+      .filter((line) => /^(?:OLD|KEPT)_\d$|^NOTICE$/u.test(line));
+  try {
+    f.host.renderSessionEntries(sm.buildContextEntries());
+    assert.deepEqual(labels(), ["OLD_6", "OLD_7", "KEPT_0", "KEPT_1"]);
+    sm.appendCompaction("SUMMARY", kept, 1000);
+    f.chat.clear();
+    f.host.renderKeptEntriesBelowNotice(sm.buildContextEntries().slice(1), 1000);
+    assert.deepEqual(labels(), ["OLD_6", "OLD_7", "NOTICE", "KEPT_0", "KEPT_1"]);
+    for (const _ of sm.getEntries()) {
+      f.layout();
+      f.scroll.scrollToStart();
+      await tick();
+    }
+    assert.deepEqual(labels(), [
+      ...Array.from({ length: 8 }, (_, i) => `OLD_${i}`),
+      "NOTICE",
+      "KEPT_0",
+      "KEPT_1",
+    ]);
+  } finally {
+    adapter.dispose();
+  }
+});
