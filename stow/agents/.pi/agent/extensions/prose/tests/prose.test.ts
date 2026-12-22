@@ -155,6 +155,53 @@ test("every selection row ends at its text and starts at its content", (t) => {
   assert(blank.end <= blank.start);
 });
 
+test("a selection in a quote leaves out its border, on every row", (t) => {
+  installed(t);
+  const across = { start: { row: 0, col: 0 }, end: { row: 99, col: 0 } };
+  const starts = (lines: readonly string[]) =>
+    lines.map((line) => columns.getSelectionColumns(line, 1, across).start);
+  // A theme that colours the border, as Pi's does, and one that styles nothing.
+  const coloured = new Proxy({} as MarkdownTheme, {
+    get: (_, key) =>
+      key === "highlightCode" || key === "codeBlockIndent"
+        ? undefined
+        : (text: string) => (key === "quoteBorder" ? `\x1b[90m${text}\x1b[39m` : text),
+  });
+  for (const with_ of [coloured, unstyled]) {
+    const quote = render(
+      "> **Subject:** a line that wraps\n>\n> - one\n> - two\n>\n> last",
+      20,
+      undefined,
+      with_,
+    );
+    assert.deepEqual(plain(quote), [
+      "│ Subject: a line",
+      "│ that wraps",
+      "│",
+      "│ - one",
+      "│ - two",
+      "│",
+      "│ last",
+    ]);
+    assert.deepEqual(
+      starts(quote),
+      quote.map(() => 2),
+    );
+    // A blank row of the quote highlights nothing, its border included.
+    const blank = columns.getSelectionColumns(quote[2], 1, across);
+    assert(blank.end <= blank.start);
+    assert.equal(copy(quote), "Subject: a line that wraps\n\n- one\n- two\n\nlast");
+    // Every border of a nested quote is left out, on its blank rows too.
+    const nested = render("> outer\n>\n> > inner\n> >\n> > more", 20, undefined, with_);
+    assert.deepEqual(plain(nested), ["│ outer", "│", "│ │ inner", "│ │", "│ │ more"]);
+    assert.deepEqual(starts(nested), [2, 2, 4, 4, 4]);
+    assert.equal(copy(nested), "outer\n\ninner\n\nmore");
+    // So is the border of a quote inside a list item.
+    const listed = render("- item\n\n  > quote", 20, undefined, with_);
+    assert.equal(copy(listed), "- item\n\nquote");
+  }
+});
+
 test("a selection ends where a line marks its content's end, before its caret", (t) => {
   installed(t);
   const across = { start: { row: 0, col: 0 }, end: { row: 2, col: 0 } };

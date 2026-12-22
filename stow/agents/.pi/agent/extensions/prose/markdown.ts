@@ -33,6 +33,8 @@ const READING = Symbol("prose.reading");
 const DEPTH = Symbol("prose.depth");
 /** Tokens whose text wraps as prose. Lists, quotes and tables wrap through them. */
 const WRAPPED = new Set(["paragraph", "heading", "text"]);
+/** What Pi draws before each line of a quote. */
+const QUOTE_BORDER = "│ ";
 /** Narrower than this, a continuation line does not hang under its line's indent. */
 const MIN_ROOM = 12;
 /** How far a triple-click follows a wrapped line. */
@@ -199,6 +201,18 @@ export function wrapLine(line: string, width: number, prefix = "", mark = true):
     }
     return `${prefix}${" ".repeat(hang)}${continues}${piece}`;
   });
+}
+
+/**
+ * Marks where each line of a quote starts, after its border: the border is layout. A line that is
+ * already marked, such as a nested quote's, keeps its own marker, further in.
+ */
+function markQuote(lines: readonly string[], border: string): string[] {
+  return lines.map((line) =>
+    line.startsWith(border) && !findMarker(line)
+      ? `${border}${CONTENT_START}${line.slice(border.length)}`
+      : line,
+  );
 }
 
 /** Every theme slot styles nothing, so a probe sees only the layout. */
@@ -491,12 +505,14 @@ function replacement(key: string, original: Method): Method {
             // Wrap leaf text here, marking continuations, before Pi's own wrapping would drop that.
             if (WRAPPED.has(token.type)) {
               lines = lines.flatMap((line) => wrapLine(line, width, "", false));
+            } else if (token.type === "blockquote") {
+              lines = markQuote(lines, this.theme.quoteBorder(QUOTE_BORDER));
             }
           }
           if (depth) {
             return lines;
           }
-          // A whole line, list bullets and quote borders included: mark where it starts.
+          // A whole line, list bullets included: mark where it starts.
           return lines.map((line) =>
             !line || findMarker(line) ? line : `${CONTENT_START}${line}`,
           );
